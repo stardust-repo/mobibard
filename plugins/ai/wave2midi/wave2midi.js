@@ -42,9 +42,9 @@
     return iOS || desktopSafari;
   }
   const APPLE_WEBKIT = isAppleWebKit();
-  // Phones (not tablets, not desktops) always run the model on the CPU (WebAssembly): WebGPU on phones is offered
-  // (recent iPhones included) but does not run this model reliably. iPad/iPadOS (also with a desktop UA), Android
-  // tablets and desktops keep the normal path (WebGPU first, CPU as fallback).
+  // Phones (not tablets, not desktops) never use the GPU: WebGPU on phones is offered (recent iPhones included) but
+  // does not run this model reliably. They use an NPU through WebNN when the browser exposes one, else the CPU.
+  // iPad/iPadOS (also with a desktop UA), Android tablets and desktops keep the normal path (GPU -> NPU -> CPU).
   function isPhone() {
     const nav = root.navigator || {};
     const ua = String(nav.userAgent || "");
@@ -100,7 +100,7 @@
   function getWorker() {
     window.clearTimeout(idleTimer);
     if (worker) return worker;
-    worker = new Worker(new URL(`worker.js?v=${VERSION}`, BASE).href);
+    worker = new Worker(new URL(`worker.js?v=${VERSION}-npu1`, BASE).href);
     worker.onmessage = event => {
       const message = event.data || {};
       const entry = pending.get(message.id);
@@ -220,12 +220,12 @@
    *            decoderMode ("state" default | "peak" with peakOnset/peakFrame/peakOffset/peakMinFrames),
    *            stateBias (-1..1, default 0), drumThreshold (0.05..0.4, default 0.13),
    *            noteGate (0..0.95, default 0 = off: drops note starts the model rates low as a real note),
-   *            maxSeconds=1800, executionProvider: "auto"|"wasm",
+   *            maxSeconds=1800, executionProvider: "auto"|"wasm"|"cpu" (auto: GPU->NPU->CPU, wasm: no GPU, cpu: CPU only),
    *            ortSources: string[], onProgress({stage, done, total}), signal }
    * Progress stages: decode, runtime, model-check, model-download, model-store, model-init,
    *                  analyze (done/total windows), velocity, midi.
    * Result: { notes: [[pitch, program(128=drum), onsetSec, offsetSec, confidence]], velocities,
-   *           midi: Uint8Array, seconds, elapsed, provider ("webgpu"|"wasm"), variant ("w16"), thresholds, decoder, classes, model, storage }
+   *           midi: Uint8Array, seconds, elapsed, provider ("webgpu"|"webnn-npu"|"wasm"), variant ("w16"), thresholds, decoder, classes, model, storage }
    */
   async function transcribe(input, options = {}) {
     if (!isSupported()) throw makeError("unsupported", "This browser cannot run Wave2MIDI");
@@ -333,7 +333,7 @@
     return result;
   }
 
-  /** Which build this browser would use: { webgpu, f16, adapter, variant: "w16" } (no download). */
+  /** Which build this browser would use: { webgpu, f16, adapter, webnn, npu, variant: "w16" } (no download). */
   function getCapabilities(options = {}) {
     return call("capabilities", { options: { executionProvider: resolveProvider(options.executionProvider) } });
   }

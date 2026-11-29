@@ -68,11 +68,12 @@ const midiFile = MobibardWave2Midi.toMidiFile(result, file.name); // File("곡.m
 - 실행 환경 판별(모든 제품 공통, Worker 안에서 자동):
   1. 휴대폰(iPhone, Android 폰)은 WebGPU가 있어도 항상 CPU로 실행합니다. 아이패드·안드로이드 태블릿·데스크톱은 WebGPU 어댑터가 있으면 GPU로 먼저 실행합니다. GPU 세션을 만들지 못하면 같은 모델을 CPU(WebAssembly)로 실행합니다.
   2. GPU 세션은 만들어졌지만 변환 도중 실패(장치 유실 등)하면 처음부터 CPU로 다시 실행합니다.
-  - 강제로 CPU를 쓰려면 `executionProvider: "wasm"`을 넘기세요.
+  - 실행 순서: GPU(WebGPU) → GPU를 못 쓰거나 안 쓰면 NPU(WebNN, `ort.all.min.js`) → CPU(WebAssembly).
+  - GPU를 쓰지 않으려면 `executionProvider: "wasm"`(NPU가 있으면 NPU, 없으면 CPU), CPU만 쓰려면 `"cpu"`를 넘기세요.
   - 주파수 특징(frontend) 계산은 중첩 Web Worker(`lib/feature_worker.mjs`) 여러 개(최대 `코어 수 - 2`, 8개 이하)가 앞선 창들을 미리 병렬로 계산합니다. 중첩 Worker를 쓸 수 없으면 Worker 안에서 직접 계산합니다.
   - 다음 창의 신경망 실행을 이전 창의 결과 합산 전에 먼저 시작해 GPU/CPU가 쉬지 않게 합니다(`lib/w2m_web.mjs`).
   - 교차 출처 격리 페이지의 WebAssembly 스레드 수는 `min(8, 코어 수 - 2)`입니다.
-  - `MobibardWave2Midi.getCapabilities()`는 모델을 받지 않고 `{ webgpu, adapter, f16, variant }`를 돌려줍니다. `transcribe()` 결과의 `result.provider`("webgpu" 또는 "wasm")와 `result.variant`("w16")에 실제 실행 위치·모델이 들어 있습니다. `result.decoder`는 `{ mode: "state", bias }`입니다.
+  - `MobibardWave2Midi.getCapabilities()`는 모델을 받지 않고 `{ webgpu, adapter, f16, webnn, npu, variant }`를 돌려줍니다. `transcribe()` 결과의 `result.provider`("webgpu", "webnn-npu" 또는 "wasm")와 `result.variant`("w16")에 실제 실행 위치·모델이 들어 있습니다. `result.decoder`는 `{ mode: "state", bias }`입니다.
 - Worker는 마지막 사용 뒤 3분이 지나면 종료되어 메모리를 돌려줍니다. 다음 호출 때 모델은 IndexedDB에서 다시 불러옵니다.
 
 ### 후처리 다시 적용

@@ -6,7 +6,10 @@
  * The model bytes come from lib/model-cache.mjs (IndexedDB, verified by SHA-256).
  *
  * Wave2MIDI v2 ships as one build (model/manifest.json "models.w16"): weights stored as 16-bit, maths in 32-bit.
- * The same file runs on WebGPU and on the CPU (WebAssembly); the GPU is used when the browser offers it.
+ * The same file runs on WebGPU, on an NPU (WebNN) and on the CPU (WebAssembly).
+ * Order: GPU when the browser offers it; otherwise (no GPU, or GPU not used) an NPU through WebNN when the browser
+ * exposes one; the CPU always last. executionProvider: "auto" (GPU -> NPU -> CPU), "wasm" (no GPU: NPU -> CPU),
+ * "cpu" (CPU only).
  * Wave2MIDI v2.1: besides the per-cell maps the model returns a "note layer" (nidx/ninst/nrole/nmulti/nis, 512 candidates per
  * window) that decides the instrument of each note itself and rates how real a note start is (note_gate).
  * Decoders: state (default, lib/w2m_web.mjs decodeStates) or peak (decodeNotes).
@@ -18,12 +21,24 @@ const BASE = new URL("./", self.location.href);
 const ASSET_VERSION = new URL(self.location.href).searchParams.get("v") || "1";
 const libUrl = name => new URL(`lib/${name}?v=${encodeURIComponent(ASSET_VERSION)}`, BASE).href;
 // ONNX Runtime Web 1.31.1 builds: the CPU-only build when the model runs on the CPU anyway, the WebGPU build otherwise.
+// The WebNN execution provider (NPU) only ships in the "all" build, so it is loaded when the GPU is not used and the
+// browser exposes WebNN; if it cannot be loaded the CPU build is used (no NPU).
 const ORT_RUNTIMES = {
   modernGpu: { version: "1.31.1", file: "ort.webgpu.min.js" },
+  modernNpu: { version: "1.31.1", file: "ort.all.min.js" },
   modernCpu: { version: "1.31.1", file: "ort.wasm.min.js" },
 };
-function pickRuntime(options, caps) {
-  return options?.executionProvider === "wasm" || !caps?.webgpu ? ORT_RUNTIMES.modernCpu : ORT_RUNTIMES.modernGpu;
+// Runtime builds to try in order (the first one that loads is kept for the worker's lifetime).
+function pickRuntimes(options, caps) {
+  if (useGpu(options, caps)) return [ORT_RUNTIMES.modernGpu];
+  if (useNpu(options, caps)) return [ORT_RUNTIMES.modernNpu, ORT_RUNTIMES.modernCpu];
+  return [ORT_RUNTIMES.modernCpu];
+}
+function useGpu(options, caps) {
+  return !!caps?.webgpu && (options?.executionProvider || "auto") === "auto";
+}
+function useNpu(options, caps) {
+  return !!caps?.webnn && options?.executionProvider !== "cpu";
 }
 // Model outputs the decoders use (fetching only these keeps the read-back from the GPU small).
 // peak decoder (decoderMode "peak"): onset/frame/offset maps instead of the state map.
@@ -69,9 +84,10 @@ function loadLibs() {
   return libsPromise;
 }
 
-function loadOrt(sources, runtime) {
+function loadOrt(sources, runtimes) {
   if (self.ort) return ortBase;
   const errors = [];
+  for (const runtime of (Array.isArray(runtimes) ? runtimes : [runtimes]))
   for (const base of sources) {
     try {
       importScripts(base + runtime.file);
@@ -85,7 +101,7 @@ function loadOrt(sources, runtime) {
         return base;
       }
     } catch (error) {
-      errors.push(`${base}: ${error?.message || error}`);
+      errors.push(`${base}${runtime.file}: ${error?.message || error}`);
     }
   }
   throw fail("runtime-unavailable", "ONNX Runtime could not be loaded. " + errors.join(" | "));
@@ -98,7 +114,8 @@ function loadOrt(sources, runtime) {
 let capsPromise = null;
 function probeCapabilities() {
   capsPromise ??= (async () => {
-    const caps = { webgpu: false, f16: false, adapter: "" };
+    const caps = { webgpu: false, f16: false, adapter: "", webnn: false, npu: "" };
+    await probeNpu(caps);
     if (!self.navigator?.gpu) return caps;
     try {
       const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
@@ -114,18 +131,49 @@ function probeCapabilities() {
   return capsPromise;
 }
 
+// NPU through WebNN: a browser that exposes navigator.ml and can create an "npu" context may run the model there.
+// The browser decides the real device, so this is a hint; a session that cannot be created falls through to the CPU.
+async function probeNpu(caps) {
+  const ml = self.navigator?.ml;
+  if (!ml?.createContext) return caps;
+  try {
+    const context = await ml.createContext({ deviceType: "npu" });
+    if (context) {
+      caps.webnn = true;
+      caps.npu = "webnn";
+      try { context.destroy?.(); } catch { /* ignore */ }
+    }
+  } catch { /* no NPU (or WebNN blocked): GPU/CPU only */ }
+  return caps;
+}
+
 function cpuOnly(options) {
-  return options.executionProvider === "wasm";
+  return options.executionProvider === "cpu";
 }
 
 async function chooseVariants(options) {
-  if (cpuOnly(options)) return { caps: { webgpu: false, f16: false, adapter: "", skipped: "cpu-only" }, order: ["w16"] };
+  if (cpuOnly(options)) return { caps: { webgpu: false, f16: false, adapter: "", webnn: false, npu: "", skipped: "cpu-only" }, order: ["w16"] };
   const caps = await probeCapabilities();
+  if (options.executionProvider === "wasm") return { caps: { ...caps, webgpu: false, skipped: "no-gpu" }, order: ["w16"] };
   return { caps, order: ["w16"] };
 }
 
-function executionPlans(caps) {
-  return caps?.webgpu ? [["webgpu"], ["wasm"]] : [["wasm"]];
+const NPU_PLAN = [{ name: "webnn", deviceType: "npu" }];
+function executionPlans(options, caps) {
+  const plans = [];
+  if (useGpu(options, caps)) plans.push(["webgpu"]);
+  // The WebNN provider only exists when the "all" build was loaded (see pickRuntimes).
+  else if (useNpu(options, caps) && ortFile === ORT_RUNTIMES.modernNpu.file) plans.push(NPU_PLAN);
+  plans.push(["wasm"]);
+  return plans;
+}
+const planName = eps => (typeof eps[0] === "string" ? eps[0] : eps[0].name);
+// Providers each executionProvider option allows (a kept session is reused only if its provider is allowed).
+function providerAllowed(options, provider) {
+  const mode = options.executionProvider || "auto";
+  if (mode === "cpu") return provider === "wasm";
+  if (mode === "wasm") return provider !== "webgpu";
+  return true;
 }
 
 async function releaseSession() {
@@ -136,13 +184,13 @@ async function releaseSession() {
 }
 
 async function ensureSession(options, progress) {
-  if (session && (options.executionProvider !== "wasm" || sessionInfo?.provider === "wasm")) return sessionInfo;
+  if (session && providerAllowed(options, sessionInfo?.provider)) return sessionInfo;
   if (session) await releaseSession();
   const libs = await loadLibs();
   progress("runtime", 0, 0);
   const { caps, order } = await chooseVariants(options);
-  const runtime = pickRuntime(options, caps);
-  loadOrt(options.ortSources?.length ? options.ortSources : ortSourcesFor(runtime), runtime);
+  const runtimes = pickRuntimes(options, caps);
+  loadOrt(options.ortSources?.length ? options.ortSources : ortSourcesFor(runtimes[0]), runtimes);
   const errors = [];
   for (const variant of order) {
     let model;
@@ -152,11 +200,11 @@ async function ensureSession(options, progress) {
       throw error;
     }
     progress("model-init", 0, 0);
-    for (const eps of executionPlans(caps)) {
+    for (const eps of executionPlans(options, caps)) {
       try {
         session = await self.ort.InferenceSession.create(model.bytes, { executionProviders: eps, graphOptimizationLevel: "all", ...(eps[0] === "wasm" ? CPU_MEMORY_OPTIONS : {}) });
         sessionInfo = {
-          provider: eps[0],
+          provider: planName(eps) === "webnn" ? "webnn-npu" : planName(eps),
           variant: model.variant,
           compute: model.compute,
           capabilities: caps,
@@ -170,7 +218,7 @@ async function ensureSession(options, progress) {
         };
         return sessionInfo;
       } catch (error) {
-        errors.push(`[${model.variant} ${eps.join("+")}] ${error?.message || error}`);
+        errors.push(`[${model.variant} ${eps.map(e => (typeof e === "string" ? e : `${e.name}:${e.deviceType}`)).join("+")}] ${error?.message || error}`);
       }
     }
   }
@@ -373,12 +421,14 @@ async function transcribe(id, wave, options) {
   try {
     predicted = await predictOnce();
   } catch (error) {
-    // Some GPUs create the session but fail (or lose the device) while running: repeat the whole run on the CPU.
-    if (info.provider !== "webgpu" || error instanceof RangeError) throw error;
-    console.warn("[Wave2MIDI] GPU inference failed, retrying on the CPU (WebAssembly)", error);
+    // Some GPUs/NPUs create the session but fail (or lose the device) while running: repeat the whole run without them
+    // (GPU -> NPU when the loaded build has WebNN, else CPU; NPU -> CPU).
+    if (info.provider === "wasm" || error instanceof RangeError) throw error;
+    const failed = info.provider;
+    console.warn(`[Wave2MIDI] ${failed} inference failed, retrying without it`, error);
     await releaseSession();
-    info = await ensureSession({ ...options, executionProvider: "wasm" }, progress);
-    info.fallbackReasons = [...(info.fallbackReasons || []), `[gpu run] ${error?.message || error}`];
+    info = await ensureSession({ ...options, executionProvider: failed === "webgpu" ? "wasm" : "cpu" }, progress);
+    info.fallbackReasons = [...(info.fallbackReasons || []), `[${failed} run] ${error?.message || error}`];
     progress("analyze", 0, windowCount);
     predicted = await predictOnce();
   } finally {
