@@ -2,10 +2,12 @@
   'use strict';
 
   const RECOMMENDED_SITES = Object.freeze([
+    ['BINOTE', 'https://binote.pages.dev/'],
     ['BitMidi', 'https://bitmidi.com/'],
     ['ClassicalArchives', 'https://www.classicalarchives.com/midi.html'],
     ["Ichigo's", 'https://ichigos.com/'],
     ["Josh's Anime", 'https://josh.agarrado.net/music/anime/index.php'],
+    ['MabiIcco', 'https://fourthline.jp/mabiicco/'],
     ['MIDIEX', 'http://www.midiex.net/'],
     ['Midisite', 'http://www.midisite.co.uk/'],
     ['MuseScore', 'https://musescore.com/'],

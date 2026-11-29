@@ -3202,6 +3202,7 @@
     syncWorkspaceTopbarLocks();
     state.measureEdit.mode = "add";
     state.measureEdit.beat = safeBeat;
+    state.measureEdit.clickUnitSelection = false;
     state.measureEdit.rangeStartBeat = safeBeat;
     state.measureEdit.rangeEndBeat = safeBeat + getTimeSignatureMeasureLength(getTimeSignatureAtBeat(safeBeat));
     state.measureEdit.scopeType = ["group","channel"].includes(scopeType) ? scopeType : "all";
@@ -3261,7 +3262,8 @@
   }
 
   function measureEditPointerRawBeat(event) {
-    if (event.target === elements.timelineCanvas) return timelineBeatFromPointer(event);
+    // 반드시 양자화 전의 원본 위치를 돌려준다(타임라인 쪽이 편집 간격으로 미리 반올림되면 클릭 칸이 밀리고 자유 선택도 무력해진다).
+    if (event.target === elements.timelineCanvas) return clamp(timelineRawBeatFromPointer(event), 0, getTotalBeats());
     if (event.target === elements.rollCanvas) return xToBeat(pointerToRoll(event).x);
     return null;
   }
@@ -3323,6 +3325,9 @@
         : clamp(Math.floor(base / unit + 1e-9) * unit, 0, getTotalBeats());
       state.measureEdit.rangeStartBeat = start;
       state.measureEdit.rangeEndBeat = clamp(start + unit, 0, getTotalBeats());
+      state.measureEdit.clickUnitSelection = true;
+    } else {
+      state.measureEdit.clickUnitSelection = false;
     }
     state.measureEdit.selecting = false;
     state.measureEdit.pointerId = null;
@@ -3347,10 +3352,32 @@
     event.stopImmediatePropagation();
   }
 
+  // 클릭 한 번으로 잡은 선택 범위는 1~7키로 편집 간격을 바꾸면 그 길이에 맞춰 다시 잡는다.
+  function resizeMeasureEditClickSelection() {
+    const me = state.measureEdit;
+    if (!isMeasureEditWorkspaceActive() || me.selecting || !me.clickUnitSelection) return;
+    const unit = Math.max(CONFIG.minimumNoteBeat, Number(getSnapBeat()) || 1);
+    const raw = Number(me.clickRawBeat);
+    const base = Number.isFinite(raw) ? raw : Number(me.rangeStartBeat) || 0;
+    const start = isMeasureEditFreeSelect()
+      ? clamp(snapBeatToUnit(base, CONFIG.minimumNoteBeat), 0, getTotalBeats())
+      : clamp(Math.floor(base / unit + 1e-9) * unit, 0, getTotalBeats());
+    me.rangeStartBeat = start;
+    me.rangeEndBeat = clamp(start + unit, 0, getTotalBeats());
+    updateMeasureEditWorkspace();
+  }
+
   function guardMeasureEditWorkspaceKeyboardInteraction(event) {
     if (isSharedOverlayTarget(event.target)) return;
     if (!isMeasureEditWorkspaceActive()) return;
     if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); closeMeasureEditWorkspace(); return; }
+    // 패널의 체크박스·버튼에 포커스가 있어도 1~7키는 편집 간격으로 동작해야 한다.
+    if (isMeasureEditPanelTarget(event.target) && !event.ctrlKey && !event.metaKey && !event.altKey && EDIT_MODE_SHORTCUTS.has(event.key)
+      && !(event.target instanceof Element && event.target.closest("textarea, select, input:not([type='checkbox']):not([type='radio']):not([type='button'])"))) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (!event.repeat) setEditMode(EDIT_MODE_SHORTCUTS.get(event.key));
+      return;
+    }
     if (isMeasureEditPanelTarget(event.target) || isWorkspaceTopbarInteractionTarget(event.target) || isTutorialInteractionTarget(event.target)) return;
     // 마디 편집 중에도 1~7키로 편집 간격을 바꿀 수 있게 한다(클릭 선택 범위가 이 간격을 따른다).
     if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTextEntryTarget(event.target) && EDIT_MODE_SHORTCUTS.has(event.key)) {
@@ -36478,6 +36505,7 @@
     if (dirty) {
       setDirtyWithoutHistory();
     }
+    resizeMeasureEditClickSelection();
     drawRoll();
     if (notify) {
       showToast(`1/${noteValue} 음표 편집 모드`);

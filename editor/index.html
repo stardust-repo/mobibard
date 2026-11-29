@@ -66,7 +66,7 @@
   document.documentElement.setAttribute("data-i18n-pending", "");
   window.__MOBIBARD_I18N_FAILSAFE__ = setTimeout(() => document.documentElement.removeAttribute("data-i18n-pending"), 3000);
   try { if (!querySelected && !storedSelected) localStorage.setItem(PREF_KEY, selected); } catch (_) {}
-  const suffix = location.protocol === "file:" ? "" : "?v=6.0.0&rev=20261129-slur5";
+  const suffix = location.protocol === "file:" ? "" : "?v=6.0.0&rev=20261129-site1";
   const writeLocale = (language) => document.write('<script src="locale/' + FILES[language] + suffix + '"></' + 'script>');
   writeLocale(DEFAULT_LANGUAGE);
   if (selected !== DEFAULT_LANGUAGE) writeLocale(selected);
@@ -225,8 +225,8 @@
 <div class="options-field editor-theme-field"><span data-i18n="settings.theme">테마</span><button aria-label="테마 변경" data-i18n-aria-label="theme" class="theme-menu-button" id="themeToggleButton" title="테마 변경" data-i18n-title="theme" type="button"><span aria-hidden="true" class="theme-menu-icon">◐</span><span id="themeToggleButtonText" data-i18n="theme">테마 변경</span></button></div>
 <div class="file-menu-separator" role="separator"></div>
 <label class="options-field options-recommended-field">
-<span data-i18n="ui.recommended_links">추천 링크</span>
-<select aria-label="추천 링크 선택" data-i18n-aria-label="selection.recommended_link" data-common-recommended="" id="editorRecommendedLinks"><option value="" data-i18n="recommended">추천 사이트</option></select>
+<span data-i18n="ui.recommended_links">추천 사이트</span>
+<select aria-label="추천 사이트 선택" data-i18n-aria-label="selection.recommended_link" data-common-recommended="" id="editorRecommendedLinks"><option value="" data-i18n="recommended">추천 사이트</option></select>
 </label>
 </div>
 </div>
@@ -861,13 +861,13 @@
 <script src="../plugins/common/default-instrument-map.js?v=1.0.0&amp;rev=20261127-mobibard15"></script>
 <script src="js/soundbank-player.js?v=6.0.0&amp;rev=20261129-slur1"></script>
 <script src="../plugins/common/supported-files-ui.js?v=5.1.3&amp;rev=20261118c"></script>
-<script src="../plugins/common/site-navigation.js?v=20261106-tip"></script>
+<script src="../plugins/common/site-navigation.js?v=20261129-site1"></script>
 <script src="../plugins/google/google-config.js?v=5.1.0"></script>
 <script src="../plugins/google/firebase-config.js?v=5.1.0"></script>
 <script src="../plugins/google/firebase-analytics.js?v=5.1.0&amp;rev=20260907-i18n-ready1" type="module"></script>
 <script src="js/item-tree.js?rev=20261003-unified-tree-v1"></script>
 <script src="../plugins/ai/wave2midi/wave2midi.js?v=2.1.0&amp;rev=npu1"></script>
-<script src="app.js?v=6.0.0&amp;rev=20261129-zoom1"></script>
+<script src="app.js?v=6.0.0&amp;rev=20261129-me2"></script>
 <script src="js/account-drive.js?v=6.0.0&amp;rev=20261103-settings1" type="module"></script>
 </body>
 </html>
