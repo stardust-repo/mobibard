@@ -2469,6 +2469,7 @@
 
     const initialL = chooseFastInitialL(musicalEvents);
     const chainKinds = computeChainKinds(events);
+    let afterSlurChain = false;
     let currentVolume = initVolume;
     let currentOctave = initOctave;
     const chunks = [`${options.isMelody ? `T${options.startTempo || DEFAULT_TEMPO}` : ""}V${initVolume}O${initOctave}L${initialL.label}`];
@@ -2489,6 +2490,7 @@
         continue;
       }
       if (ev.type === "note" && chainKind) {
+        if (chainKind === "slur") afterSlurChain = true;
         const symbol = NOTE_NAMES[((ev.midi % 12) + 12) % 12];
         chunks.push(renderNoteDuration(symbol, symbol, ev.duration, initialL.units));
         continue;
@@ -2496,11 +2498,12 @@
       if (ev.type === "note") {
         const vol = clamp(ev.volume, 0, 15);
         let command = "";
-        if (vol !== currentVolume) {
+        if (vol !== currentVolume || afterSlurChain) {
           command += `V${vol}`;
           currentVolume = vol;
         }
-        const pitch = renderPitchWithBoundaryOptimization(events, eventIndex, currentOctave);
+        const pitch = afterSlurChain ? renderAbsolutePitch(ev.midi) : renderPitchWithBoundaryOptimization(events, eventIndex, currentOctave);
+        afterSlurChain = false;
         command += pitch.prefix;
         currentOctave = pitch.octave;
         chunks.push(renderNoteDuration(command + pitch.symbol, pitch.symbol, ev.duration, initialL.units));
@@ -2609,6 +2612,7 @@
     let currentVolume = state.initVolume;
     let currentOctave = state.initOctave;
     const chainKinds = computeChainKinds(events);
+    let afterSlurChain = false;
     const decorated = [];
 
     for (let eventIndex = 0; eventIndex < events.length; eventIndex++) {
@@ -2623,6 +2627,7 @@
         continue;
       }
       if (chainKinds[eventIndex]) {
+        if (chainKinds[eventIndex] === "slur") afterSlurChain = true;
         decorated.push({
           type: "note",
           duration: ev.duration,
@@ -2635,11 +2640,12 @@
       }
       const vol = clamp(ev.volume, 0, 15);
       let command = "";
-      if (vol !== currentVolume) {
+      if (vol !== currentVolume || afterSlurChain) {
         command += `V${vol}`;
         currentVolume = vol;
       }
-      const pitch = renderPitchWithBoundaryOptimization(events, eventIndex, currentOctave);
+      const pitch = afterSlurChain ? renderAbsolutePitch(ev.midi) : renderPitchWithBoundaryOptimization(events, eventIndex, currentOctave);
+      afterSlurChain = false;
       command += pitch.prefix;
       currentOctave = pitch.octave;
       decorated.push({
@@ -2732,6 +2738,15 @@
     candidates.push({ prefix: `O${targetOctave}`, symbol, octave: targetOctave });
     candidates.sort((a, b) => (a.prefix.length + a.symbol.length) - (b.prefix.length + b.symbol.length) || a.prefix.localeCompare(b.prefix));
     return candidates[0];
+  }
+
+  // SLUR_WINDOW_RULE(임시, utils.js 참고): 슬러가 끝난 뒤 새로 시작하는 음은 상대 이동(< >) 대신 O를 직접 써서
+  // 게임의 옥타브 상태가 어떻게 남았든 정확한 옥타브에서 시작하게 한다. 볼륨도 V를 다시 쓴다.
+  function renderAbsolutePitch(midi) {
+    if (midi < 0 || midi > 127) throw new Error(tr("mml.err_midi_range", [midi]));
+    const targetOctave = midiToOctave(midi);
+    if (targetOctave < 0 || targetOctave > 9) throw new Error(tr("mml.err_target_octave", [targetOctave]));
+    return { prefix: `O${targetOctave}`, symbol: NOTE_NAMES[((midi % 12) + 12) % 12], octave: targetOctave };
   }
 
   function renderBoundaryAliasPitch(midi, currentOctave) {

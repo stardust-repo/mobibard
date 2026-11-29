@@ -28236,6 +28236,7 @@
     let velocity = null;
     let previousNote = null;
     let chainStartPitch = null;
+    let inSlurChain = false;
     const output = [];
     for (const note of notes) {
       const startBeat = Math.max(originBeat, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat));
@@ -28254,6 +28255,7 @@
       }
       previousNote = note;
       if (slurredFromPrevious) {
+        inSlurChain = true;
         output.push("&");
         const slurName = MML_PITCH_NAMES[((note.pitch % 12) + 12) % 12];
         beatLengthToMmlTokens(endBeat - startBeat, slurName).forEach((token, index) => output.push(index ? `&${token}` : token));
@@ -28261,6 +28263,12 @@
         continue;
       }
       chainStartPitch = note.pitch;
+      if (inSlurChain) {
+        // 슬러가 끝난 뒤 새로 시작하는 음에는 o·v를 반드시 다시 쓴다.
+        octave = null;
+        velocity = null;
+        inSlurChain = false;
+      }
       const nextOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
       if (nextOctave !== octave) {
         output.push(`o${nextOctave}`);
@@ -29362,6 +29370,8 @@
     let octave = null;
     let velocity = null;
     let previousNote = null;
+    let chainStartPitch = null;
+    let inSlurChain = false;
 
     const emitTempoEventsThrough = (targetBeat) => {
       while (tempoIndex < tempoEvents.length && tempoEvents[tempoIndex].beat <= targetBeat + 1e-7) {
@@ -29385,21 +29395,35 @@
         startBeat + CONFIG.minimumNoteBeat,
         snapBeatToUnit(note.startBeat + note.durationBeat, CONFIG.minimumNoteBeat),
       );
-      const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat);
+      // SLUR_WINDOW_RULE(임시, utils.js 참고): 첫 음 기준 E~D#(12반음) 창을 벗어나면 슬러를 끊고 새로 울린다.
+      // 이어진 음에는 o·v를 쓰지 않고, 슬러가 끝난 뒤 새로 시작하는 음에는 o·v를 반드시 다시 쓴다.
+      const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat)
+        && chainStartPitch != null
+        && window.MabiUtils.canSlurMidi(chainStartPitch, note.pitch);
       previousNote = note;
       emitTempoEventsThrough(startBeat);
 
-      const nextOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
-      if (nextOctave !== octave) {
-        output.push(`o${nextOctave}`);
-        octave = nextOctave;
-      }
-      const nextVelocity = applyTimelineFade
-        ? getTimelineFadedNoteVolume(note, Number.isFinite(Number(note.fadeReferenceBeat)) ? Number(note.fadeReferenceBeat) : startBeat)
-        : normalizeNoteDynamics(note, 8).volume;
-      if (nextVelocity !== velocity) {
-        output.push(`v${nextVelocity}`);
-        velocity = nextVelocity;
+      if (slurredFromPrevious) {
+        inSlurChain = true;
+      } else {
+        chainStartPitch = note.pitch;
+        if (inSlurChain) {
+          octave = null;
+          velocity = null;
+          inSlurChain = false;
+        }
+        const nextOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
+        if (nextOctave !== octave) {
+          output.push(`o${nextOctave}`);
+          octave = nextOctave;
+        }
+        const nextVelocity = applyTimelineFade
+          ? getTimelineFadedNoteVolume(note, Number.isFinite(Number(note.fadeReferenceBeat)) ? Number(note.fadeReferenceBeat) : startBeat)
+          : normalizeNoteDynamics(note, 8).volume;
+        if (nextVelocity !== velocity) {
+          output.push(`v${nextVelocity}`);
+          velocity = nextVelocity;
+        }
       }
       const pitchName = MML_PITCH_NAMES[((note.pitch % 12) + 12) % 12];
       let segmentStart = startBeat;
