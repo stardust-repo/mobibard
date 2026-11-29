@@ -11,7 +11,7 @@
   const TEXT = {
     ko: {
       autoArrange: "자동 배치", layoutSquare: "사각 배치", layoutCircle: "원형 배치", layoutFront: "전면 배치",
-      resetConfirm: "공간 사운드 배치(캐릭터·스피커 위치)를 처음 상태로 되돌릴까요?", cancel: "취소", moveHere: "여기로 이동", addHere: "여기에 스피커 추가", mini: "작은 화면", expand: "크게 보기", hintMini: "작은 화면: 안을 클릭한 뒤 W/A/S/D로 이동 · 위쪽 막대를 끌어 옮기기 · 오른쪽 아래 모서리로 크기 조절",
+      resetConfirm: "공간 사운드 배치(캐릭터·스피커 위치)를 처음 상태로 되돌릴까요?", cancel: "취소", moveHere: "여기로 이동", addHere: "스피커 추가", mini: "작은 화면", expand: "크게 보기", hintMini: "작은 화면: 안을 클릭한 뒤 W/A/S/D로 이동 · 위쪽 막대를 끌어 옮기기 · 오른쪽 아래 모서리로 크기 조절",
       speakers: "🔊 ({n}/{max})", on: "활성", off: "비활성", selectAll: "전체 선택", selectNone: "전체 해제", noGroup: "그룹 없음",
       toStart: "처음으로", play: "재생", stop: "정지", toEnd: "끝으로", loop: "반복 재생", volume: "볼륨", speed: "배속",
       title: "공간 사운드", enable: "공간 사운드로 듣기", envNone: "벽 없음", envDome: "원형 돔", envRoom: "사각 방",
@@ -20,11 +20,12 @@
       noChannels: "채널이 없습니다", zoomIn: "확대", zoomOut: "축소",
       hint: "W/A/S/D·방향키 이동 · 바닥 클릭 이동 · 빈 곳 드래그 회전 · 스피커 드래그 이동 · 스피커 클릭 채널 설정 · 바닥 우클릭 메뉴",
       hintTouch: "왼쪽 화면을 누르고 밀면 이동 · 오른쪽 화면 드래그 회전 · 스피커 드래그 이동 · 스피커 탭 채널 설정 · 길게 누르면 메뉴",
+      distLabel: "채널", distAuto: "자동", distManual: "수동", charPos: "캐릭터", posCenter: "중앙", posFree: "자유", posToCenter: "캐릭터 중앙 이동", posToFree: "캐릭터 자유 이동", autoDist: "채널 자동 배분", autoDistTip: "스피커마다 채널을 자동으로 나눠 맡깁니다(끄면 모든 스피커가 모든 채널을 재생)", preset: "프리셋", presetSave: "현재 배치 저장", presetNamePrompt: "프리셋 이름을 입력하세요", presetDefaultName: "내 프리셋 {n}", presetUser: "내 프리셋", presetDelete: "삭제", presetSaved: "저장", presetFull: "프리셋은 최대 {n}개",
       meter: "m", open: "공간 사운드 설정",
     },
     en: {
       autoArrange: "Auto layout", layoutSquare: "Square", layoutCircle: "Circle", layoutFront: "Front",
-      resetConfirm: "Reset the spatial sound layout (character and speaker positions)?", cancel: "Cancel", moveHere: "Move here", addHere: "Add speaker here", mini: "Mini view", expand: "Full view", hintMini: "Mini view: click inside, then W/A/S/D to move · drag the top bar to move · resize from the corner",
+      resetConfirm: "Reset the spatial sound layout (character and speaker positions)?", cancel: "Cancel", moveHere: "Move here", addHere: "Add speaker", mini: "Mini view", expand: "Full view", hintMini: "Mini view: click inside, then W/A/S/D to move · drag the top bar to move · resize from the corner",
       speakers: "🔊 ({n}/{max})", on: "On", off: "Off", selectAll: "Select all", selectNone: "Clear all", noGroup: "No group",
       toStart: "To start", play: "Play", stop: "Stop", toEnd: "To end", loop: "Loop", volume: "Volume", speed: "Speed",
       title: "Spatial sound", enable: "Listen in spatial sound", envNone: "No walls", envDome: "Round dome", envRoom: "Square room",
@@ -33,11 +34,12 @@
       noChannels: "No channels", zoomIn: "Zoom in", zoomOut: "Zoom out",
       hint: "W/A/S/D or arrows to move · click floor to walk · drag empty space to rotate · drag speakers · click a speaker for channels · right-click floor for menu",
       hintTouch: "Hold left side and slide to move · drag right side to rotate · drag speakers · tap a speaker for channels · long-press for menu",
+      distLabel: "Channels", distAuto: "Auto", distManual: "Manual", charPos: "Character", posCenter: "Center", posFree: "Free", posToCenter: "Move character to center", posToFree: "Let character move freely", autoDist: "Auto-assign channels", autoDistTip: "Share the channels out among the speakers (off: every speaker plays every channel)", preset: "Presets", presetSave: "Save current layout", presetNamePrompt: "Enter a preset name", presetDefaultName: "My preset {n}", presetUser: "My presets", presetDelete: "Delete", presetSaved: "Save", presetFull: "Up to {n} presets",
       meter: "m", open: "Spatial sound settings",
     },
     ja: {
       autoArrange: "自動配置", layoutSquare: "四角配置", layoutCircle: "円形配置", layoutFront: "前面配置",
-      resetConfirm: "空間サウンドの配置（キャラクター・スピーカー位置）を初期状態に戻しますか？", cancel: "キャンセル", moveHere: "ここへ移動", addHere: "ここにスピーカー追加", mini: "小さい画面", expand: "大きく表示", hintMini: "小さい画面：中をクリックして W/A/S/D で移動 · 上のバーをドラッグで移動 · 右下の角でサイズ変更",
+      resetConfirm: "空間サウンドの配置（キャラクター・スピーカー位置）を初期状態に戻しますか？", cancel: "キャンセル", moveHere: "ここへ移動", addHere: "スピーカー追加", mini: "小さい画面", expand: "大きく表示", hintMini: "小さい画面：中をクリックして W/A/S/D で移動 · 上のバーをドラッグで移動 · 右下の角でサイズ変更",
       speakers: "🔊 ({n}/{max})", on: "オン", off: "オフ", selectAll: "すべて選択", selectNone: "すべて解除", noGroup: "グループなし",
       toStart: "最初へ", play: "再生", stop: "停止", toEnd: "最後へ", loop: "リピート再生", volume: "音量", speed: "再生速度",
       title: "空間サウンド", enable: "空間サウンドで聴く", envNone: "壁なし", envDome: "円形ドーム", envRoom: "四角い部屋",
@@ -46,11 +48,12 @@
       noChannels: "チャンネルがありません", zoomIn: "拡大", zoomOut: "縮小",
       hint: "W/A/S/D・矢印キーで移動 · 床クリックで移動 · 空き地ドラッグで回転 · スピーカーをドラッグ · クリックでチャンネル設定 · 床を右クリックでメニュー",
       hintTouch: "画面左を押してスライドで移動 · 画面右ドラッグで回転 · スピーカーをドラッグ · タップでチャンネル設定 · 長押しでメニュー",
+      distLabel: "チャンネル", distAuto: "自動", distManual: "手動", charPos: "キャラクター", posCenter: "中央", posFree: "自由", posToCenter: "キャラクターを中央へ移動", posToFree: "キャラクターを自由に移動", autoDist: "チャンネル自動配分", autoDistTip: "スピーカーごとにチャンネルを自動で割り当てます（オフ：全スピーカーが全チャンネルを再生）", preset: "プリセット", presetSave: "現在の配置を保存", presetNamePrompt: "プリセット名を入力してください", presetDefaultName: "マイプリセット {n}", presetUser: "マイプリセット", presetDelete: "削除", presetSaved: "保存", presetFull: "プリセットは最大{n}個",
       meter: "m", open: "空間サウンド設定",
     },
     "zh-CN": {
       autoArrange: "自动布置", layoutSquare: "方形布置", layoutCircle: "圆形布置", layoutFront: "前方布置",
-      resetConfirm: "要将空间音效布局（角色和音箱位置）恢复为初始状态吗？", cancel: "取消", moveHere: "移动到这里", addHere: "在这里添加音箱", mini: "小窗口", expand: "放大显示", hintMini: "小窗口：点击内部后用 W/A/S/D 移动 · 拖动顶部栏移动窗口 · 拖动右下角调整大小",
+      resetConfirm: "要将空间音效布局（角色和音箱位置）恢复为初始状态吗？", cancel: "取消", moveHere: "移动到这里", addHere: "添加音箱", mini: "小窗口", expand: "放大显示", hintMini: "小窗口：点击内部后用 W/A/S/D 移动 · 拖动顶部栏移动窗口 · 拖动右下角调整大小",
       speakers: "🔊 ({n}/{max})", on: "启用", off: "停用", selectAll: "全选", selectNone: "全部取消", noGroup: "无分组",
       toStart: "回到开头", play: "播放", stop: "停止", toEnd: "跳到结尾", loop: "循环播放", volume: "音量", speed: "倍速",
       title: "空间音效", enable: "使用空间音效收听", envNone: "无墙壁", envDome: "圆形穹顶", envRoom: "方形房间",
@@ -59,11 +62,12 @@
       noChannels: "没有声道", zoomIn: "放大", zoomOut: "缩小",
       hint: "W/A/S/D 或方向键移动 · 点击地面行走 · 拖动空白处旋转 · 拖动音箱 · 点击音箱设置声道 · 右键地面打开菜单",
       hintTouch: "按住左半屏滑动移动 · 拖动右半屏旋转 · 拖动音箱 · 轻点音箱设置声道 · 长按打开菜单",
+      distLabel: "声道", distAuto: "自动", distManual: "手动", charPos: "角色", posCenter: "居中", posFree: "自由", posToCenter: "角色移到中央", posToFree: "让角色自由移动", autoDist: "自动分配声道", autoDistTip: "把声道自动分配给各音箱（关闭后每个音箱播放全部声道）", preset: "预设", presetSave: "保存当前布局", presetNamePrompt: "请输入预设名称", presetDefaultName: "我的预设 {n}", presetUser: "我的预设", presetDelete: "删除", presetSaved: "保存", presetFull: "预设最多 {n} 个",
       meter: "m", open: "空间音效设置",
     },
     "zh-TW": {
       autoArrange: "自動配置", layoutSquare: "方形配置", layoutCircle: "圓形配置", layoutFront: "前方配置",
-      resetConfirm: "要將空間音效配置（角色和音箱位置）恢復為初始狀態嗎？", cancel: "取消", moveHere: "移動到這裡", addHere: "在這裡新增音箱", mini: "小視窗", expand: "放大顯示", hintMini: "小視窗：點擊內部後用 W/A/S/D 移動 · 拖曳頂部列移動視窗 · 拖曳右下角調整大小",
+      resetConfirm: "要將空間音效配置（角色和音箱位置）恢復為初始狀態嗎？", cancel: "取消", moveHere: "移動到這裡", addHere: "新增音箱", mini: "小視窗", expand: "放大顯示", hintMini: "小視窗：點擊內部後用 W/A/S/D 移動 · 拖曳頂部列移動視窗 · 拖曳右下角調整大小",
       speakers: "🔊 ({n}/{max})", on: "啟用", off: "停用", selectAll: "全選", selectNone: "全部取消", noGroup: "無分組",
       toStart: "回到開頭", play: "播放", stop: "停止", toEnd: "跳到結尾", loop: "循環播放", volume: "音量", speed: "倍速",
       title: "空間音效", enable: "使用空間音效收聽", envNone: "無牆壁", envDome: "圓形穹頂", envRoom: "方形房間",
@@ -72,6 +76,7 @@
       noChannels: "沒有聲道", zoomIn: "放大", zoomOut: "縮小",
       hint: "W/A/S/D 或方向鍵移動 · 點擊地面行走 · 拖曳空白處旋轉 · 拖曳音箱 · 點擊音箱設定聲道 · 右鍵地面開啟選單",
       hintTouch: "按住左半螢幕滑動移動 · 拖曳右半螢幕旋轉 · 拖曳音箱 · 輕點音箱設定聲道 · 長按開啟選單",
+      distLabel: "聲道", distAuto: "自動", distManual: "手動", charPos: "角色", posCenter: "置中", posFree: "自由", posToCenter: "角色移到中央", posToFree: "讓角色自由移動", autoDist: "自動分配聲道", autoDistTip: "將聲道自動分配給各音箱（關閉後每個音箱播放全部聲道）", preset: "預設", presetSave: "儲存目前配置", presetNamePrompt: "請輸入預設名稱", presetDefaultName: "我的預設 {n}", presetUser: "我的預設", presetDelete: "刪除", presetSaved: "儲存", presetFull: "預設最多 {n} 個",
       meter: "m", open: "空間音效設定",
     },
   };
@@ -159,20 +164,34 @@
 .sr-full-mode .sr-mini-only{display:none!important}
 .sr-mini-mode.sr-focus{border-color:#3b6cff}
 /* 우클릭 메뉴·확인 대화상자 */
-.sr-ctx{position:absolute;z-index:5;min-width:160px;background:var(--sr-panel);border:1px solid var(--sr-border);border-radius:10px;padding:3px;box-shadow:0 8px 24px #0009;display:flex;flex-direction:column}
+.sr-ctx{max-height:calc(100% - 8px);overflow:auto;position:absolute;z-index:5;min-width:160px;background:var(--sr-panel);border:1px solid var(--sr-border);border-radius:10px;padding:3px;box-shadow:0 8px 24px #0009;display:flex;flex-direction:column}
 .sr-ctx[hidden]{display:none}
-.sr-ctx button{background:transparent;border:0;text-align:left;padding:5px 8px;border-radius:7px;font:inherit;cursor:pointer}
+.sr-ctx button{font-weight:500!important;background:transparent;border:0;text-align:left;padding:5px 8px;border-radius:7px;font:inherit;cursor:pointer}
 .sr-ctx button:hover:not(:disabled){background:var(--sr-btn-hover)}
 .sr-ctx button:disabled{opacity:.45;cursor:default}
 .sr-root .sr-ctx button.sr-ctx-danger{color:var(--sr-danger)!important}
 .sr-ctx button[hidden],.sr-ctx .sr-ctx-label[hidden],.sr-ctx hr[hidden]{display:none}
 .sr-ctx .sr-ctx-label{font-size:11.5px;color:var(--sr-muted);padding:4px 8px 1px}
+.sr-ctx .sr-ctx-row{display:flex;align-items:center;gap:2px}
+.sr-ctx .sr-ctx-row .sr-ctx-apply{flex:1 1 auto}
+.sr-ctx .sr-ctx-row .sr-ctx-del{flex:none;padding:5px 7px;color:var(--sr-danger)}
 .sr-ctx hr{border:0;border-top:1px solid var(--sr-line);margin:3px 2px}
 .sr-ctx button.sr-sub{padding-left:16px}
 .sr-dd{position:fixed;z-index:2700;min-width:120px;background:var(--sr-panel);border:1px solid var(--sr-border);border-radius:9px;padding:3px;box-shadow:0 8px 24px #0006;display:flex;flex-direction:column}
 .sr-dd[hidden]{display:none}
 .sr-dd button{background:transparent;border:0;text-align:left;padding:5px 8px;border-radius:6px;font:inherit;cursor:pointer}
 .sr-dd button:hover{background:var(--sr-btn-hover)}
+.sr-pd{min-width:190px;max-height:70vh;overflow:auto}
+.sr-pd .sr-pd-label{font-size:11.5px;color:var(--sr-muted);padding:4px 8px 1px}
+.sr-pd hr{border:0;border-top:1px solid var(--sr-line);margin:3px 2px}
+.sr-pd .sr-pd-row{display:flex;align-items:center;gap:2px}
+.sr-pd .sr-pd-row .sr-pd-apply{flex:1 1 auto}
+.sr-pd .sr-pd-row .sr-pd-del{flex:none;padding:5px 7px;color:var(--sr-danger)}
+.sr-seg .sr-seg-label{padding:4px 7px;font-weight:600;color:var(--sr-muted);background:var(--sr-btn);align-self:center;align-items:center;display:inline-flex;height:100%}
+.sr-select{appearance:auto;padding:4px 6px;max-width:150px}
+.sr-btn[aria-pressed=true]{background:#3b6cff;color:#fff;border-color:#3b6cff}
+.sr-dialog .sr-dinput{width:100%;box-sizing:border-box;margin:0 0 14px;padding:6px 8px;border-radius:8px;border:1px solid var(--sr-border);background:var(--sr-btn);color:inherit;font:inherit}
+.sr-dialog .sr-dinput[hidden]{display:none}
 .sr-dialog{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:#0008}
 .sr-dialog[hidden]{display:none}
 .sr-dialog .sr-dbox{width:min(360px,calc(100% - 32px));background:var(--sr-panel);border:1px solid var(--sr-border);border-radius:12px;padding:18px 18px 14px;box-shadow:0 16px 40px #000c}
@@ -260,13 +279,33 @@
     // ---- 설정 저장/불러오기 ----
     // 채널 선택은 곡(프로젝트)마다 달라서 저장하지 않는다. 다시 열면 스피커는 모든 채널로 시작한다.
     let config, savedCamera = null;
+    let lockCenter = false;   // 캐릭터 위치: true = 중앙(0,0)에 고정하고 앞(-z)을 보게 함, false = 자유
+    let autoDist = true;      // 채널 자동 배분: 스피커마다 채널을 나눠 맡김
+    let userPresets = [];     // 내가 저장한 스피커 배치 프리셋(방 크기·벽 형태 포함)
+    let suppressSync = false, lastSyncText = "";
     try {
       const raw = localStorage.getItem(storageKey);
       const parsed = raw ? JSON.parse(raw) : null;
       if (parsed && Array.isArray(parsed.speakers)) parsed.speakers = parsed.speakers.map(sp => ({ ...sp, all: true, channels: [] }));
       config = SA.normalizeConfig(parsed);
       savedCamera = parsed && parsed.camera && typeof parsed.camera === "object" ? parsed.camera : null;
+      lockCenter = false;
+      autoDist = parsed ? parsed.autoDist !== false : true;
     } catch (_) { config = SA.normalizeConfig(null); }
+    if (lockCenter) { config.listener.x = 0; config.listener.z = 0; config.listener.yaw = 0; }
+    // 계정(Google) 동기화용: 방 크기·벽 형태·스피커 배치·캐릭터 위치 방식·채널 자동 배분·프리셋. (채널 연결·재생 켜짐·카메라는 제외)
+    function syncSnapshot() {
+      return { v: 1, env: config.env, size: config.size, speakers: config.speakers.map(sp => ({ id: sp.id, x: sp.x, z: sp.z })), lock: lockCenter, autoDist, presets: userPresets };
+    }
+    function notifySync() {
+      if (suppressSync) return;
+      try {
+        const data = syncSnapshot(), text = JSON.stringify(data);
+        if (text === lastSyncText) return;
+        lastSyncText = text;
+        window.dispatchEvent(new CustomEvent("mobibard:spatialroomchange", { detail: { data, storageKey } }));
+      } catch (_) {}
+    }
     let saveTimer = 0;
     function save(immediate) {
       clearTimeout(saveTimer);
@@ -275,10 +314,13 @@
           const data = {
             ...config,
             speakers: config.speakers.map(sp => ({ id: sp.id, x: sp.x, z: sp.z })),
+            lock: lockCenter,
+            autoDist,
             camera: typeof cam === "object" ? { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist } : savedCamera,
           };
           localStorage.setItem(storageKey, JSON.stringify(data));
         } catch (_) {}
+        notifySync();
       };
       if (immediate) run(); else saveTimer = setTimeout(run, 300);
     }
@@ -386,10 +428,10 @@
         <div class="sr-bar-main">
         <span class="sr-title"></span>
         <label class="sr-switch"><input type="checkbox" data-r="enable"><b data-r="enableText"></b></label>
-        <span class="sr-seg sr-full-only" data-r="env"></span>
+        <select class="sr-btn sr-select sr-full-only" data-r="env"></select>
         <span class="sr-size sr-full-only"><span data-r="sizeText"></span><input type="range" data-r="size" min="${SA.SIZE_MIN}" max="${SA.SIZE_MAX}" step="1"><b data-r="sizeValue"></b></span>
-        <button type="button" class="sr-btn sr-full-only" data-r="add"></button>
-        <button type="button" class="sr-btn sr-full-only" data-r="auto" aria-haspopup="menu"></button>
+        <button type="button" class="sr-btn sr-full-only" data-r="add" aria-haspopup="menu"></button>
+        <span class="sr-seg sr-full-only" data-r="distSeg"><b class="sr-seg-label" data-r="distLabel"></b></span>
         <button type="button" class="sr-btn sr-full-only" data-r="reset"></button>
         </div>
         <div class="sr-bar-side">
@@ -402,10 +444,10 @@
         <div class="sr-zoom"><button type="button" data-r="zin">+</button><button type="button" data-r="zout">−</button></div>
         <div class="sr-hint" data-r="hint"></div>
         <div class="sr-menu" data-r="menu" hidden></div>
-        <div class="sr-ctx" data-r="ctx" hidden><button type="button" data-r="ctxMove"></button><button type="button" data-r="ctxAdd"></button><hr data-r="ctxSep1"><div class="sr-ctx-label" data-r="ctxAutoLabel"></div><button type="button" class="sr-sub" data-r="ctxSquare"></button><button type="button" class="sr-sub" data-r="ctxCircle"></button><button type="button" class="sr-sub" data-r="ctxFront"></button><hr data-r="ctxSep2"><button type="button" data-r="ctxReset" class="sr-ctx-danger"></button><button type="button" data-r="ctxDelete" class="sr-ctx-danger"></button></div>
+        <div class="sr-ctx" data-r="ctx" hidden><button type="button" data-r="ctxMove"></button><button type="button" data-r="ctxLock"></button><button type="button" data-r="ctxAdd"></button><button type="button" data-r="ctxDist"></button><hr data-r="ctxSep1"><div class="sr-ctx-label" data-r="ctxAutoLabel"></div><button type="button" class="sr-sub" data-r="ctxSquare"></button><button type="button" class="sr-sub" data-r="ctxCircle"></button><button type="button" class="sr-sub" data-r="ctxFront"></button><hr data-r="ctxSep2"><div data-r="ctxPresets"></div><button type="button" data-r="ctxReset" class="sr-ctx-danger"></button><button type="button" data-r="ctxDelete" class="sr-ctx-danger"></button></div><button type="button" class="sr-sub" data-r="ctxSquare"></button><button type="button" class="sr-sub" data-r="ctxCircle"></button><button type="button" class="sr-sub" data-r="ctxFront"></button><hr data-r="ctxSep2"><button type="button" data-r="ctxLock"></button><button type="button" data-r="ctxReset" class="sr-ctx-danger"></button><button type="button" data-r="ctxDelete" class="sr-ctx-danger"></button></div>
       </div>
-      <div class="sr-dd" data-r="dd" role="menu" hidden><button type="button" data-r="ddSquare"></button><button type="button" data-r="ddCircle"></button><button type="button" data-r="ddFront"></button></div>
-      <div class="sr-dialog" data-r="dialog" hidden><div class="sr-dbox" role="alertdialog" aria-modal="true"><p data-r="dialogText"></p><div class="sr-dbtns"><button type="button" class="sr-btn" data-r="dialogCancel"></button><button type="button" class="sr-btn danger" data-r="dialogOk"></button></div></div></div>
+      <div class="sr-dd sr-pd" data-r="pd" role="menu" hidden></div>
+      <div class="sr-dialog" data-r="dialog" hidden><div class="sr-dbox" role="alertdialog" aria-modal="true"><p data-r="dialogText"></p><input type="text" class="sr-dinput" data-r="dialogInput" maxlength="24" hidden><div class="sr-dbtns"><button type="button" class="sr-btn" data-r="dialogCancel"></button><button type="button" class="sr-btn danger" data-r="dialogOk"></button></div></div></div>
       <div class="sr-transport" data-r="transport" hidden>
         <button type="button" class="sr-tbtn" data-r="tStart"><span class="sr-icon sr-icon-first" aria-hidden="true"></span></button>
         <button type="button" class="sr-tbtn sr-main" data-r="tPlay"><span class="sr-icon sr-icon-play" aria-hidden="true"></span></button>
@@ -420,14 +462,17 @@
     const $ = name => root.querySelector(`[data-r="${name}"]`);
     const canvas = $("canvas"), ctx = canvas.getContext("2d"), stage = $("stage"), menu = $("menu");
     const envBox = $("env"), sizeInput = $("size");
-    const envButtons = {};
     for (const [key, label] of [["none", "envNone"], ["dome", "envDome"], ["room", "envRoom"]]) {
-      const b = document.createElement("button");
-      b.type = "button"; b.dataset.env = key; b.dataset.label = label;
-      b.addEventListener("click", () => { if (config.env === key) return; config.env = key; reflow(); refreshBar(); renderMenu(); emit("env"); });
-      envBox.appendChild(b);
-      envButtons[key] = b;
+      const o = document.createElement("option");
+      o.value = key; o.dataset.label = label;
+      envBox.appendChild(o);
     }
+    envBox.addEventListener("change", () => {
+      const key = envBox.value;
+      if (config.env === key) return;
+      config.env = key; reflow(); refreshBar(); renderMenu(); emit("env");
+      envBox.blur();
+    });
     const isTouch = () => (window.matchMedia && matchMedia("(pointer:coarse)").matches) || "ontouchstart" in window;
 
     function refreshBar() {
@@ -435,19 +480,22 @@
       $("enable").checked = config.enabled;
       $("enableText").textContent = tr(config.enabled ? "on" : "off");
       $("enable").title = tr("enable"); $("enable").setAttribute("aria-label", tr("enable"));
-      for (const b of Object.values(envButtons)) { b.textContent = tr(b.dataset.label); b.setAttribute("aria-pressed", String(config.env === b.dataset.env)); }
+      for (const o of envBox.options) o.textContent = tr(o.dataset.label);
+      envBox.value = config.env;
       $("sizeText").textContent = tr("size");
       sizeInput.value = String(config.size);
       $("sizeValue").textContent = `${config.size}${tr("meter")}`;
       const full = config.speakers.length >= SA.MAX_SPEAKERS;
-      $("add").textContent = tr("speakers", { n: config.speakers.length, max: SA.MAX_SPEAKERS });
-      $("add").disabled = full;
-      $("add").title = full ? tr("full", { n: SA.MAX_SPEAKERS }) : tr("add");
+      $("add").textContent = `${tr("speakers", { n: config.speakers.length, max: SA.MAX_SPEAKERS })} ▾`;
+      $("add").title = tr("preset");
       $("reset").textContent = tr("reset");
-      $("auto").textContent = `${tr("autoArrange")} ▾`;
-      for (const [k, key] of [["Square", "layoutSquare"], ["Circle", "layoutCircle"], ["Front", "layoutFront"]]) { $(`dd${k}`).textContent = tr(key); $(`ctx${k}`).textContent = tr(key); }
+      for (const [k, key] of [["Square", "layoutSquare"], ["Circle", "layoutCircle"], ["Front", "layoutFront"]]) { $(`ctx${k}`).textContent = tr(key); }
       $("ctxAutoLabel").textContent = tr("autoArrange");
       $("ctxReset").textContent = tr("reset");
+      $("distLabel").textContent = tr("distLabel"); $("distSeg").title = tr("autoDistTip");
+      for (const [key, b] of Object.entries(distButtons)) { b.textContent = tr(key === "auto" ? "distAuto" : "distManual"); b.setAttribute("aria-pressed", String((key === "auto") === autoDist)); }
+      $("ctxLock").textContent = tr("posToCenter");
+      $("ctxDist").textContent = `${autoDist ? "✓ " : ""}${tr("autoDist")}`;
       $("viewMode").textContent = miniMode ? "⤢" : "▭";
       $("viewMode").title = tr(miniMode ? "expand" : "mini"); $("viewMode").setAttribute("aria-label", tr(miniMode ? "expand" : "mini"));
       root.classList.toggle("sr-mini-mode", miniMode); root.classList.toggle("sr-full-mode", !miniMode);
@@ -466,17 +514,25 @@
     let miniMode = false, miniRect = null;
     try { const v = JSON.parse(localStorage.getItem(viewKey) || "null"); miniMode = v?.mini === true; miniRect = v?.rect || null; } catch (_) {}
     const saveView = () => { try { localStorage.setItem(viewKey, JSON.stringify({ mini: miniMode, rect: miniRect })); } catch (_) {} };
-    function askConfirm(text, okText, onOk) {
+    function askName(text, defaultValue, okText, onOk) {
+      const input = $("dialogInput");
+      input.value = defaultValue;
+      askConfirm(text, okText, () => onOk(input.value.trim()), null, true);
+      setTimeout(() => { input.focus(); input.select(); }, 0);
+      input.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("dialogOk").click(); } };
+    }
+    function askConfirm(text, okText, onOk, onCancel, withInput = false) {
       const dialog = $("dialog");
+      $("dialogInput").hidden = !withInput;
       $("dialogText").textContent = text;
       $("dialogCancel").textContent = tr("cancel");
       $("dialogOk").textContent = okText;
       dialog.hidden = false;
-      const done = ok => { dialog.hidden = true; $("dialogOk").onclick = $("dialogCancel").onclick = dialog.onclick = null; if (ok) onOk(); };
+      const done = ok => { dialog.hidden = true; $("dialogInput").hidden = true; $("dialogOk").onclick = $("dialogCancel").onclick = dialog.onclick = null; if (ok) onOk(); else if (onCancel) onCancel(); };
       $("dialogOk").onclick = () => done(true);
       $("dialogCancel").onclick = () => done(false);
       dialog.onclick = e => { if (e.target === dialog) done(false); };
-      setTimeout(() => $("dialogCancel").focus(), 0);
+      setTimeout(() => { if ($("dialogInput").hidden) $("dialogCancel").focus(); }, 0);
     }
     $("enable").addEventListener("change", e => { config.enabled = e.target.checked; $("enableText").textContent = tr(config.enabled ? "on" : "off"); emit("enabled"); });
     sizeInput.addEventListener("input", () => {
@@ -485,15 +541,6 @@
       reflow(); emit("size");
     });
     sizeInput.addEventListener("change", () => sizeInput.blur());
-    $("add").addEventListener("click", () => {
-      if (config.speakers.length >= SA.MAX_SPEAKERS) return;
-      const fx = Math.sin(config.listener.yaw), fz = -Math.cos(config.listener.yaw);
-      const p = nearestFree(config.listener.x + fx * 2, config.listener.z + fz * 2, null);
-      const speaker = { id: newId(), x: p.x, z: p.z, all: true, channels: [] };
-      config.speakers.push(speaker);
-      selectedId = speaker.id;
-      refreshBar(); renderMenu(); emit("speakers");
-    });
     function askReset() {
       askConfirm(tr("resetConfirm"), tr("reset"), () => {
         const enabled = config.enabled, env = config.env, size = config.size;
@@ -507,7 +554,7 @@
     // 채널 자동 배치: 채널(많으면 그룹·순서로 묶음)마다 스피커 하나를 캐릭터 기준으로 놓는다.
     //   front = 앞쪽 반원, circle = 중심을 둘러싼 원, square = 중심을 둘러싼 사각형 둘레 (맵 중심 0,0 기준)
     function autoArrange(shape = "front") {
-      const channels = channelList();
+      const channels = activeChannels();
       if (!channels.length) return;
       const max = SA.MAX_SPEAKERS;
       let units;
@@ -561,26 +608,144 @@
       config.speakers = [];
       units.forEach((ids, i) => {
         const p = nearestFree(spots[i][0], spots[i][1], null);
-        config.speakers.push({ id: `s${i + 1}`, x: p.x, z: p.z, all: false, channels: ids.slice() });
+        config.speakers.push({ id: `s${i + 1}`, x: p.x, z: p.z, all: !autoDist, channels: autoDist ? ids.slice() : [] });
       });
       selectedId = null; closeContextMenu();
       refreshBar(); renderMenu(); emit("speakers");
     }
-    const dd = $("dd");
-    const closeDropdown = () => { dd.hidden = true; $("auto").setAttribute("aria-expanded", "false"); };
-    $("auto").addEventListener("click", e => {
-      e.stopPropagation();
-      if (!dd.hidden) { closeDropdown(); return; }
-      const b = $("auto").getBoundingClientRect();
-      dd.hidden = false;
-      dd.style.left = `${Math.min(b.left, window.innerWidth - dd.offsetWidth - 4)}px`;
-      dd.style.top = `${b.bottom + 3}px`;
-      $("auto").setAttribute("aria-expanded", "true");
-    });
-    for (const [k, shape] of [["Square", "square"], ["Circle", "circle"], ["Front", "front"]]) {
-      $(`dd${k}`).addEventListener("click", () => { closeDropdown(); autoArrange(shape); });
+    // ---- 캐릭터 중앙 이동(고정 아님): 0,0으로 옮기고 정면(-z)을 보게 한다 ----
+    function moveToCenter() {
+      keys.clear(); targetPoint = null;
+      config.listener.x = 0; config.listener.z = 0; config.listener.yaw = 0;
+      // 중심에 있던 스피커는 비켜 준다.
+      for (const sp of config.speakers) {
+        if (hitsBody(sp.x, sp.z, config.listener)) { const p = nearestFree(sp.x, sp.z, sp.id); sp.x = p.x; sp.z = p.z; }
+      }
+      emit("speakers"); emit("listener");
+      save(true); refreshBar();
     }
-    document.addEventListener("pointerdown", e => { if (!dd.hidden && !dd.contains(e.target) && e.target !== $("auto")) closeDropdown(); }, true);
+    // 채널 자동 배분: 스피커 수에 맞춰 채널을 나눠 맡긴다(스피커보다 채널이 많으면 순서대로 묶고, 적으면 돌려 쓴다).
+    function distributeChannels() {
+      const channels = activeChannels(), sp = config.speakers;
+      if (!sp.length) return;
+      if (!autoDist || !channels.length) { for (const s of sp) { s.all = true; s.channels = []; } return; }
+      const N = sp.length, C = channels.length;
+      for (const s of sp) { s.all = false; s.channels = []; }
+      channels.forEach((c, i) => { sp[C <= N ? i : Math.floor(i * N / C)].channels.push(c.id); });
+      if (C < N) for (let j = C; j < N; j++) sp[j].channels.push(channels[j % C].id);
+    }
+    function setAutoDist(on) {
+      if (autoDist === on) return;
+      autoDist = on;
+      distributeChannels();
+      refreshBar(); renderMenu(); emit("speakers");
+    }
+    const distButtons = {};
+    for (const key of ["auto", "manual"]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.addEventListener("click", () => setAutoDist(key === "auto"));
+      $("distSeg").appendChild(b); distButtons[key] = b;
+    }
+    $("ctxLock").addEventListener("click", () => { closeContextMenu(); moveToCenter(); });
+
+    // ---- 스피커 배치 프리셋 ----
+    // 자동 배치(사각·원형·전면)와 내가 저장한 배치. 저장분에는 스피커 위치·환경·크기를 담고,
+    // 채널 연결은 곡마다 달라서 담지 않는다(적용하면 "채널 자동 배분" 설정에 따라 다시 나눈다).
+    const PRESET_MAX = 20;
+    const presetsKey = `${storageKey}:presets`;
+    try { const v = JSON.parse(localStorage.getItem(presetsKey) || "[]"); if (Array.isArray(v)) userPresets = v.filter(x => x && typeof x.name === "string" && Array.isArray(x.speakers)); } catch (_) {}
+    const savePresets = () => { try { localStorage.setItem(presetsKey, JSON.stringify(userPresets)); } catch (_) {} notifySync(); };
+    function applySpots(spots) {
+      config.speakers = [];
+      spots.slice(0, SA.MAX_SPEAKERS).forEach((spot, i) => {
+        const p = nearestFree(spot[0], spot[1], null);
+        config.speakers.push({ id: `s${i + 1}`, x: p.x, z: p.z, all: true, channels: [] });
+      });
+      distributeChannels();
+      selectedId = null; closeContextMenu();
+      refreshBar(); renderMenu(); emit("speakers");
+    }
+    function applyUserPreset(preset) {
+      if (preset.env) config.env = SA.normalizeEnv(preset.env);
+      if (preset.size) config.size = SA.normalizeSize(preset.size);
+      reflow();
+      applySpots(preset.speakers.map(sp => [Number(sp.x) || 0, Number(sp.z) || 0]));
+      emit("env");
+    }
+    const pd = $("pd");
+    function askSavePreset() {
+      const def = tr("presetDefaultName", { n: userPresets.length + 1 });
+      askName(tr("presetNamePrompt"), def, tr("presetSaved"), name => {
+        userPresets.push({ name: name || def, env: config.env, size: config.size, speakers: config.speakers.map(sp => ({ x: sp.x, z: sp.z })) });
+        savePresets();
+      });
+    }
+    const closePresetMenu = () => { pd.hidden = true; $("add").setAttribute("aria-expanded", "false"); };
+    function buildPresetMenu() {
+      pd.replaceChildren();
+      const add = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text != null) el.textContent = text; return el; };
+      pd.append(add("div", "sr-pd-label", tr("autoArrange")));
+      for (const [shape, key] of [["square", "layoutSquare"], ["circle", "layoutCircle"], ["front", "layoutFront"]]) {
+        const b = add("button", "", tr(key)); b.type = "button";
+        b.addEventListener("click", () => { closePresetMenu(); autoArrange(shape); });
+        pd.append(b);
+      }
+      if (userPresets.length) {
+        pd.append(add("hr"), add("div", "sr-pd-label", tr("presetUser")));
+        userPresets.forEach((preset, index) => {
+          const row = add("div", "sr-pd-row");
+          const a = add("button", "sr-pd-apply", `${preset.name} (${preset.speakers.length})`); a.type = "button";
+          a.addEventListener("click", () => { closePresetMenu(); applyUserPreset(preset); });
+          const d = add("button", "sr-pd-del", "✕"); d.type = "button"; d.title = tr("presetDelete"); d.setAttribute("aria-label", tr("presetDelete"));
+          d.addEventListener("click", e => { e.stopPropagation(); userPresets.splice(index, 1); savePresets(); buildPresetMenu(); });
+          row.append(a, d); pd.append(row);
+        });
+      }
+      pd.append(add("hr"));
+      const saveBtn = add("button", "", `💾 ${tr("presetSave")}`); saveBtn.type = "button";
+      saveBtn.disabled = userPresets.length >= PRESET_MAX || !config.speakers.length;
+      if (userPresets.length >= PRESET_MAX) saveBtn.title = tr("presetFull", { n: PRESET_MAX });
+      saveBtn.addEventListener("click", () => { closePresetMenu(); askSavePreset(); });
+      pd.append(saveBtn);
+    }
+    $("add").addEventListener("click", e => {
+      e.stopPropagation();
+      if (!pd.hidden) { closePresetMenu(); return; }
+      buildPresetMenu();
+      const b = $("add").getBoundingClientRect();
+      pd.hidden = false;
+      pd.style.left = `${Math.max(4, Math.min(b.left, window.innerWidth - pd.offsetWidth - 4))}px`;
+      pd.style.top = `${b.bottom + 3}px`;
+      $("add").setAttribute("aria-expanded", "true");
+    });
+    document.addEventListener("pointerdown", e => { if (!pd.hidden && !pd.contains(e.target) && e.target !== $("add")) closePresetMenu(); }, true);
+
+    // ---- Google 계정 동기화(editor/js/account-drive.js 가 이벤트로 주고받음) ----
+    window.addEventListener("mobibard:spatialroomrequest", () => {
+      window.dispatchEvent(new CustomEvent("mobibard:spatialroomresponse", { detail: { data: syncSnapshot(), storageKey } }));
+    });
+    window.addEventListener("mobibard:spatialroomremote", e => {
+      const data = e && e.detail && e.detail.data;
+      if (!data || typeof data !== "object") return;
+      suppressSync = true;
+      try {
+        const speakers = Array.isArray(data.speakers) ? data.speakers.map(sp => ({ id: sp && sp.id, x: sp && sp.x, z: sp && sp.z, all: true, channels: [] })) : config.speakers;
+        config = SA.normalizeConfig({ ...config, env: data.env, size: data.size, speakers });
+        lockCenter = false;
+        autoDist = data.autoDist !== false;
+        if (lockCenter) { config.listener.x = 0; config.listener.z = 0; config.listener.yaw = 0; targetPoint = null; }
+        if (Array.isArray(data.presets)) {
+          userPresets = data.presets.filter(x => x && typeof x.name === "string" && Array.isArray(x.speakers)).slice(0, PRESET_MAX);
+          savePresets();
+        }
+        applySongChannels();
+        selectedId = null; closeContextMenu();
+        refreshBar(); renderMenu();
+        emit("speakers"); emit("listener");
+        lastSyncText = JSON.stringify(syncSnapshot());
+      } finally { suppressSync = false; }
+    });
     $("zin").addEventListener("click", () => { cam.dist = clamp(cam.dist * 0.85, 4, 45); save(); });
     $("zout").addEventListener("click", () => { cam.dist = clamp(cam.dist / 0.85, 4, 45); save(); });
 
@@ -637,8 +802,13 @@
     // ---- 스피커 채널 메뉴 ----
     let selectedId = null, hoverId = null;
     function channelList() {
-      const list = (getChannels() || []).map(c => ({ id: String(c.id), name: String(c.name ?? c.id), color: c.color || `hsl(${hashHue(c.id)} 70% 60%)`, group: c.group && c.group.id != null ? { id: String(c.group.id), name: String(c.group.name ?? c.group.id) } : null }));
+      const list = (getChannels() || []).map(c => ({ id: String(c.id), name: String(c.name ?? c.id), color: c.color || `hsl(${hashHue(c.id)} 70% 60%)`, group: c.group && c.group.id != null ? { id: String(c.group.id), name: String(c.group.name ?? c.group.id) } : null, hasNotes: c.noteCount == null || c.noteCount > 0 }));
       return list;
+    }
+    // 자동 배치·자동 배분은 노트가 1개라도 있는 채널만 대상으로 삼는다(노트 수를 모르는 곳은 전부).
+    function activeChannels() {
+      const all = channelList(), withNotes = all.filter(c => c.hasNotes);
+      return withNotes;
     }
     function renderMenu() {
       const speaker = config.speakers.find(s => s.id === selectedId);
@@ -1108,11 +1278,19 @@
         e.preventDefault();
         if (!$("dialog").hidden) { $("dialogCancel").click(); return; }
         if (!ctxBox.hidden) { closeContextMenu(); return; }
-        if (!dd.hidden) { closeDropdown(); return; }
+        if (!pd.hidden) { closePresetMenu(); return; }
         if (selectedId) { selectedId = null; renderMenu(); } else if (!miniMode) api.close();
         return;
       }
       if (!$("dialog").hidden) return;
+      if ((e.key === "Delete" || e.key === "Backspace") && selectedId && !editableTarget(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const id = selectedId;
+        e.preventDefault();
+        config.speakers = config.speakers.filter(sp => sp.id !== id);
+        selectedId = null; closeContextMenu();
+        refreshBar(); renderMenu(); emit("speakers");
+        return;
+      }
       if ((e.key === " " || e.code === "Space") && transport && !editableTarget(e.target) && !e.repeat) {
         e.preventDefault();
         try { transport.togglePlay(); } catch (_) {}
@@ -1222,7 +1400,7 @@
         if (g) {
           const c = SA.clampToMap(g.x, g.z, config.env, config.size);
           const dx = g.x - c.x, dz = g.z - c.z;
-          if (Math.hypot(dx, dz) < 1.5) targetPoint = c;
+          if (Math.hypot(dx, dz) < 1.5 && !lockCenter) targetPoint = c;
         }
       }
       if (!pointers.size) canvas.style.cursor = "default";
@@ -1238,18 +1416,27 @@
     const ctxBox = $("ctx");
     function openContextMenu(pt) {
       const g = groundPoint(pt[0], pt[1]);
-      if (!g) return;
-      const c = SA.clampToMap(g.x, g.z, config.env, config.size);
-      if (Math.hypot(g.x - c.x, g.z - c.z) > 1.5) return;
+      let c = null;
+      if (g) { c = SA.clampToMap(g.x, g.z, config.env, config.size); if (Math.hypot(g.x - c.x, g.z - c.z) > 1.5) c = null; }
       if (selectedId) { selectedId = null; renderMenu(); }
       ctxSpeakerId = null;
-      ctxPoint = { x: c.x, z: c.z, cell: SA.snapSpeaker(c.x, c.z, config.env, config.size) };
+      // 허공(맵 밖)을 눌렀을 때도 자동 배치·리셋 메뉴는 열린다(이동·스피커 추가는 바닥에서만).
+      ctxPoint = c ? { x: c.x, z: c.z, cell: SA.snapSpeaker(c.x, c.z, config.env, config.size) } : null;
       refreshBar();
-      showContextBox(pt, "floor");
+      showContextBox(pt, c ? "floor" : "void");
     }
     let ctxSpeakerId = null;
     function showContextBox(pt, mode) {
-      for (const name of ["ctxMove", "ctxAdd", "ctxSep1", "ctxAutoLabel", "ctxSquare", "ctxCircle", "ctxFront", "ctxSep2", "ctxReset"]) $(name).hidden = mode !== "floor";
+      for (const name of ["ctxAdd", "ctxSep1"]) $(name).hidden = mode !== "floor";
+      for (const name of ["ctxAutoLabel", "ctxSquare", "ctxCircle", "ctxFront", "ctxLock", "ctxDist", "ctxReset"]) $(name).hidden = mode === "speaker";
+      // "여기로 이동"은 바닥(그 지점)과 스피커(그 옆)에서 쓸 수 있고, 캐릭터가 중앙 고정이면 숨긴다.
+      $("ctxSep2").hidden = true;
+      $("ctxMove").hidden = mode === "void" || lockCenter;
+      // 이미 중앙(0,0)에서 정면을 보고 있으면 누를 필요가 없으므로 비활성화한다.
+      const Ls = config.listener, yawOff = Math.abs(((Ls.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI);
+      $("ctxLock").disabled = Math.hypot(Ls.x, Ls.z) < 0.01 && yawOff < 0.01;
+      $("ctxPresets").hidden = mode === "speaker";
+      if (mode !== "speaker") buildCtxPresets();
       $("ctxDelete").hidden = mode !== "speaker";
       $("ctxDelete").textContent = tr("remove");
       ctxBox.hidden = false;
@@ -1263,6 +1450,25 @@
       showContextBox(pt, "speaker");
     }
     function closeContextMenu() { ctxBox.hidden = true; ctxPoint = null; ctxSpeakerId = null; }
+    // 우클릭 메뉴의 저장된 프리셋 목록(불러오기·삭제)과 현재 배치 저장
+    function buildCtxPresets() {
+      const box = $("ctxPresets");
+      box.replaceChildren();
+      const add = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text != null) el.textContent = text; return el; };
+      box.append(add("hr"), add("div", "sr-ctx-label", tr("presetUser")));
+      userPresets.forEach((preset, index) => {
+        const row = add("div", "sr-ctx-row");
+        const a = add("button", "sr-ctx-apply", `${preset.name} (${preset.speakers.length})`); a.type = "button";
+        a.addEventListener("click", () => { closeContextMenu(); applyUserPreset(preset); });
+        const d = add("button", "sr-ctx-del", "✕"); d.type = "button"; d.title = tr("presetDelete"); d.setAttribute("aria-label", tr("presetDelete"));
+        d.addEventListener("click", e => { e.stopPropagation(); userPresets.splice(index, 1); savePresets(); buildCtxPresets(); });
+        row.append(a, d); box.append(row);
+      });
+      const saveBtn = add("button", "", `💾 ${tr("presetSave")}`); saveBtn.type = "button";
+      saveBtn.disabled = userPresets.length >= PRESET_MAX || !config.speakers.length;
+      saveBtn.addEventListener("click", () => { closeContextMenu(); askSavePreset(); });
+      box.append(saveBtn, add("hr"));
+    }
     for (const [k, shape] of [["Square", "square"], ["Circle", "circle"], ["Front", "front"]]) {
       $(`ctx${k}`).addEventListener("click", () => { closeContextMenu(); autoArrange(shape); });
     }
@@ -1275,7 +1481,12 @@
       if (selectedId === id) selectedId = null;
       refreshBar(); renderMenu(); emit("speakers");
     });
-    $("ctxMove").addEventListener("click", () => { if (ctxPoint) targetPoint = { x: ctxPoint.x, z: ctxPoint.z }; closeContextMenu(); });
+    $("ctxMove").addEventListener("click", () => {
+      if (ctxPoint) targetPoint = { x: ctxPoint.x, z: ctxPoint.z };
+      else if (ctxSpeakerId) { const sp = config.speakers.find(x => x.id === ctxSpeakerId); if (sp) targetPoint = { x: sp.x, z: sp.z }; }
+      closeContextMenu();
+    });
+    $("ctxDist").addEventListener("click", () => { closeContextMenu(); setAutoDist(!autoDist); });
     $("ctxAdd").addEventListener("click", () => {
       if (!ctxPoint || config.speakers.length >= SA.MAX_SPEAKERS) { closeContextMenu(); return; }
       const p = nearestFree(ctxPoint.cell.x, ctxPoint.cell.z, null);
@@ -1307,6 +1518,7 @@
       if (keys.has("up")) iy += 1; if (keys.has("down")) iy -= 1;
       if (keys.has("right")) ix += 1; if (keys.has("left")) ix -= 1;
       if (joy && Math.hypot(joy.x, joy.y) > 0.15) { ix += joy.x; iy -= joy.y; }
+      if (lockCenter) { ix = 0; iy = 0; targetPoint = null; config.listener.yaw = 0; }
       let dirx = 0, dirz = 0, speedScale = 1;
       if (ix || iy) {
         const len = Math.hypot(ix, iy); speedScale = Math.min(1, len); ix /= len; iy /= len;
@@ -1321,8 +1533,10 @@
         const want = Math.atan2(dirx, -dirz);
         let diff = ((want - L.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
         L.yaw += clamp(diff, -dt * 10, dt * 10);
-        const moved = tryMove(dirx * SPEED * speedScale * dt, dirz * SPEED * speedScale * dt);
-        if (targetPoint && moved < 1e-4) targetPoint = null;
+        const mdx = dirx * SPEED * speedScale * dt, mdz = dirz * SPEED * speedScale * dt;
+        const moved = tryMove(mdx, mdz);
+        // 스피커·벽에 막혀 이동량이 줄면(옆으로 미끄러지기 시작하면) 그 자리에서 멈춘다.
+        if (targetPoint && moved < Math.hypot(mdx, mdz) * 0.9) targetPoint = null;
         moving = true; emit("listener");
       } else if (moving) { moving = false; save(true); }
       // 카메라가 캐릭터를 부드럽게 따라간다.

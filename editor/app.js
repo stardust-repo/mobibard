@@ -265,6 +265,10 @@
     channelExportProgressBar: document.querySelector("#channelExportProgressBar"),
     channelExportProgressText: document.querySelector("#channelExportProgressText"),
     supportedFilesMenuButton: document.querySelector("#supportedFilesMenuButton"),
+    codeHelpMenuButton: document.querySelector("#codeHelpMenuButton"),
+    codeHelpDialog: document.querySelector("#codeHelpDialog"),
+    codeHelpBody: document.querySelector("#codeHelpBody"),
+    codeHelpClose: document.querySelector("#codeHelpClose"),
     newButton: document.querySelector("#newButton"),
     openButton: document.querySelector("#openButton"),
     saveButton: document.querySelector("#saveButton"),
@@ -295,6 +299,7 @@
     snapSelect: document.querySelector("#snapSelect"),
     noteVolumeDisplaySelect: document.querySelector("#noteVolumeDisplaySelect"),
     pitchSpacingSelect: document.querySelector("#pitchSpacingSelect"),
+    mmlRuleSelect: document.querySelector("#mmlRuleSelect"),
     zoomButton: document.querySelector("#zoomButton"),
     zoomMenu: document.querySelector("#zoomMenu"),
     zoomSlider: document.querySelector("#zoomSlider"),
@@ -5282,7 +5287,7 @@
   function setImportChannelColorMode(value, { persist = true } = {}) {
     const mode = normalizeImportChannelColorMode(value);
     state.midiImport.colorMode = mode;
-    if (elements.importChannelColorMode) elements.importChannelColorMode.value = mode;
+    setCheckedRadioValue("importColorMode", mode);
     if (persist) {
       try { window.localStorage.setItem(IMPORT_CHANNEL_COLOR_MODE_KEY, mode); } catch {}
       if (typeof rememberImportOptions === "function" && importOptionMemoryReady) rememberImportOptions();
@@ -6559,6 +6564,37 @@
       }
     }
 
+    // MABINOGI_SOUND_RANGE(임시, utils.js 참고): 마비노기 규칙에서는 게임이 소리 내는 O1E~O7E 밖을 비활성 영역처럼 어둡게 칠한다.
+    // 노트 배치는 그대로 할 수 있고, 소리는 범위 안의 같은 음 이름으로 옮겨서 난다.
+    if (window.MabiUtils?.isMabinogiMmlRule?.()) {
+      const soundMin = window.MabiUtils.MABINOGI_SOUND_MIN_MIDI;
+      const soundMax = window.MabiUtils.MABINOGI_SOUND_MAX_MIDI;
+      context.save();
+      context.fillStyle = state.theme === "light" ? "rgba(60,70,90,0.16)" : "rgba(0,0,0,0.42)";
+      if (CONFIG.maxPitch > soundMax) {
+        const top = pitchToY(CONFIG.maxPitch);
+        const bottom = pitchToY(soundMax + 1) + getRowHeight();
+        context.fillRect(horizontalStart, top, Math.max(0, horizontalEnd - horizontalStart), bottom - top);
+      }
+      if (CONFIG.minPitch < soundMin) {
+        const top = pitchToY(soundMin - 1);
+        const bottom = pitchToY(CONFIG.minPitch) + getRowHeight();
+        context.fillRect(horizontalStart, top, Math.max(0, horizontalEnd - horizontalStart), bottom - top);
+      }
+      // 경계선: 소리 나는 범위의 위·아래 끝에 얇은 붉은 선을 그어 확실히 구분한다.
+      context.strokeStyle = state.theme === "light" ? "rgba(214,40,40,0.85)" : "rgba(255,90,90,0.9)";
+      context.lineWidth = crispWidth(1);
+      context.beginPath();
+      const upperY = crisp(pitchToY(soundMax), 1);
+      const lowerY = crisp(pitchToY(soundMin) + getRowHeight(), 1);
+      context.moveTo(horizontalStart, upperY);
+      context.lineTo(horizontalEnd, upperY);
+      context.moveTo(horizontalStart, lowerY);
+      context.lineTo(horizontalEnd, lowerY);
+      context.stroke();
+      context.restore();
+    }
+
     for (let pitch = CONFIG.maxPitch; pitch >= CONFIG.minPitch; pitch -= 1) {
       if (pitch % 12 !== 0) {
         continue;
@@ -6661,6 +6697,7 @@
       // 첫 음이 화면 밖일 수 있으므로, 슬러 노트가 처음 나올 때만 채널 전체로 끝 박 위치 표를 만들어 거슬러 올라간다.
       let slurFullEndMap = null;
       const slurWindowCache = new Map();
+      const slurHeadCache = new Map();
       const isSlurWithinWindow = (target) => {
         if (slurWindowCache.has(target)) return slurWindowCache.get(target);
         if (!slurFullEndMap) {
@@ -6679,16 +6716,19 @@
         }
         // chain: 대상에서 거슬러 올라간 순서. 첫 음(startPitch)부터 앞에서 뒤로 창 안에 드는지 차례로 본다.
         let ok = true;
+        let head = cursor;
         for (let k = chain.length - 1; k >= 0; k--) {
           const link = chain[k];
           if (!window.MabiUtils.canSlurMidi(startPitch, link.pitch)) {
             ok = false;
             startPitch = link.pitch;
+            head = link;
             slurWindowCache.set(link, false);
           } else {
             ok = true;
             slurWindowCache.set(link, true);
           }
+          slurHeadCache.set(link, head);
         }
         slurWindowCache.set(target, chain.length ? ok : false);
         return slurWindowCache.get(target);
@@ -6707,7 +6747,9 @@
         }
         const widthValue = Math.max(5, endX - x - 1);
         const selected = state.selectedNoteIds.has(note.id);
-        const noteVolume = getNoteVolume(rollVolumePreview ? rollVolumePreview(note, channel) : note);
+        // 마비노기 규칙: 슬러로 이어진 음은 가장 첫 음의 볼륨으로 표시한다(이어진 동안 V는 무시되므로).
+        const volumeSourceNote = (note.slur && window.MabiUtils?.isMabinogiMmlRule?.() && isSlurWithinWindow(note)) ? (slurHeadCache.get(note) || note) : note;
+        const noteVolume = getNoteVolume(rollVolumePreview ? rollVolumePreview(volumeSourceNote, channel) : volumeSourceNote);
         const selectionDim = isActive && hasActiveSelection && !selected ? 0.75 : 1;
         context.globalAlpha = channelAlpha * (0.62 + noteVolume / 15 * 0.36) * selectionDim;
 
@@ -12994,6 +13036,23 @@
   // 최적화는 비용이 크고(노트 수천 개 기준 수백 ms) 같은 입력이 반복해서 들어옵니다.
   // (정보 표시줄 글자 수, 범위 선택/드래그 중 갱신 등) 입력 문자열 기준으로 결과를 기억합니다.
   const optimizedMmlCache = new Map();
+
+  // MML 규칙(설정): 'mabinogi'(기본) 또는 'standard'. 공용 모듈(MabiUtils)이 읽기·내보내기·재생 모두에 적용한다.
+  const MML_RULE_STORAGE_KEY = "mobibard-editor-mml-rule";
+  function loadStoredMmlRule() {
+    try { return window.localStorage.getItem(MML_RULE_STORAGE_KEY) === "standard" ? "standard" : "mabinogi"; } catch { return "mabinogi"; }
+  }
+  window.MabiUtils?.setMmlRule?.(loadStoredMmlRule());
+  function setEditorMmlRule(value) {
+    const rule = window.MabiUtils?.setMmlRule?.(value) || "mabinogi";
+    try { window.localStorage.setItem(MML_RULE_STORAGE_KEY, rule); } catch {}
+    if (elements.mmlRuleSelect) elements.mmlRuleSelect.value = rule;
+    optimizedMmlCache.clear();
+    if (typeof invalidateRestCleanupAnalysisCache === "function") invalidateRestCleanupAnalysisCache();
+    if (elements.rollCanvas?.style.width) drawRoll();
+    updateChannelInfo();
+    return rule;
+  }
   const OPTIMIZED_MML_CACHE_LIMIT = 96;
 
   function optimizeEditorExportMml(mml) {
@@ -14641,6 +14700,7 @@
       format: midi.format,
       division,
       trackCount: midi.trackCount,
+      trackNames: (midi.trackMeta || []).map((meta) => String(meta?.trackName || "")),
       durationBeats: Number(snapBeatToUnit(durationBeats, quantizeUnit, "ceil").toFixed(6)),
       tempoEvents: normalizedTempoEvents,
       timeSignatures: (midi.timeSignatures || []).map((signature) => ({
@@ -14752,7 +14812,7 @@
     // Tempo is a file-wide timeline property for imported MML-family formats.
     // Always build it from every source channel, even when the user previews/imports
     // only a subset of channels. Notes remain limited to the requested selection.
-    const fullParsed = state.midiImport.textParsed || parseMmlCandidateParts(allCandidates, 64);
+    const fullParsed = state.midiImport.textParsed || parseMmlCandidateParts(allCandidates, getMidiImportQuantizeDivision());
     const selectedIndexes = Array.isArray(indexes)
       ? indexes.map((value) => Math.max(0, Math.trunc(Number(value) || 0)))
       : [...state.midiImport.selectedTextIndexes];
@@ -14761,7 +14821,7 @@
       .filter(Boolean);
     if (!selectedCandidates.length) return null;
 
-    const selectedParsed = parseMmlCandidateParts(selectedCandidates, 64);
+    const selectedParsed = parseMmlCandidateParts(selectedCandidates, getMidiImportQuantizeDivision());
     const globalTempos = (fullParsed?.tempos || []).map((tempo) => ({ ...tempo }));
     const selectedEndBeat = Math.max(
       0,
@@ -14980,6 +15040,16 @@
     document.querySelectorAll(`input[type="radio"][name="${name}"]`).forEach((input) => {
       input.checked = input.value === String(value);
     });
+  }
+
+  // 모비코(.mmi) 불러오기 그룹 묶기: "track"(트랙별) | "instrument"(악기 코드별)
+  function getMmiGroupMode() {
+    return getCheckedRadioValue("midiImportMmiGroup") === "code" ? "code" : "track";
+  }
+
+  // 새 파일을 열 때의 기본값: MIDI 계열은 기존 방식인 코드(악기)별, 모비코는 트랙별.
+  function setImportGroupModeDefault(mode) {
+    setCheckedRadioValue("midiImportMmiGroup", mode === "code" ? "code" : "track");
   }
 
   function getMidiImportQuantizeDivision() {
@@ -15259,6 +15329,7 @@
       importPreviewState.mode, mi.kind, mi.fileName, mi.busy ? 1 : 0, mi.colorMode,
       mi.kind === "midi" ? [...mi.selectedGroupIds].join(",") : [...mi.selectedTextIndexes].join(","),
       getMidiImportQuantizeDivision(), getMidiImportOverlapMode(), getMidiImportChannelLimit(),
+      getMmiGroupMode(),
     ].join("|");
   }
 
@@ -15315,6 +15386,7 @@
             arrange: true,
             colorMode: mi.colorMode,
             tagImportKeys: true,
+            groupMode: getMmiGroupMode(),
           });
           if (openNew || adoptFileTempo) {
             state.tempos = buildImportTempoList(parsed.tempoEvents || []);
@@ -15332,25 +15404,14 @@
             state.nextTimeSignatureId = state.timeSignatures.length + 1;
           }
           const colorMode = normalizeImportChannelColorMode(mi.colorMode);
-          const hueByInstrument = new Map();
           const taggedParts = [];
-          const previewTextGroup = createTextImportGroup({ fileName: mi.fileName, format: mi.textFormat, text: mi.text });
           allIndexes.forEach((candidateIndex) => {
             const one = getUnifiedTextParsedWithGlobalTempo([candidateIndex]);
             (one?.noteParts || []).forEach((part) => taggedParts.push({ part, key: `t:${candidateIndex}` }));
           });
-          taggedParts.forEach(({ part, key }, partIndex) => {
-            const channel = createImportedChannel(part, partIndex + 1);
-            channel.groupId = previewTextGroup.id;
-            channel._importKey = key;
-            if (colorMode === "instrument") {
-              const instrumentKey = `${getChannelInstrumentBank(channel)}:${getChannelInstrumentProgram(channel)}`;
-              if (!hueByInstrument.has(instrumentKey)) hueByInstrument.set(instrumentKey, getDefaultHue(hueByInstrument.size));
-              channel.hue = hueByInstrument.get(instrumentKey);
-            } else {
-              channel.hue = getDefaultHue(state.channels.length);
-            }
-            state.channels.push(channel);
+          materializeTextImportPlan(buildTextImportPlan(taggedParts), {
+            colorMode,
+            info: { fileName: mi.fileName, format: mi.textFormat, text: mi.text },
           });
           built = true;
         }
@@ -15478,11 +15539,7 @@
 
   function syncImportColorModeButtons() {
     const mode = normalizeImportChannelColorMode(state.midiImport.colorMode);
-    elements.importChannelColorMode?.querySelectorAll("button[data-color-mode]").forEach((button) => {
-      const active = button.dataset.colorMode === mode;
-      button.classList.toggle("active", active);
-      button.setAttribute("aria-pressed", String(active));
-    });
+    setCheckedRadioValue("importColorMode", mode);
   }
 
   // 비어 있는 기본 프로젝트(노트·오디오 없음, 템포 120 하나, 4/4)에 추가로 불러올 때는 파일의 템포/박자표를 그대로 씁니다.
@@ -15595,7 +15652,7 @@
       info.className = "midi-import-selection-info";
       const title = document.createElement("strong");
       title.textContent = candidate.label;
-      const parsedOne = parseMmlCandidateParts([candidate], 64);
+      const parsedOne = parseMmlCandidateParts([candidate], getMidiImportQuantizeDivision());
       const tempoMap = createTempoTimeMap(parsedOne.tempos || []);
       const durationSeconds = beatToSecondsInTempoMap(parsedOne.endBeat || 0, tempoMap);
       let instrumentLabel = i18nText("import.instrument_unspecified");
@@ -15656,9 +15713,13 @@
       elements.midiImportSourceLabel.textContent = state.midiImport.fileName || (isText ? i18nText("mml.clipboard_2") : i18nText("file.select"));
       elements.midiImportSourceLabel.title = state.midiImport.fileName || "";
     }
-    if (elements.midiImportMidiControls) elements.midiImportMidiControls.hidden = !isMidi;
+    // 모비코(.mmi)/3MLE 파일 불러오기는 MIDI와 같은 옵션 패널, 클립보드/MML 텍스트만 붙여넣기 패널
+    const isFileText = isText && Boolean(state.midiImport.fileName) && state.midiImport.textFormat !== "mml";
+    if (elements.midiImportMidiControls) elements.midiImportMidiControls.hidden = !(isMidi || isFileText);
     syncAudioToMidiOptionControls();
-    if (elements.midiImportTextSourcePanel) elements.midiImportTextSourcePanel.hidden = !isText;
+    if (elements.midiImportTextSourcePanel) elements.midiImportTextSourcePanel.hidden = !isText || isFileText;
+    const mmiGroupPanel = document.querySelector("#midiImportMmiGroupPanel");
+    if (mmiGroupPanel) mmiGroupPanel.hidden = !((isText && state.midiImport.textFormat === "mmi") || (isMidi && state.midiImport.sourceType !== "audio-ai"));
     if (elements.midiImportTextInput && isText && elements.midiImportTextInput.value !== state.midiImport.text) {
       elements.midiImportTextInput.value = state.midiImport.text || "";
     }
@@ -16103,6 +16164,7 @@
     const source = getImportSourceInfo(file);
     state.midiImport.busy = true;
     state.midiImport.kind = "midi";
+    setImportGroupModeDefault("code");
     state.midiImport.sourceFile = file;
     state.midiImport.fileName = source.fileName;
     state.midiImport.sourceType = source.sourceType;
@@ -16155,12 +16217,13 @@
         ? extractThreeMleMmlPartCandidates(sourceText)
         : extractGenericMmlPartCandidates(sourceText);
     state.midiImport.kind = "text";
+    setImportGroupModeDefault("track");
     state.midiImport.fileName = String(fileName || "");
     state.midiImport.text = sourceText;
     state.midiImport.textFormat = format;
     state.midiImport.textCandidates = candidates;
     state.midiImport.selectedTextIndexes = new Set(candidates.map((_, index) => index));
-    state.midiImport.textParsed = candidates.length ? parseMmlCandidateParts(candidates, 64) : null;
+    state.midiImport.textParsed = candidates.length ? parseMmlCandidateParts(candidates, getMidiImportQuantizeDivision()) : null;
     if (elements.midiImportTextInput && elements.midiImportTextInput.value !== sourceText) elements.midiImportTextInput.value = sourceText;
     return state.midiImport.textParsed;
   }
@@ -16185,7 +16248,7 @@
     } else {
       state.midiImport.selectedTextIndexes = new Set(candidates.map((_, index) => index));
     }
-    state.midiImport.textParsed = candidates.length ? parseMmlCandidateParts(candidates, 64) : null;
+    state.midiImport.textParsed = candidates.length ? parseMmlCandidateParts(candidates, getMidiImportQuantizeDivision()) : null;
     updateMidiImportDialog();
     return state.midiImport.textParsed;
   }
@@ -16822,10 +16885,34 @@
     colorMode = state.midiImport.colorMode,
     excludeChannelKeys = null,
     tagImportKeys = false,
+    groupMode = "code",
   } = {}) {
-    const groups = (parsed?.groups || [])
+    let groups = (parsed?.groups || [])
       .filter((group) => Array.isArray(group?.notes) && group.notes.length)
       .sort(compareMidiGroupsWithDrumsLast);
+    // 트랙별 그룹: 악기 묶음의 노트를 원래 MIDI 트랙으로 다시 갈라 트랙마다 그룹 하나로 만듭니다.
+    if (groupMode === "track" && groups.length) {
+      const trackNames = new Map();
+      (parsed?.trackNames || []).forEach((name, index) => { if (name) trackNames.set(index, name); });
+      groups.forEach((group) => {
+        const indices = group.sourceTrackIndices || [];
+        if (!trackNames.has(indices[0]) && indices.length === 1 && group.sourceTracks?.length === 1 && group.sourceTracks[0]) trackNames.set(indices[0], group.sourceTracks[0]);
+      });
+      const expanded = [];
+      groups.forEach((group) => {
+        const byTrack = new Map();
+        group.notes.forEach((note) => {
+          const track = getMidiVoiceSourceTrack(note) ?? Math.max(0, Number(group.trackIndex) || 0);
+          if (!byTrack.has(track)) byTrack.set(track, []);
+          byTrack.get(track).push(note);
+        });
+        [...byTrack.entries()].forEach(([track, notes]) => {
+          expanded.push({ ...group, id: `${group.id}@t${track}`, notes, trackIndex: track, _groupKey: `track-${track}`, _trackNumber: track });
+        });
+      });
+      groups = expanded.sort((left, right) => left.trackIndex - right.trackIndex || compareMidiGroupsWithDrumsLast(left, right));
+      groups.forEach((group) => { group._groupName = trackNames.get(group._trackNumber) || `Track ${group._trackNumber + 1}`; });
+    }
     if (!groups.length) return { channelCount: 0, instrumentCount: 0, noteCount: 0 };
 
     const sourceTitle = stripMidiFileExtension(fileName || parsed?.fileName || parsed?.title || "불러온 파일") || "불러온 파일";
@@ -16846,9 +16933,9 @@
     let channelsBeforeLimit = 0;
 
     groups.forEach((group, groupIndex) => {
-      const instrumentKey = getMidiGroupInstrumentKey(group);
+      const instrumentKey = group._groupKey || getMidiGroupInstrumentKey(group);
       if (!hueByInstrument.has(instrumentKey)) {
-        hueByInstrument.set(instrumentKey, getMidiGroupHue(group, groupIndex));
+        hueByInstrument.set(instrumentKey, group._groupKey ? getDefaultHue(hueByInstrument.size) : getMidiGroupHue(group, groupIndex));
       }
       const instrumentHue = hueByInstrument.get(instrumentKey);
       // 그룹은 실제로 담길 채널이 있을 때만 만듭니다(불러오기에서 채널을 골라 제외할 수 있음).
@@ -16857,7 +16944,7 @@
       if (!editorGroup) {
         editorGroup = {
           id: state.nextChannelGroupId++,
-          name: makeUniqueChannelGroupName(getMidiGroupDisplayName(group, i18nText("channel.instrument_3"))),
+          name: makeUniqueChannelGroupName(group._groupName || getMidiGroupDisplayName(group, i18nText("channel.instrument_3"))),
           collapsed: false,
           visible: true,
           muted: false,
@@ -17008,6 +17095,7 @@
           arrange: true,
           colorMode: state.midiImport.colorMode,
           excludeChannelKeys: state.midiImport.excludedKeys,
+          groupMode: getMmiGroupMode(),
         });
         if (!imported.channelCount) throw new Error(i18nText("note.select_least_one"));
         if (adoptFileTempo) {
@@ -17069,25 +17157,22 @@
 
       const importedChannelIds = [];
       const importColorMode = normalizeImportChannelColorMode(state.midiImport.colorMode);
-      const hueByImportedInstrument = new Map();
-      const textImportGroup = parsed.noteParts.length
-        ? createTextImportGroup({ fileName, format, text: state.midiImport.text })
-        : null;
-      parsed.noteParts.forEach((part, partIndex) => {
-        const channel = createImportedChannel(part, partIndex + 1);
-        if (textImportGroup) channel.groupId = textImportGroup.id;
-        if (importColorMode === "instrument") {
-          const instrumentKey = `${getChannelInstrumentBank(channel)}:${getChannelInstrumentProgram(channel)}`;
-          if (!hueByImportedInstrument.has(instrumentKey)) {
-            hueByImportedInstrument.set(instrumentKey, getDefaultHue(hueByImportedInstrument.size));
-          }
-          channel.hue = hueByImportedInstrument.get(instrumentKey);
-        } else {
-          channel.hue = getDefaultHue(state.channels.length);
-        }
-        state.channels.push(channel);
-        importedChannelIds.push(channel.id);
+      const taggedParts = [];
+      (state.midiImport.textCandidates || []).forEach((_, candidateIndex) => {
+        const one = getUnifiedTextParsedWithGlobalTempo([candidateIndex]);
+        (one?.noteParts || []).forEach((part) => taggedParts.push({ part, key: `t:${candidateIndex}` }));
       });
+      // 추가로 불러올 때는 현재 프로젝트 템포에 맞춘 노트 위치를 씁니다.
+      const remappedParts = openNew ? taggedParts.map((entry) => entry.part)
+        : (remapMmlParsedToProjectTempo({ ...parsed, noteParts: taggedParts.map((entry) => entry.part) })?.noteParts || []);
+      const plan = buildTextImportPlan(taggedParts.map((entry, index) => ({ ...entry, part: remappedParts[index] || entry.part })));
+      const createdChannels = materializeTextImportPlan(plan, {
+        colorMode: importColorMode,
+        isIncluded: isImportKeyIncluded,
+        info: { fileName, format, text: state.midiImport.text },
+      });
+      createdChannels.forEach((channel) => importedChannelIds.push(channel.id));
+      parsed = { ...parsed, noteParts: createdChannels };
       if (!state.channels.length) state.channels = createDefaultChannels();
       state.activePanel = "notes";
       const firstIndex = state.channels.findIndex((channel) => channel.id === importedChannelIds[0]);
@@ -17625,9 +17710,19 @@
 
   // 악기 하나를 신형 노트 분류기(MabiArranger)에 맡겨 채널로 나눕니다.
   // 채널 수 = min(그 악기의 최대 동시 음 수, 상한). 상한 0은 제한 없음. 반환 배열에 naturalCount·limited를 붙입니다.
+  // "겹침 무시"는 공용 규칙(plugins/common/note-timing.js, MabiNoteTiming)으로 처리합니다. 대상만 다르고 규칙은 simple/player와 같습니다.
+  function trimOverlapsWithinTolerance(notes, toleranceBeat) {
+    return window.MabiNoteTiming.trimOverlaps(notes, {
+      tolerance: toleranceBeat,
+      getStart: (note) => note.startBeat,
+      getEnd: (note) => note.startBeat + note.durationBeat,
+      setEnd: (note, end) => { note.durationBeat = Number((end - note.startBeat).toFixed(6)); },
+    });
+  }
+
   function arrangeMidiGroupIntoVoices(group, { quantizeDivision, timeSignatures, overlapToleranceBeat = CONFIG.minimumNoteBeat, maxChannels = 0 } = {}) {
     const arranger = window.MabiArranger;
-    const notes = (group?.notes || []).filter((note) => Number(note.durationBeat) > 0);
+    const notes = trimOverlapsWithinTolerance((group?.notes || []).filter((note) => Number(note.durationBeat) > 0), overlapToleranceBeat);
     if (!arranger?.arrangeSource || !notes.length) return null;
     const division = 960;
     const naturalCount = getMaxSimultaneousNotes(notes, overlapToleranceBeat);
@@ -17661,6 +17756,20 @@
           velocity: note.v,
         })));
       if (!voices.length) return null;
+      // 정리기는 선율 경로에 안 맞는 노트를 버리기도 합니다(겹치지 않는 외톨이 음도). 빈 자리가 있는 채널에는 되살려 넣습니다.
+      const gridBeat = Number(quantizeDivision) === 32 ? 1 / 8 : 1 / 16;
+      const keptByStart = voices.flat();
+      const isKept = (note) => keptByStart.some((kept) => Math.abs(kept.startBeat - note.startBeat) <= gridBeat + 1e-6
+        && ((Math.round(kept.pitch) - Math.round(note.pitch)) % 12 === 0));
+      for (const note of notes) {
+        if (isKept(note)) continue;
+        const start = note.startBeat;
+        const end = note.startBeat + note.durationBeat;
+        const slot = voices.find((voice) => voice.every((other) => other.startBeat + other.durationBeat <= start + 1e-6 || other.startBeat >= end - 1e-6));
+        if (!slot) continue;
+        slot.push({ pitch: clamp(Math.round(Number(note.pitch) || 60), 0, 127), startBeat: Number(start.toFixed(6)), durationBeat: Number(note.durationBeat.toFixed(6)), velocity: clamp(Math.round(Number(note.velocity) || 80), 1, 127) });
+        slot.sort((left, right) => left.startBeat - right.startBeat);
+      }
       Object.defineProperties(voices, {
         naturalCount: { value: naturalCount, enumerable: false, configurable: true },
         limited: { value: limit > 0 && naturalCount > limit, enumerable: false, configurable: true },
@@ -19966,10 +20075,29 @@
     if (!undo && !redo) {
       return false;
     }
+    // 피아노 롤을 편집할 수 없는 작업 화면(마디 편집, 쉼표 정리, 채널 볼륨 수정, 파트 자동 설정,
+    // MML/MIDI/오디오 내보내기, 가져오기 미리보기)에서는 되돌리기/다시적용을 막는다.
+    // 숫자·글자 입력칸에서는 브라우저 기본 동작(입력 되돌리기)을 그대로 둔다.
+    if (isHistoryBlockedByWorkspace()) {
+      if (isNumericTextEntryTarget(event.target)) return false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return true;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
     redo ? redoHistory() : undoHistory();
     return true;
+  }
+
+  function isHistoryBlockedByWorkspace() {
+    return Boolean(
+      isMeasureEditWorkspaceActive()
+      || state.restCleanup?.active
+      || isAutoPartPreviewActive()
+      || channelExportState.active
+      || sideToolState.kind
+    );
   }
 
   function markDirty(label = "편집", { preserveNoteRuntime = false } = {}) {
@@ -25777,7 +25905,7 @@
   function updateChannelDeleteSummary() {
     const ids = getCheckedChannelDeleteIds();
     if (elements.channelDeleteSummary) {
-      elements.channelDeleteSummary.textContent = i18nText("channel.delete_summary_count", [ids.length]);
+      elements.channelDeleteSummary.textContent = ids.length ? i18nText("channel.delete_summary_count", [ids.length]) : "";
     }
     if (elements.channelDeleteApplyButton) elements.channelDeleteApplyButton.disabled = ids.length === 0;
   }
@@ -27516,13 +27644,13 @@
         && previousNote
         && Math.abs(previousNote.startBeat + previousNote.durationBeat - startBeat) < 1e-7;
       // SLUR_WINDOW_RULE(임시, utils.js 참고): 이어진 음은 옥타브를 무시하고 음 이름만 본다(같은 음 이름이면 타이).
-      if (adjacentTie && ((previousNote.pitch % 12) + 12) % 12 === ((pitch % 12) + 12) % 12) {
+      if (adjacentTie && window.MabiUtils.isTiePitch(previousNote.pitch, pitch)) {
         previousNote.durationBeat += duration;
       } else {
         // 음높이가 다른 음을 &로 이으면 슬러다: 첫 음 기준 E~D#(12반음) 창 안에서 음이름으로 음높이가 정해지고
         // 볼륨은 첫 음의 것을 쓴다. 뒤의 음은 새로 울리지 않고 음높이만 바뀐다.
         const slurPitch = adjacentTie && chainStartPitch != null ? window.MabiUtils.slurFoldMidi(chainStartPitch, pitch) : pitch;
-        const slurNote = adjacentTie ? { velocity: previousNote.velocity, volume: previousNote.volume } : null;
+        const slurNote = adjacentTie && window.MabiUtils.isMabinogiMmlRule() ? { velocity: previousNote.velocity, volume: previousNote.volume } : null;
         previousNote = {
           pitch: slurPitch,
           startBeat,
@@ -28149,10 +28277,96 @@
     return extension || base || i18nText("group.default_name");
   }
 
+  // 모비코/3MLE/MML 불러오기의 그룹·채널 구성. 모비코는 트랙별/악기 코드별로 묶고, 그 밖의 형식은 파일 하나가 그룹 하나입니다.
+  // "그룹당 최대 채널 수 제한"이 켜져 있고 그룹의 파트가 그보다 많으면, MIDI 불러오기와 같은 정리기로 노트를 다시 나눕니다.
+  // 키: 원래 파트는 "t:<후보 번호>", 다시 나눈 채널은 "m:<그룹>:<번호>"(선택 해제는 excludedKeys에 기억).
+  function buildTextImportPlan(taggedParts) {
+    const format = state.midiImport.textFormat;
+    const mode = format === "mmi" ? getMmiGroupMode() : "single";
+    const limit = getMidiImportChannelLimit();
+    const groups = new Map();
+    taggedParts.forEach((entry) => {
+      const part = entry.part;
+      let key = "all";
+      let name = "";
+      if (mode === "track") {
+        const track = Number.isFinite(Number(part.mmiTrackNumber)) ? Number(part.mmiTrackNumber) : 0;
+        key = `tr:${track}`;
+        name = track > 0 ? `Track ${track}` : "Track";
+      } else if (mode === "code") {
+        const program = Number.isFinite(Number(part.mmiPartProgram)) ? Number(part.mmiPartProgram) : -1;
+        key = `in:${program}`;
+        name = MABI_MMI()?.resolveMabiIccoInstrument?.(program)?.name || (program >= 0 ? `Program ${program}` : "Instrument");
+      }
+      if (!groups.has(key)) groups.set(key, { key, name, items: [] });
+      groups.get(key).items.push({ key: entry.key, part });
+    });
+    const plan = [...groups.values()];
+    if (limit > 0) {
+      const toleranceBeat = getMidiImportOverlapToleranceBeat();
+      for (const group of plan) {
+        if (group.items.length <= limit) continue;
+        const notes = group.items.flatMap((item) => item.part.notes.map((note) => ({ ...note })));
+        const arranged = arrangeMidiGroupIntoVoices({ notes, program: 0 }, {
+          quantizeDivision: getMidiImportQuantizeDivision(),
+          overlapToleranceBeat: toleranceBeat,
+          maxChannels: limit,
+        });
+        if (!arranged?.length) continue;
+        const source = new Map();
+        notes.forEach((note) => {
+          const id = `${Math.round(note.startBeat * 960)}|${Math.round(Number(note.pitch) || 0)}`;
+          if (!source.has(id)) source.set(id, note);
+        });
+        const first = group.items[0].part;
+        const baseName = group.name || String(first.importName || "").replace(/\s*\d+$/, "") || getMmlImportBaseName();
+        group.items = arranged.map((voice, index) => ({
+          key: `m:${group.key}:${index}`,
+          part: {
+            ...first,
+            importName: arranged.length > 1 ? `${baseName} (${index + 1})` : baseName,
+            notes: voice.map((note) => {
+              const original = source.get(`${Math.round(note.startBeat * 960)}|${Math.round(note.pitch)}`) || {};
+              return { ...original, pitch: note.pitch, startBeat: note.startBeat, durationBeat: note.durationBeat, velocity: note.velocity };
+            }),
+          },
+        }));
+        group.limited = true;
+      }
+    }
+    return plan;
+  }
+
+  function materializeTextImportPlan(plan, { colorMode, isIncluded = () => true, info = {} } = {}) {
+    const created = [];
+    let number = 0;
+    let groupOrder = 0;
+    for (const group of plan) {
+      const items = group.items.filter((item) => isIncluded(item.key));
+      if (!items.length) continue;
+      const editorGroup = createTextImportGroup({ ...info, groupName: group.name });
+      // 그룹별 색: 같은 그룹의 채널은 그룹 색 하나를 함께 씁니다.
+      const groupHue = getDefaultHue(groupOrder);
+      groupOrder += 1;
+      editorGroup.hue = groupHue;
+      for (const item of items) {
+        number += 1;
+        const channel = createImportedChannel(item.part, number);
+        channel.groupId = editorGroup.id;
+        channel._importKey = item.key;
+        channel._importInstrumentHue = groupHue;
+        channel.hue = colorMode === "instrument" ? groupHue : getDefaultHue(state.channels.length);
+        state.channels.push(channel);
+        created.push(channel);
+      }
+    }
+    return created;
+  }
+
   function createTextImportGroup(info) {
     const group = {
       id: state.nextChannelGroupId++,
-      name: makeUniqueChannelGroupName(buildTextImportGroupName(info)),
+      name: makeUniqueChannelGroupName(info?.groupName || buildTextImportGroupName(info)),
       collapsed: false,
       visible: true,
       muted: false,
@@ -28254,7 +28468,10 @@
         output.push(...beatLengthToMmlTokens(startBeat - cursorBeat, "r"));
       }
       previousNote = note;
-      if (slurredFromPrevious) {
+      if (slurredFromPrevious && !window.MabiUtils.isMabinogiMmlRule()) {
+        // 스탠다드 규칙: & 뒤에 제 o·v를 그대로 쓴다.
+        output.push("&");
+      } else if (slurredFromPrevious) {
         inSlurChain = true;
         output.push("&");
         const slurName = MML_PITCH_NAMES[((note.pitch % 12) + 12) % 12];
@@ -29403,10 +29620,11 @@
       previousNote = note;
       emitTempoEventsThrough(startBeat);
 
-      if (slurredFromPrevious) {
+      if (slurredFromPrevious && window.MabiUtils.isMabinogiMmlRule()) {
         inSlurChain = true;
       } else {
-        chainStartPitch = note.pitch;
+        if (!slurredFromPrevious) chainStartPitch = note.pitch;
+        else output.push("&"); // 스탠다드 규칙: & 뒤에 제 o·v를 쓴다.
         if (inSlurChain) {
           octave = null;
           velocity = null;
@@ -29427,7 +29645,7 @@
       }
       const pitchName = MML_PITCH_NAMES[((note.pitch % 12) + 12) % 12];
       let segmentStart = startBeat;
-      let tied = slurredFromPrevious;
+      let tied = slurredFromPrevious && window.MabiUtils.isMabinogiMmlRule();
       while (tempoIndex < tempoEvents.length && tempoEvents[tempoIndex].beat < noteEndBeat - 1e-7) {
         const tempo = tempoEvents[tempoIndex];
         if (tempo.beat > segmentStart + 1e-7) {
@@ -31677,6 +31895,7 @@
             name: channel.name || `Ch${index + 1}`,
             color: getChannelColor(channel, index),
             group: group ? { id: String(group.id), name: group.name || String(group.id) } : null,
+            noteCount: Array.isArray(channel.notes) ? channel.notes.length : 0,
           };
         });
       },
@@ -32667,7 +32886,8 @@
                 const freq = voice.frequency;
                 for (let k = 1; k < chain.length; k += 1) {
                   const at = 0.01 + chain[k].startSeconds;
-                  const ratio = 2 ** ((chain[k].pitch - note.pitch) / 12);
+                  const soundOf = (pitch) => (window.MabiUtils?.mabinogiSoundMidi ? window.MabiUtils.mabinogiSoundMidi(pitch) : pitch);
+                  const ratio = 2 ** ((soundOf(chain[k].pitch) - soundOf(note.pitch)) / 12);
                   try {
                     if (rate) rate.setValueAtTime(rate.value * ratio, at);
                     else if (freq) freq.setValueAtTime(freq.value * ratio, at);
@@ -34794,14 +35014,14 @@
     }
     if (state.autoPart?.active) return { title: i18nText("timeline.auto_part"), meta: String(state.autoPart.statusText || "") };
     if (channelExportState.active) {
-      const picked = channelExportState.selectedIds.size;
-      return { title: i18nText(channelExportState.mode === "audio" ? "audio.export_ogg" : "midi.export"), meta: `${picked}/${getChannelExportableChannels().length}` };
+      // 선택 채널 수는 아래 '선택 n/n' 줄에 이미 나오므로 제목 오른쪽에는 표시하지 않는다(MML 내보내기와 같음).
+      return { title: i18nText(channelExportState.mode === "audio" ? "audio.export_ogg" : "midi.export"), meta: "" };
     }
     if (sideToolState.kind) return getSideToolTitlebar();
     if (state.channelMerge?.active) return { title: i18nText("channel.merge"), meta: "" };
     if (state.channelDeleteMode?.active) {
       const count = (state.channelDeleteMode.selectedChannelIds?.size || 0) + (state.channelDeleteMode.selectedAudioIds?.size || 0);
-      return { title: i18nText("channel.delete_mode_title"), meta: i18nText("channel.delete_summary_count", [count]) };
+      return { title: i18nText("channel.delete_mode_title"), meta: count ? i18nText("channel.delete_summary_count", [count]) : "" };
     }
     return null;
   }
@@ -37276,7 +37496,6 @@
     { id: "import", blocks: [5, 2, 1, 3], figure: "import" },
     { id: "listen", blocks: [4, 3, 1, 2], figure: "range" },
     { id: "export", blocks: [4, 2, 2], figure: "export" },
-    { id: "mmlcode", blocks: [6, 5, 2], figure: "" },
   ]);
   // Callout positions (percent of the 1280×720 capture) for the basics steps 1–5:
   // ＋ button, Note tool, piano roll, play button, File menu.
@@ -37430,6 +37649,23 @@
       default:
         return "";
     }
+  }
+
+  // 파일 메뉴 → 코드 도움말: 예전 가이드의 "MML 코드 안내"를 팝업으로 보여 준다(문구는 guide.mmlcode.* 재사용).
+  function openCodeHelp() {
+    const dialog = elements.codeHelpDialog, host = elements.codeHelpBody;
+    if (!dialog || !host || typeof dialog.showModal !== "function") return;
+    const t = (key) => guideEscape(guideText(key));
+    const base = "guide.mmlcode";
+    const parts = [`<p class="code-help-lead">${t(`${base}.lead`)}</p>`];
+    [6, 5, 2].forEach((count, blockIndex) => {
+      const blockKey = `${base}.b${blockIndex + 1}`;
+      parts.push(`<section class="code-help-block"><h4>${t(`${blockKey}.title`)}</h4><ul>${Array.from({ length: count }, (_, i) => `<li>${t(`${blockKey}.i${i + 1}`)}</li>`).join("")}</ul></section>`);
+    });
+    if (guideHasText(`${base}.tip`)) parts.push(`<div class="code-help-tip"><b>${t("guide.tip")}</b><span>${t(`${base}.tip`)}</span></div>`);
+    host.innerHTML = parts.join("");
+    host.scrollTop = 0;
+    if (!dialog.open) dialog.showModal();
   }
 
   function renderGuideNav() {
@@ -37713,6 +37949,9 @@
       updateChannelExportDialogState();
     });
     elements.supportedFilesMenuButton?.addEventListener("click", closeFileMenu);
+    elements.codeHelpMenuButton?.addEventListener("click", () => { closeFileMenu(); openCodeHelp(); });
+    elements.codeHelpClose?.addEventListener("click", () => elements.codeHelpDialog?.close());
+    elements.codeHelpDialog?.addEventListener("click", (event) => { if (event.target === elements.codeHelpDialog) elements.codeHelpDialog.close(); });
     elements.newButton.addEventListener("click", () => {
       closeFileMenu();
       requestNewProject();
@@ -37774,6 +38013,10 @@
       updateMidiImportDialog({ renderSelection: false });
     });
     const onQuantizeChange = () => {
+      if (state.midiImport.kind === "text" && state.midiImport.textCandidates?.length && !state.midiImport.busy) {
+        reparseUnifiedTextImport();
+        return;
+      }
       if (state.midiImport.kind === "midi" && state.midiImport.midiBuffer && !state.midiImport.busy) {
         try { reparseMidiImportPreview(); }
         catch (error) {
@@ -37801,13 +38044,17 @@
     });
     elements.midiImportCloseButton?.addEventListener("click", () => closeMidiImportDialog());
     elements.midiImportCancelButton?.addEventListener("click", () => closeMidiImportDialog());
-    elements.importChannelColorMode?.addEventListener("click", (event) => {
-      const button = event.target instanceof Element ? event.target.closest("button[data-color-mode]") : null;
-      if (!button) return;
-      setImportChannelColorMode(button.dataset.colorMode);
+    document.querySelectorAll('input[type="radio"][name="importColorMode"]').forEach((input) => input.addEventListener("change", () => {
+      if (!input.checked) return;
+      setImportChannelColorMode(input.value);
       syncImportColorModeButtons();
       updateMidiImportDialog({ renderSelection: false });
-    });
+    }));
+    document.querySelectorAll('input[type="radio"][name="midiImportMmiGroup"]').forEach((input) => input.addEventListener("change", () => {
+      if (!input.checked) return;
+      state.midiImport.excludedKeys = new Set();
+      updateMidiImportDialog();
+    }));
     elements.editModeTitlebarAction?.addEventListener("click", () => {
       if (sideToolState.kind === "import" && !state.midiImport.busy) openFilePickerInput(elements.fileInput);
     });
@@ -37998,6 +38245,11 @@
     }
     elements.noteVolumeDisplaySelect?.addEventListener("change", () => {
       setNoteVolumeDisplay(elements.noteVolumeDisplaySelect.value);
+    });
+    if (elements.mmlRuleSelect) elements.mmlRuleSelect.value = window.MabiUtils?.getMmlRule?.() || "mabinogi";
+    elements.mmlRuleSelect?.addEventListener("change", () => {
+      setEditorMmlRule(elements.mmlRuleSelect.value);
+      elements.mmlRuleSelect.blur();
     });
     elements.playheadSoundSelect?.addEventListener("change", () => {
       setPlayheadSoundMode(elements.playheadSoundSelect.value);

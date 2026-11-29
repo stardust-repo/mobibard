@@ -358,7 +358,7 @@
         if (!lastTieTarget || lastTieTarget.kind !== token.kind) fail(tr("mml.err_tie_same"));
         // 같은 음이면 타이(길이를 합침), 다른 음이면 슬러(새 음으로 따로 센다).
         // SLUR_WINDOW_RULE(임시, utils.js 참고): 이어진 음은 옥타브를 무시하고 음 이름만 보며, 첫 음 기준 E~D#(12반음) 창으로 접힌다.
-        if (token.kind === "note" && lastTieTarget.kind === "note" ? lastTieTarget.midi % 12 === token.midi % 12 : lastTieTarget.midi === token.midi) {
+        if (token.kind === "note" && lastTieTarget.kind === "note" ? window.MabiUtils.isTiePitch(lastTieTarget.midi, token.midi) : lastTieTarget.midi === token.midi) {
           if (lastTieTarget.note) lastTieTarget.note.duration += token.duration;
           pos += token.duration;
           pendingTie = false;
@@ -371,7 +371,7 @@
       }
       let note = null;
       if (token.kind === "note") {
-        note = { start: pos, duration: token.duration, midi: token.midi, volume: slurredToken && lastTieTarget?.note ? lastTieTarget.note.volume : volume, sourceIndex: token.sourceIndex };
+        note = { start: pos, duration: token.duration, midi: token.midi, volume: slurredToken && lastTieTarget?.note && window.MabiUtils.isMabinogiMmlRule() ? lastTieTarget.note.volume : volume, sourceIndex: token.sourceIndex };
         if (!slurredToken) chainStartMidi = token.midi;
         notes.push(note);
       }
@@ -1894,7 +1894,7 @@
       if (pendingTie) {
         if (!lastTieTarget) fail(tr("mml.err_tie_before"));
         if (lastTieTarget.kind !== token.kind) fail(tr("mml.err_tie_same"));
-        if (token.kind === "note" ? lastTieTarget.midi % 12 === token.midi % 12 : lastTieTarget.midi === token.midi) {
+        if (token.kind === "note" ? window.MabiUtils.isTiePitch(lastTieTarget.midi, token.midi) : lastTieTarget.midi === token.midi) {
           lastTieTarget.event.duration += token.duration;
           if (Number.isFinite(token.sourceEnd)) lastTieTarget.event.sourceEnd = Math.max(Number(lastTieTarget.event.sourceEnd) || 0, token.sourceEnd);
           pos += token.duration;
@@ -1907,7 +1907,7 @@
         pendingTie = false;
         // SLUR_WINDOW_RULE(임시, utils.js 참고): 첫 음 기준 E~D#(12반음) 창 안에서 음 이름만으로 음높이가 정해지고 볼륨은 첫 음의 것을 쓴다.
         if (chainStartMidi != null) token.midi = window.MabiUtils.slurFoldMidi(chainStartMidi, token.midi);
-        if (lastTieTarget.event?.volume != null) token.volume = lastTieTarget.event.volume;
+        if (lastTieTarget.event?.volume != null && window.MabiUtils.isMabinogiMmlRule()) token.volume = lastTieTarget.event.volume;
       }
 
       const sourceStart = Number.isFinite(token.sourceStart) ? token.sourceStart : -1;
@@ -2469,6 +2469,7 @@
 
     const initialL = chooseFastInitialL(musicalEvents);
     const chainKinds = computeChainKinds(events);
+    const mabinogiRule = window.MabiUtils.isMabinogiMmlRule();
     let afterSlurChain = false;
     let currentVolume = initVolume;
     let currentOctave = initOctave;
@@ -2487,6 +2488,17 @@
       if (preTempo) chunks.push(preTempo);
       if (ev.type === "rest") {
         chunks.push(renderRestDuration(ev.duration, initialL.units));
+        continue;
+      }
+      if (ev.type === "note" && chainKind === "slur" && !mabinogiRule) {
+        // 스탠다드 규칙: 이어진 음도 & 뒤에 제 V·옥타브를 그대로 쓴다.
+        const vol = clamp(ev.volume, 0, 15);
+        let command = "";
+        if (vol !== currentVolume) { command += `V${vol}`; currentVolume = vol; }
+        const pitch = renderPitch(ev.midi, currentOctave);
+        command += pitch.prefix;
+        currentOctave = pitch.octave;
+        chunks.push(renderNoteDuration(command + pitch.symbol, pitch.symbol, ev.duration, initialL.units));
         continue;
       }
       if (ev.type === "note" && chainKind) {
@@ -2612,6 +2624,7 @@
     let currentVolume = state.initVolume;
     let currentOctave = state.initOctave;
     const chainKinds = computeChainKinds(events);
+    const mabinogiRule = window.MabiUtils.isMabinogiMmlRule();
     let afterSlurChain = false;
     const decorated = [];
 
@@ -2626,7 +2639,7 @@
         decorated.push({ type: "rest", duration: ev.duration, pre: preTempo, tiePrefix: false });
         continue;
       }
-      if (chainKinds[eventIndex]) {
+      if (chainKinds[eventIndex] && (mabinogiRule || chainKinds[eventIndex] === "tie")) {
         if (chainKinds[eventIndex] === "slur") afterSlurChain = true;
         decorated.push({
           type: "note",
@@ -2652,7 +2665,7 @@
         type: "note",
         duration: ev.duration,
         pre: preTempo,
-        tiePrefix: false,
+        tiePrefix: chainKinds[eventIndex] === "slur",
         command,
         symbol: pitch.symbol
       });

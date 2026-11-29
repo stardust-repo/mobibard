@@ -833,6 +833,7 @@
         },
         // 슬러: 새로 울리지 않고 같은 소리에서 음높이만 바꾸고, 소리 끝(릴리즈)을 뒤 음의 끝으로 미룬다.
         slurTo: (newMidi, at, newReleaseAt) => {
+          if (window.MabiUtils?.mabinogiSoundMidi) newMidi = window.MabiUtils.mabinogiSoundMidi(newMidi);
           if (voice.ended) return false;
           const nowTime = context.currentTime;
           if (voice.releaseAt <= nowTime + 0.001) return false;
@@ -947,6 +948,7 @@
           try { oscillatorB.stop(releaseAt + releaseSeconds + 0.03); } catch {}
         },
         slurTo: (newMidi, at, newReleaseAt) => {
+          if (window.MabiUtils?.mabinogiSoundMidi) newMidi = window.MabiUtils.mabinogiSoundMidi(newMidi);
           if (voice.ended) return false;
           const nowTime = context.currentTime;
           if (voice.releaseAt <= nowTime + 0.001) return false;
@@ -1001,6 +1003,8 @@
     }
 
     playNote(midi, velocity = 100, when = null, duration = null, options = null) {
+      // MABINOGI_SOUND_RANGE: 마비노기 규칙에서 게임이 소리 내지 못하는 음역은 범위 안의 같은 음 이름으로 옮겨서 낸다.
+      if (window.MabiUtils?.mabinogiSoundMidi) midi = window.MabiUtils.mabinogiSoundMidi(midi);
       const context = this.ensureContext();
       const startAt = when == null ? context.currentTime + 0.005 : Math.max(context.currentTime, when);
       const program = clamp(Number(options?.program) || 0, 0, 127);

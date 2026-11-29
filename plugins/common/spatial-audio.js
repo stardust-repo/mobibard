@@ -8,8 +8,8 @@
   // 높이 개념은 없다(청자·스피커 모두 같은 높이, y = 0). 반사 계산에만 고정 높이를 쓴다.
   const VERSION = "1.1.0";
   const MAX_SPEAKERS = 12;
-  const SIZE_MIN = 5;
-  const SIZE_MAX = 30;
+  const SIZE_MIN = 10;
+  const SIZE_MAX = 20;
   const SIZE_DEFAULT = 16;
   const SNAP = 0.5;            // 0.5m = 타일 1칸, 스피커·캐릭터는 2×2 타일(1m)
   const BODY = 1;              // 스피커·캐릭터 한 변(m)

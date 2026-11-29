@@ -378,7 +378,9 @@ const SETTINGS_FILE_NAME = 'mobibard-editor-settings.json';
 let settingsFileId = '';
 let settingsSaveTimer = 0;
 let settingsSaving = false;
-let settingsPending = null;
+let settingsPending = false;
+// 계정에 올리는 설정 문서: 불러오기 옵션 + 공간 사운드(방 크기·벽·스피커 배치·프리셋 등). 한쪽만 바뀌어도 둘 다 함께 올립니다.
+let settingsDoc = { importOptions: null, spatialRoom: null };
 
 async function findSettingsFile() {
   const q = encodeURIComponent(`name = '${escapeDriveQuery(SETTINGS_FILE_NAME)}' and trashed = false`);
@@ -386,8 +388,8 @@ async function findSettingsFile() {
   return Array.isArray(data.files) && data.files.length ? data.files[0] : null;
 }
 
-async function writeSettingsFile(options) {
-  const content = JSON.stringify({ app: 'mobibard-editor', version: 1, savedAt: new Date().toISOString(), importOptions: options }, null, 2);
+async function writeSettingsFile(doc) {
+  const content = JSON.stringify({ app: 'mobibard-editor', version: 1, savedAt: new Date().toISOString(), importOptions: doc.importOptions, spatialRoom: doc.spatialRoom }, null, 2);
   const boundary = `mobibard_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   const send = async (fileId) => {
     const metadata = fileId
@@ -424,9 +426,8 @@ async function flushSettingsSave() {
   settingsSaving = true;
   try {
     while (settingsPending) {
-      const options = settingsPending;
-      settingsPending = null;
-      await writeSettingsFile(options);
+      settingsPending = false;
+      await writeSettingsFile({ ...settingsDoc });
     }
   } catch (_) {
     // Settings sync is best-effort; the local copy is already saved.
@@ -435,11 +436,31 @@ async function flushSettingsSave() {
   }
 }
 
-function scheduleSettingsSave(options) {
+function queueSettingsSave() {
   if (!isGoogleAccountConnected()) return;
-  settingsPending = options;
+  settingsPending = true;
   window.clearTimeout(settingsSaveTimer);
   settingsSaveTimer = window.setTimeout(() => void flushSettingsSave(), 1500);
+}
+
+function scheduleSettingsSave(options) {
+  settingsDoc.importOptions = options;
+  queueSettingsSave();
+}
+
+function scheduleSpatialSave(data) {
+  settingsDoc.spatialRoom = data;
+  queueSettingsSave();
+}
+
+// 계정에 공간 사운드 설정이 아직 없으면 이 브라우저의 값을 올립니다.
+function requestSpatialUpload() {
+  const onResponse = (event) => {
+    window.removeEventListener('mobibard:spatialroomresponse', onResponse);
+    if (event?.detail?.data) scheduleSpatialSave(event.detail.data);
+  };
+  window.addEventListener('mobibard:spatialroomresponse', onResponse);
+  window.dispatchEvent(new CustomEvent('mobibard:spatialroomrequest'));
 }
 
 async function pullSettings(scopeKey) {
@@ -450,13 +471,20 @@ async function pullSettings(scopeKey) {
       settingsFileId = file.id;
       const response = await driveFetch(`${DRIVE_API}/files/${encodeURIComponent(file.id)}?alt=media`);
       const data = JSON.parse(await response.text());
-      if (data?.importOptions && window.MobibardEditorAccountScope === scopeKey) {
-        window.dispatchEvent(new CustomEvent('mobibard:importoptionsremote', { detail: { options: data.importOptions, scopeKey } }));
-        return;
+      settingsDoc = { importOptions: data?.importOptions || null, spatialRoom: data?.spatialRoom || null };
+      const sameScope = window.MobibardEditorAccountScope === scopeKey;
+      if (data?.spatialRoom && sameScope) {
+        window.dispatchEvent(new CustomEvent('mobibard:spatialroomremote', { detail: { data: data.spatialRoom, scopeKey } }));
       }
+      if (data?.importOptions && sameScope) {
+        window.dispatchEvent(new CustomEvent('mobibard:importoptionsremote', { detail: { options: data.importOptions, scopeKey } }));
+      }
+      if (!data?.spatialRoom) requestSpatialUpload();
+      if (data?.importOptions && sameScope) return;
     }
     // Nothing saved in the account yet: upload what this browser currently uses.
     settingsFileId = file?.id || '';
+    if (!file?.id) requestSpatialUpload();
     const onResponse = (event) => {
       window.removeEventListener('mobibard:importoptionsresponse', onResponse);
       if (event?.detail?.options) scheduleSettingsSave(event.detail.options);
@@ -472,9 +500,14 @@ function bindSettingsSync() {
   window.addEventListener('mobibard:importoptionschange', (event) => {
     if (event?.detail?.scopeKey && event.detail.scopeKey !== 'guest') scheduleSettingsSave(event.detail.options);
   });
+  window.addEventListener('mobibard:spatialroomchange', (event) => {
+    const scopeKey = window.MobibardEditorAccountScope;
+    if (scopeKey && scopeKey !== 'guest' && event?.detail?.data) scheduleSpatialSave(event.detail.data);
+  });
   window.addEventListener('mobibard:editoraccountchange', (event) => {
     settingsFileId = '';
-    settingsPending = null;
+    settingsPending = false;
+    settingsDoc = { importOptions: null, spatialRoom: null };
     const scopeKey = event?.detail?.scopeKey;
     if (scopeKey && scopeKey !== 'guest') void pullSettings(scopeKey);
   });

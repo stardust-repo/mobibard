@@ -1682,8 +1682,13 @@
       if (n.endGrid <= pos) continue;
       previousNote = n;
       const slurNow = adjacentSlur && n.startGrid <= pos;
-      if (slurNow) {
+      if (slurNow && window.MabiUtils.isMabinogiMmlRule()) {
         afterSlurChain = true;
+      } else if (slurNow) {
+        // 스탠다드 규칙: 이어진 음도 & 뒤에 제 V·O를 그대로 쓴다.
+        if (n.velocity !== volume) { out += `V${n.velocity}`; volume = n.velocity; }
+        const slurOct = Math.floor(n.midi / 12) - 1;
+        if (slurOct !== octave) { out += `O${slurOct}`; octave = slurOct; }
       } else {
         chainStartMidi = n.midi;
         // 슬러가 끝난 뒤 새로 시작하는 음에는 V·O를 반드시 다시 쓴다.
@@ -1800,6 +1805,9 @@
     }
     if (!notes.length) throw new Error(tr("midi.err_selected_no_notes"));
     notes.sort((a, b) => a.s - b.s || a.p - b.p);
+    // 겹침 무시(공용 규칙 MabiNoteTiming): 64분음표 이하로 겹치면 앞 노트를 잘라 둘 다 살린다. editor와 같은 규칙.
+    const trimmedNotes = window.MabiNoteTiming.trimOverlaps(notes, { tolerance: ppq / 16, getStart: n => n.s, getEnd: n => n.e, setEnd: (n, e) => { n.e = e; } });
+    notes.length = 0; notes.push(...trimmedNotes);
     const tempos = normalizeMidiTempos(midi.tempoEvents)
       .map(t => [Math.max(0, Math.round(t.tick || 0)), Math.max(1, Math.round(Number(t.mpqn) || 60000000 / (Number(t.bpm) || 120)))]);
     if (!tempos.length) tempos.push([0, 500000]);

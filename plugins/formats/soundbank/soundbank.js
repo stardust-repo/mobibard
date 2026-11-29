@@ -1053,19 +1053,22 @@
     if (!Number.isFinite(n.start) || !Number.isFinite(n.durationSec) || n.durationSec <= 0) return null;
 
     const velocity = Math.max(1, Math.round(n.volume / 15 * 127));
-    const region = selectRegion(preset.regions, n.midi, velocity);
+    // MABINOGI_SOUND_RANGE: 게임이 소리 내지 못하는 음역은 범위 안의 같은 음 이름으로 옮겨서 낸다.
+    const soundMidi = window.MabiUtils?.mabinogiSoundMidi ? window.MabiUtils.mabinogiSoundMidi(n.midi) : n.midi;
+    const region = selectRegion(preset.regions, soundMidi, velocity);
     if (!region) return null;
 
     const sample = region.sample;
     const buffer = sf.getBufferForSample(ctx, sample);
     const root = region.overridingRootKey ?? sample.originalPitch ?? 60;
-    const cents = (n.midi - root + (region.coarseTune || 0)) * 100 + (region.fineTune || 0) + (sample.pitchCorrection || 0);
+    const cents = (soundMidi - root + (region.coarseTune || 0)) * 100 + (region.fineTune || 0) + (sample.pitchCorrection || 0);
     const atten = Math.pow(10, -(region.initialAttenuation || 0) / 200);
     const gainValue = Math.pow(Math.max(0, Math.min(1, n.volume / 15)), 1.6) * atten;
 
     return {
       ...n,
       id: n.id ?? fallbackId,
+      soundMidi,
       noteEnd: n.start + n.durationSec,
       region,
       sample,
@@ -1175,7 +1178,7 @@
       source.playbackRate.value = n.playbackRate;
       for (let k = 1; k < chain.length; k++) {
         const stepAt = Math.max(start, baseTime + (chain[k].start - fromSec) / playbackSpeed);
-        source.playbackRate.setValueAtTime(n.playbackRate * Math.pow(2, (chain[k].midi - n.midi) / 12), stepAt);
+        source.playbackRate.setValueAtTime(n.playbackRate * Math.pow(2, ((chain[k].soundMidi ?? chain[k].midi) - (n.soundMidi ?? n.midi)) / 12), stepAt);
       }
 
       const sample = n.sample;

@@ -174,7 +174,7 @@ function parseMmlPart(s, partIndex, options = {}) {
         throw new Error(tr("mml.err_part_tie_same", [partIndex + 1]));
       }
       // SLUR_WINDOW_RULE(임시, utils.js 참고): 이어진 음은 옥타브 설정을 무시하고 음 이름만 본다. 그래서 같은 음 이름이면 옥타브가 달라도 타이다.
-      if (token.rest || lastTieTarget.midi % 12 === token.midi % 12) {
+      if (token.rest || window.MabiUtils.isTiePitch(lastTieTarget.midi, token.midi)) {
         if (lastTieTarget.note) {
           lastTieTarget.note.duration += token.dur;
           lastTieTarget.note.sourceRanges.push(token.sourceRange);
@@ -221,7 +221,7 @@ function parseMmlPart(s, partIndex, options = {}) {
       beat,
       duration: token.dur,
       midi: token.midi,
-      volume: slurred && lastTieTarget?.note ? lastTieTarget.note.volume : volume,
+      volume: slurred && lastTieTarget?.note && window.MabiUtils.isMabinogiMmlRule() ? lastTieTarget.note.volume : volume,
       sourceStart: token.sourceRange.start,
       sourceEnd: token.sourceRange.end,
       globalSourceStart: token.sourceRange.globalStart,

@@ -35,6 +35,13 @@
   }
 
   function getIgnorableSequentialOverlapTrim(previousStart, previousEnd, nextStart, tolerance, minimumDuration = tolerance, epsilon = 1e-7) {
+    // 규칙 본체는 note-timing.js(MabiNoteTiming.overlapTrim)에 있다. 아직 불러오기 전이면 아래 사본을 쓴다.
+    const shared = typeof window !== "undefined" ? window.MabiNoteTiming : null;
+    if (shared?.overlapTrim) {
+      const start0 = toFiniteNumber(previousStart, 0);
+      const trim = shared.overlapTrim({ prevStart: start0, prevEnd: toFiniteNumber(previousEnd, start0), nextStart: toFiniteNumber(nextStart, start0), tolerance, minimumDuration: toFiniteNumber(minimumDuration, toFiniteNumber(tolerance, 0)) });
+      return trim ? { overlap: trim.overlap, previousStart: start0, previousEnd: toFiniteNumber(previousEnd, start0), trimmedEnd: trim.trimmedEnd, trimmedDuration: trim.trimmedDuration } : null;
+    }
     const start = toFiniteNumber(previousStart, 0);
     const end = toFiniteNumber(previousEnd, start);
     const incoming = toFiniteNumber(nextStart, start);
@@ -577,17 +584,54 @@
   // 슬러(&): 게임은 이어진 음의 옥타브를 따로 받지 않고, 첫 음 기준으로 E부터 한 옥타브 위 D#까지(12반음) 안에서
   // 음 이름만으로 음높이를 정한다. 그래서 D# 다음의 E는 한 옥타브 아래 E가, E 다음의 D#은 한 옥타브 위 D#이 된다.
   // startMidi: 슬러가 시작된 첫 음. 반환: 그 창 안으로 접은 음. 접은 값이 원래 음과 같을 때만 슬러로 이을 수 있다.
+  // MML 규칙: 'mabinogi'(기본) = 위의 게임 규칙을 적용, 'standard' = 상식적인 규칙
+  //   (같은 음이면 타이, 다른 음이면 슬러. O·V는 쓴 자리에서 바로 적용되고 이어진 음도 제 옥타브·볼륨을 가진다. 창 제한 없음)
+  // Editor 설정에서만 바꿀 수 있고 Simple·Player는 항상 'mabinogi'로 동작한다.
+  let mmlRule = "mabinogi";
+  function getMmlRule() { return mmlRule; }
+  function setMmlRule(value) { mmlRule = value === "standard" ? "standard" : "mabinogi"; return mmlRule; }
+  function isMabinogiMmlRule() { return mmlRule === "mabinogi"; }
+  // &로 이은 두 음이 타이(같은 음)인가: 마비노기는 음 이름만, 스탠다드는 정확한 음높이로 본다.
+  function isTiePitch(prevMidi, midi) {
+    if (mmlRule !== "mabinogi") return Number(prevMidi) === Number(midi);
+    return ((Number(prevMidi) % 12) + 12) % 12 === ((Number(midi) % 12) + 12) % 12;
+  }
   function slurFoldMidi(startMidi, midi) {
+    if (mmlRule !== "mabinogi") return Number(midi);
     const start = Number(startMidi);
     const base = start - ((((start % 12) - 4) % 12 + 12) % 12);
     return base + ((((Number(midi) % 12) - 4) % 12 + 12) % 12);
   }
-  function canSlurMidi(startMidi, midi) { return slurFoldMidi(startMidi, midi) === Number(midi); }
+  // MABINOGI_SOUND_RANGE (임시 규칙, 마비노기 규칙에서만): 게임은 O1E(28)~O7E(100)까지만 소리를 낸다.
+  // 그 밖의 음은 배치는 그대로 두되, 소리는 한 옥타브씩 옮겨 범위 안의 가장 가까운 같은 음 이름으로 낸다.
+  // 예) O0C → O2C, O1D → O2D, O7F → O6F. 게임이 바뀌면 MABINOGI_SOUND_RANGE를 검색해 함께 걷어낸다.
+  const MABINOGI_SOUND_MIN_MIDI = 28;
+  const MABINOGI_SOUND_MAX_MIDI = 100;
+  function isMabinogiSoundRange(midi) {
+    const m = Number(midi);
+    return mmlRule !== "mabinogi" || (m >= MABINOGI_SOUND_MIN_MIDI && m <= MABINOGI_SOUND_MAX_MIDI);
+  }
+  function mabinogiSoundMidi(midi) {
+    let m = Number(midi);
+    if (mmlRule !== "mabinogi" || !Number.isFinite(m)) return midi;
+    while (m < MABINOGI_SOUND_MIN_MIDI) m += 12;
+    while (m > MABINOGI_SOUND_MAX_MIDI) m -= 12;
+    return m;
+  }
+  function canSlurMidi(startMidi, midi) { return mmlRule !== "mabinogi" || slurFoldMidi(startMidi, midi) === Number(midi); }
 
   root.MabiUtils = Object.freeze({
     getNCodeC4Base,
     slurFoldMidi,
     canSlurMidi,
+    isTiePitch,
+    isMabinogiSoundRange,
+    mabinogiSoundMidi,
+    MABINOGI_SOUND_MIN_MIDI,
+    MABINOGI_SOUND_MAX_MIDI,
+    getMmlRule,
+    setMmlRule,
+    isMabinogiMmlRule,
     setNCodeC4Base,
     nCodeToMidi,
     midiToNCode,
