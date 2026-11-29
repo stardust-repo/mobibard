@@ -70,6 +70,7 @@
         pitch: note.pitch,
         velocity: note.velocity,
         channel: tracks[channelIndex].channel,
+        ...(note.slur ? { slur: true } : {}),
       });
       active[channelIndex] = null;
     };
@@ -119,10 +120,12 @@
           if (ev.volume != null) currentVolume[ch] = clamp(ev.volume, 0, 64, currentVolume[ch]);
           if (ev.noteOff) closeNote(ch, currentTick);
           if (ev.note != null) {
+            const previousActive = active[ch];
             closeNote(ch, currentTick);
             const volume = ev.volume != null ? ev.volume : currentVolume[ch];
             const velocity = clamp(Math.round((volume / 64) * 126) + 1, 1, 127, 96);
-            active[ch] = { startTick: currentTick, pitch: clamp(ev.note, 0, 127, 60), velocity };
+            const notePitch = clamp(ev.note, 0, 127, 60);
+            active[ch] = { startTick: currentTick, pitch: notePitch, velocity, slur: Boolean(ev.porta && previousActive && previousActive.pitch !== notePitch) };
           }
         }
 
@@ -195,6 +198,7 @@
           const ev = rows[row][ch];
           if (instrument) ev.instrument = instrument;
           const note = periodToMidi(period); if (note != null) ev.note = note;
+          if (fx === 0x03 || fx === 0x05) ev.porta = true; // tone portamento: slides into the note without re-attack
           if (fx === 0x0c) ev.volume = clamp(b3, 0, 64, 64);
           else if (fx === 0x0f && b3) {
             if (b3 <= 31) { ev.effect = "speed"; ev.param = b3; }
@@ -242,6 +246,7 @@
           if (pitchClass < 12) ev.note = clamp((octave + 1) * 12 + pitchClass, 0, 127, 60);
         }
         if (volume != null && volume <= 64) ev.volume = volume;
+        if (command === 7 || command === 12) ev.porta = true;
         if (command === 1 && info) { ev.effect = "speed"; ev.param = info; }
         else if (command === 2) { ev.effect = "jump"; ev.param = info; }
         else if (command === 3) { ev.effect = "break"; ev.param = ((info >> 4) * 10) + (info & 15); }
@@ -288,6 +293,7 @@
           if (note === 97) ev.noteOff = true;
           else if (note >= 1 && note <= 96) ev.note = clamp(note + 11, 0, 127, 60);
           if (volume >= 0x10 && volume <= 0x50) ev.volume = volume - 0x10;
+          if (effect === 0x03 || effect === 0x05) ev.porta = true;
           if (effect === 0x0f && param) {
             if (param <= 31) { ev.effect = "speed"; ev.param = param; }
             else { ev.effect = "tempo"; ev.param = param; }
@@ -335,6 +341,7 @@
         if (note === 253 || note === 254 || note === 255) ev.noteOff = true;
         else if (note != null && note >= 1 && note <= 120) ev.note = clamp(note + 11, 0, 127, 60);
         if (vol != null && vol <= 64) ev.volume = vol;
+        if (cmd === 7 || cmd === 12) ev.porta = true;
         if (cmd === 1 && param) { ev.effect = "speed"; ev.param = param; }
         else if (cmd === 2) { ev.effect = "jump"; ev.param = param; }
         else if (cmd === 3) { ev.effect = "break"; ev.param = ((param >> 4) * 10) + (param & 15); }

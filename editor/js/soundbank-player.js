@@ -831,6 +831,26 @@
             // The source may already be stopped.
           }
         },
+        // 슬러: 새로 울리지 않고 같은 소리에서 음높이만 바꾸고, 소리 끝(릴리즈)을 뒤 음의 끝으로 미룬다.
+        slurTo: (newMidi, at, newReleaseAt) => {
+          if (voice.ended) return false;
+          const nowTime = context.currentTime;
+          if (voice.releaseAt <= nowTime + 0.001) return false;
+          try {
+            const stepAt = Math.max(at, nowTime);
+            const rate = source.playbackRate;
+            rate.setValueAtTime(2 ** ((centsFromRoot + (newMidi - midi) * zone.scaleTuning) / 1200), stepAt);
+            if (Number.isFinite(newReleaseAt) && newReleaseAt > voice.releaseAt) {
+              gain.gain.cancelScheduledValues(voice.releaseAt);
+              voice.releaseAt = Infinity;
+              voice.releaseEndAt = Infinity;
+              voice.release(newReleaseAt);
+            }
+            return true;
+          } catch {
+            return false;
+          }
+        },
         cancel: (time = context.currentTime) => {
           if (voice.ended) return;
           const stopAt = Math.max(context.currentTime, time);
@@ -925,6 +945,26 @@
           holdGainAndRelease(gain.gain, releaseAt, releaseSeconds, envelopeLevelAt(releaseAt, when, 0.008, 0.692, peak, peak * 0.32));
           try { oscillatorA.stop(releaseAt + releaseSeconds + 0.03); } catch {}
           try { oscillatorB.stop(releaseAt + releaseSeconds + 0.03); } catch {}
+        },
+        slurTo: (newMidi, at, newReleaseAt) => {
+          if (voice.ended) return false;
+          const nowTime = context.currentTime;
+          if (voice.releaseAt <= nowTime + 0.001) return false;
+          try {
+            const stepAt = Math.max(at, nowTime);
+            const nextFrequency = 440 * 2 ** ((newMidi - 69) / 12);
+            oscillatorA.frequency.setValueAtTime(nextFrequency, stepAt);
+            oscillatorB.frequency.setValueAtTime(nextFrequency * 2, stepAt);
+            if (Number.isFinite(newReleaseAt) && newReleaseAt > voice.releaseAt) {
+              gain.gain.cancelScheduledValues(voice.releaseAt);
+              voice.releaseAt = Infinity;
+              voice.releaseEndAt = Infinity;
+              voice.release(newReleaseAt);
+            }
+            return true;
+          } catch {
+            return false;
+          }
         },
         cancel: (time = context.currentTime) => {
           if (voice.ended) return;

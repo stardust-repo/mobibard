@@ -316,6 +316,11 @@
     addMidiEvent(state, note.start, [0xb0 | channel, 0x07, note.volume & 0x7f], -2);
     addMidiEvent(state, note.start, [0xb0 | channel, 0x0a, note.pan & 0x7f], -2);
     addMidiEvent(state, note.start, [0xb0 | channel, 0x0b, note.expression & 0x7f], -2);
+    if (note.slur) {
+      // Slur/legato mode: this note continues the previous one (legato switch CC68, no re-attack).
+      addMidiEvent(state, note.start, [0xb0 | channel, 0x44, 127], 0.5);
+      addMidiEvent(state, note.end, [0xb0 | channel, 0x44, 0], -9);
+    }
     addMidiEvent(state, note.start, [0x90 | channel, note.key & 0x7f, note.velocity & 0x7f], 1);
     addMidiEvent(state, note.end, [0x80 | channel, note.key & 0x7f, 0], -10);
   }
@@ -424,6 +429,9 @@
             // Note On velocity neutral/full so it is not applied twice.
             velocity: NOTE_VELOCITY,
           };
+          note.slurMode = Boolean(state.slur || state.legato);
+          note.slur = Boolean(!state.drum && state.lastNote?.slurMode && state.lastNote.end === note.start
+            && state.lastNote.channel === note.channel && state.lastNote.key !== note.key);
           emitNoteState(state, note);
           state.lastNote = note;
           context.noteCount++;

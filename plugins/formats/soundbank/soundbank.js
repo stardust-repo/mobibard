@@ -1085,7 +1085,23 @@
     }
 
     prepared.sort((a, b) => a.start - b.start || a.part - b.part || a.id - b.id);
+    linkSlurredNotes(prepared);
     return prepared;
+  }
+
+  // 슬러(음높이가 다른 음을 & 로 이은 것): 앞 음에 바로 붙어 있는 음을 서로 연결해 둔다.
+  // 연결된 음은 새로 울리지 않고, 앞 음의 소리 하나에서 음높이만 바꿔 이어서 낸다.
+  function linkSlurredNotes(sortedNotes) {
+    const lastByPart = new Map();
+    for (const note of sortedNotes) {
+      const key = Number.isFinite(Number(note.part)) ? Number(note.part) : -1;
+      const last = lastByPart.get(key);
+      if (note.slur && last && last.midi !== note.midi && Math.abs(last.noteEnd - note.start) < 0.005 && !last.slurNext) {
+        note.slurPrev = last;
+        last.slurNext = note;
+      }
+      lastByPart.set(key, note);
+    }
   }
 
   // Drum-only note fallback. The selected/custom kit gets the first chance for
@@ -1126,6 +1142,7 @@
     let maxEnd = now;
     let count = 0;
     let nextIndex = preparedNotes.length;
+    const chainedNotes = new Set();
 
     for (let index = startIndex; index < preparedNotes.length; index++) {
       const n = preparedNotes[index];
@@ -1135,9 +1152,17 @@
       }
       if (n.noteEnd <= windowStart + 0.0001) continue;
       if (scheduledIds && scheduledIds.has(n.id)) continue;
+      if (chainedNotes.has(n)) continue;
 
       const audibleStart = Math.max(n.start, fromSec, windowStart);
-      const remainingDur = n.noteEnd - audibleStart;
+      // 슬러로 이어진 음들은 한 소리로 묶어 맨 앞 음에서 한 번만 낸다(뒤 음은 음높이만 바뀐다).
+      const chain = [n];
+      for (let next = n.slurNext; next && next.noteEnd > audibleStart + 0.002; next = next.slurNext) {
+        if ((scheduledIds && scheduledIds.has(next.id)) || chainedNotes.has(next)) break;
+        chain.push(next);
+      }
+      const chainEnd = chain[chain.length - 1].noteEnd;
+      const remainingDur = chainEnd - audibleStart;
       if (remainingDur <= 0.002) continue;
 
       let start = baseTime + (audibleStart - fromSec) / playbackSpeed;
@@ -1148,6 +1173,10 @@
       const source = ctx.createBufferSource();
       source.buffer = n.buffer;
       source.playbackRate.value = n.playbackRate;
+      for (let k = 1; k < chain.length; k++) {
+        const stepAt = Math.max(start, baseTime + (chain[k].start - fromSec) / playbackSpeed);
+        source.playbackRate.setValueAtTime(n.playbackRate * Math.pow(2, (chain[k].midi - n.midi) / 12), stepAt);
+      }
 
       const sample = n.sample;
       const region = n.region;
@@ -1191,7 +1220,8 @@
       source.start(start);
       source.stop(end + release + 0.03);
 
-      if (scheduledIds) scheduledIds.add(n.id);
+      if (scheduledIds) for (const member of chain) scheduledIds.add(member.id);
+      for (let k = 1; k < chain.length; k++) chainedNotes.add(chain[k]);
       if (activeSources) {
         const item = { source, gain, id: n.id };
         source.onended = () => {

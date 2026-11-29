@@ -294,7 +294,7 @@
         document.controlChanges.push(control);
         if (data1 === 0) document.channelEvents.push({ ...base, kind: "bankMsb", value: data2 });
         else if (data1 === 32) document.channelEvents.push({ ...base, kind: "bankLsb", value: data2 });
-        else if (data1 === 7 || data1 === 10 || data1 === 11) {
+        else if (data1 === 7 || data1 === 10 || data1 === 11 || data1 === 68) {
           document.channelEvents.push({ ...base, kind: "control", controller: data1, value: data2 });
         }
       } else if (command === 0xc0) {
@@ -370,6 +370,7 @@
         if (event.controller === 7) state.volume = clampInt(event.value, 0, 127, 127);
         else if (event.controller === 11) state.expression = clampInt(event.value, 0, 127, 127);
         else if (event.controller === 10) state.pan = clampInt(event.value, 0, 127, 64);
+        else if (event.controller === 68) state.legato = Number(event.value) >= 64;
         continue;
       }
 
@@ -382,6 +383,7 @@
           velocity: clampInt(event.velocity, 1, 127, 1),
           volume: state.volume,
           expression: state.expression,
+          legato: Boolean(state.legato),
           pan: state.pan,
           port,
           channel,
@@ -413,6 +415,7 @@
         effectiveVelocity,
         channelVolume: started.volume,
         expression: started.expression,
+        ...(started.legato ? { legato: true } : {}),
         pan: started.pan,
         releaseVelocity: clampInt(event.velocity, 0, 127, 0),
         port: started.port,

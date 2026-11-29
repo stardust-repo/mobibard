@@ -451,6 +451,7 @@
     mmlExportBackdrop: document.querySelector("#mmlExportPanel"),
     mmlExportPanel: document.querySelector("#mmlExportPanel"),
     mmlExportSummaryMode: document.querySelector("#mmlExportSummaryMode"),
+    mmlExportOmitSlur: document.querySelector("#mmlExportOmitSlur"),
     inlineDetailPane: document.querySelector("#inlineDetailPane"),
     channelVolumeDetail: document.querySelector("#channelVolumeDetail"),
     mmlExportDetail: document.querySelector("#mmlExportDetail"),
@@ -6615,6 +6616,11 @@
           return leftSelected - rightSelected || compareNotesByTimeline(left, right);
         })
         : notesInView;
+      // 슬러 이음선: 앞 노트 끝에서 슬러 노트 시작까지 연결선을 그리기 위해 끝 박 위치별 노트를 모은다.
+      const slurEndMap = new Map();
+      for (const candidate of notesInView) {
+        slurEndMap.set(Math.round((candidate.startBeat + candidate.durationBeat) * 1000), candidate);
+      }
       for (const note of orderedNotesInView) {
         const x = snapPx(beatToX(note.startBeat));
         const endX = snapPx(beatToX(note.startBeat + note.durationBeat));
@@ -6680,6 +6686,44 @@
             context.fillStyle = theme.resizeHandleLine;
             context.fillRect(x + 2, y + 4, 1, Math.max(1, heightValue - 8));
             context.fillRect(x + widthValue - 1, y + 4, 1, Math.max(1, heightValue - 8));
+          }
+        }
+        if (note.slur) {
+          const slurPrev = slurEndMap.get(Math.round(note.startBeat * 1000));
+          if (slurPrev && slurPrev !== note && slurPrev.pitch !== note.pitch) {
+            const prevY = snapPx(pitchToY(slurPrev.pitch) + (isActive ? 1 : 3));
+            // 앞 노트의 뒤쪽 끝부분 → 이 노트의 앞쪽 시작부분을 포물선(위로 볼록)으로 잇는다.
+            const prevWidth = Math.max(5, x - snapPx(beatToX(slurPrev.startBeat)));
+            const inset = Math.max(2, Math.min(9, prevWidth * 0.3));
+            const nextInset = Math.max(2, Math.min(9, widthValue * 0.3));
+            const x1 = x - inset;
+            const y1 = prevY;
+            const x2 = x + nextInset;
+            const y2 = y;
+            const lift = Math.max(6, heightValue * 1.3) + Math.abs(y1 - y2) * 0.25;
+            const cx = (x1 + x2) / 2;
+            const cy = Math.min(y1, y2) - lift;
+            context.save();
+            context.globalAlpha = Math.min(1, channelAlpha + 0.15);
+            context.lineCap = "round";
+            context.strokeStyle = "rgba(0,0,0,.65)";
+            context.lineWidth = isActive ? 4 : 3;
+            context.beginPath();
+            context.moveTo(x1, y1);
+            context.quadraticCurveTo(cx, cy, x2, y2);
+            context.stroke();
+            context.strokeStyle = "#ffb52e";
+            context.lineWidth = isActive ? 2.4 : 1.8;
+            context.beginPath();
+            context.moveTo(x1, y1);
+            context.quadraticCurveTo(cx, cy, x2, y2);
+            context.stroke();
+            context.fillStyle = "#ffb52e";
+            context.beginPath();
+            context.arc(x1, y1, isActive ? 2.4 : 1.8, 0, Math.PI * 2);
+            context.arc(x2, y2, isActive ? 2.4 : 1.8, 0, Math.PI * 2);
+            context.fill();
+            context.restore();
           }
         }
         if (shouldDrawNoteVolumeLabel(isActive)) {
@@ -19654,6 +19698,7 @@
           durationBeat: Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat),
           velocity: normalizeNoteDynamics(note).velocity,
           volume: normalizeNoteDynamics(note).volume,
+          ...(note.slur ? { slur: true } : {}),
         }))),
       };
       });
@@ -27349,12 +27394,10 @@
         return;
       }
       const velocity = mmlVolumeToVelocity(volume);
-      if (
-        tiePending
+      const adjacentTie = tiePending
         && previousNote
-        && previousNote.pitch === pitch
-        && Math.abs(previousNote.startBeat + previousNote.durationBeat - startBeat) < 1e-7
-      ) {
+        && Math.abs(previousNote.startBeat + previousNote.durationBeat - startBeat) < 1e-7;
+      if (adjacentTie && previousNote.pitch === pitch) {
         previousNote.durationBeat += duration;
       } else {
         previousNote = {
@@ -27364,6 +27407,8 @@
           velocity,
           volume,
         };
+        // 음높이가 다른 음을 &로 이으면 슬러다(PMD 계열 MML과 같음): 뒤의 음은 새로 울리지 않고 음높이만 바뀐다.
+        if (adjacentTie) previousNote.slur = true;
         notes.push(previousNote);
       }
       cursorBeat += duration;
@@ -27519,6 +27564,7 @@
         durationBeat: Number((endBeat - startBeat).toFixed(6)),
         velocity: dynamics.velocity,
         volume: dynamics.volume,
+        ...(raw.slur ? { slur: true } : {}),
       };
       const key = note.startBeat.toFixed(6);
       const existing = byStart.get(key);
@@ -28065,6 +28111,7 @@
     let cursorBeat = originBeat;
     let octave = null;
     let velocity = null;
+    let previousNote = null;
     const output = [];
     for (const note of notes) {
       const startBeat = Math.max(originBeat, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat));
@@ -28072,9 +28119,13 @@
         startBeat + CONFIG.minimumNoteBeat,
         snapBeatToUnit(note.startBeat + note.durationBeat, CONFIG.minimumNoteBeat),
       );
+      // 슬러: 앞 음에 바로 붙어 있고 음높이가 다른 음은 & 로 이어서 내보낸다(내보내기 옵션으로 생략 가능).
+      const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat);
       if (startBeat > cursorBeat + 1e-7) {
         output.push(...beatLengthToMmlTokens(startBeat - cursorBeat, "r"));
       }
+      if (slurredFromPrevious) output.push("&");
+      previousNote = note;
       const nextOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
       if (nextOctave !== octave) {
         output.push(`o${nextOctave}`);
@@ -28093,6 +28144,23 @@
       cursorBeat = endBeat;
     }
     return output.join("");
+  }
+
+  // 슬러는 노트의 slur 표시가 있고, 바로 앞 음과 끝/시작이 맞닿아 있으며 음높이가 다를 때만 성립한다.
+  let mmlSlurOmitActive = false;
+  function isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat) {
+    return Boolean(
+      !mmlSlurOmitActive
+      && note?.slur
+      && previousNote
+      && previousNote.pitch !== note.pitch
+      && Math.abs(startBeat - cursorBeat) < 1e-7,
+    );
+  }
+  function withMmlSlurOmitted(callback) {
+    const before = mmlSlurOmitActive;
+    mmlSlurOmitActive = Boolean(mmlExportOmitSlur);
+    try { return callback(); } finally { mmlSlurOmitActive = before; }
   }
 
   function getTempoAtBeatFromCollection(beat, tempos) {
@@ -28236,6 +28304,7 @@
         durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
         velocity: normalizeNoteDynamics(note).velocity,
         volume: normalizeNoteDynamics(note).volume,
+        ...(note.slur ? { slur: true } : {}),
       }))
       .sort((left, right) => left.startBeat - right.startBeat || left.pitch - right.pitch);
     const sourceTracks = tracks === undefined ? buildClipboardTracksForNotes(notes) : (tracks || []);
@@ -28264,6 +28333,7 @@
           durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
           velocity: normalizeNoteDynamics(note).velocity,
           volume: normalizeNoteDynamics(note).volume,
+          ...(note.slur ? { slur: true } : {}),
         }))
         .sort((left, right) => left.startBeat - right.startBeat || left.pitch - right.pitch),
     };
@@ -28557,6 +28627,7 @@
       durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
       velocity: normalizeNoteDynamics(note).velocity,
       volume: normalizeNoteDynamics(note).volume,
+      ...(note.slur ? { slur: true } : {}),
     }));
     if (!canPlaceMonophonicNotes(pasted, [])) {
       showToast((payload.tracks?.length || 0) > 1
@@ -28611,6 +28682,7 @@
       durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
       velocity: normalizeNoteDynamics(note).velocity,
       volume: normalizeNoteDynamics(note).volume,
+      ...(note.slur ? { slur: true } : {}),
     }));
     if (!canPlaceMonophonicNotes(pasted, [])) {
       showToast((payload.tracks?.length || 0) > 1
@@ -28823,6 +28895,9 @@
 
   // "채널 요약" 체크: 글자 수를 모두 나열하지 않고 가장 큰 값과 가장 작은 값만 보여줍니다.
   let mmlExportSummaryOnly = false;
+  // 내보내기 옵션: 슬러(음높이가 다른 음을 잇는 &)를 빼고 내보낸다. 저장해 둔 값을 쓴다.
+  const MML_EXPORT_OMIT_SLUR_KEY = "mobibard-mml-export-omit-slur";
+  let mmlExportOmitSlur = (() => { try { return localStorage.getItem(MML_EXPORT_OMIT_SLUR_KEY) === "1"; } catch { return false; } })();
 
   function formatMmlExportLengthValues(values) {
     const lengths = values.map((length) => Number(length) || 0);
@@ -29011,13 +29086,16 @@
       return;
     }
 
-    const mml = channelsToMml(channels, { originBeat: 0 });
-    const timelinePartScores = buildMmlExportTimelinePartCopies(channels);
+    const { mml, timelinePartScores, channelLengthText } = withMmlSlurOmitted(() => ({
+      mml: channelsToMml(channels, { originBeat: 0 }),
+      timelinePartScores: buildMmlExportTimelinePartCopies(channels),
+      channelLengthText: formatMmlExportChannelLengths(channels),
+    }));
     mmlExportCopyState = { mml, timelinePartScores };
 
     if (elements.mmlExportCopyAllButton) elements.mmlExportCopyAllButton.disabled = !mml;
     if (elements.mmlExportMmiButton) elements.mmlExportMmiButton.disabled = !mml;
-    if (elements.mmlExportFullCopyDetail) elements.mmlExportFullCopyDetail.textContent = formatMmlExportChannelLengths(channels);
+    if (elements.mmlExportFullCopyDetail) elements.mmlExportFullCopyDetail.textContent = channelLengthText;
 
     const showParts = timelinePartScores.length > 1;
     if (elements.mmlExportPartCopyBlock) elements.mmlExportPartCopyBlock.hidden = !showParts;
@@ -29057,7 +29135,7 @@
   function getMmlExportChannelDetail(channel, context) {
     if (!channel?.notes?.length) return i18nText("export.empty_channel");
     const includesTempo = String(channel.id) === context.firstSelectedId;
-    const characterCount = getMmlChannelCharacterCount(channel, { includeTempo: includesTempo, exportEndBeat: context.exportEndBeat });
+    const characterCount = withMmlSlurOmitted(() => getMmlChannelCharacterCount(channel, { includeTempo: includesTempo, exportEndBeat: context.exportEndBeat }));
     return i18nText(includesTempo ? "note.chars_including_tempo" : "note.chars", [characterCount.toLocaleString(), channel.notes.length.toLocaleString()]);
   }
 
@@ -29148,6 +29226,7 @@
     let tempoIndex = 0;
     let octave = null;
     let velocity = null;
+    let previousNote = null;
 
     const emitTempoEventsThrough = (targetBeat) => {
       while (tempoIndex < tempoEvents.length && tempoEvents[tempoIndex].beat <= targetBeat + 1e-7) {
@@ -29171,6 +29250,8 @@
         startBeat + CONFIG.minimumNoteBeat,
         snapBeatToUnit(note.startBeat + note.durationBeat, CONFIG.minimumNoteBeat),
       );
+      const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat);
+      previousNote = note;
       emitTempoEventsThrough(startBeat);
 
       const nextOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
@@ -29187,7 +29268,7 @@
       }
       const pitchName = MML_PITCH_NAMES[((note.pitch % 12) + 12) % 12];
       let segmentStart = startBeat;
-      let tied = false;
+      let tied = slurredFromPrevious;
       while (tempoIndex < tempoEvents.length && tempoEvents[tempoIndex].beat < noteEndBeat - 1e-7) {
         const tempo = tempoEvents[tempoIndex];
         if (tempo.beat > segmentStart + 1e-7) {
@@ -29260,7 +29341,7 @@
       updateMmlExportDialogState();
       return false;
     }
-    const mml = mmlExportCopyState.mml || channelsToMml(channels, { originBeat: 0 });
+    const mml = mmlExportCopyState.mml || withMmlSlurOmitted(() => channelsToMml(channels, { originBeat: 0 }));
     if (!mml) {
       showToast("내보낼 노트가 없습니다.");
       return false;
@@ -29284,9 +29365,9 @@
         startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat)),
         durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.minimumNoteBeat)),
       }));
-      const raw = partitionNotesIntoMmlVoices(normalized)
+      const raw = withMmlSlurOmitted(() => partitionNotesIntoMmlVoices(normalized)
         .map((voice) => buildNoteVoiceMml(voice, 0))
-        .filter(Boolean);
+        .filter(Boolean));
       if (!raw.length) return;
       const voices = splitMmlPartsForExport(optimizeEditorExportMml(normalizeMmlTextCase(`MML@${raw.join(",")};`)));
       const group = channel.groupId == null ? null : getChannelGroupById(channel.groupId);
@@ -31322,6 +31403,7 @@
           instrumentProgram: getChannelInstrumentProgram(channel),
           instrumentBank: getChannelInstrumentBank(channel),
           instrumentExactPreset: getChannelInstrumentExactPreset(channel),
+          ...(note.slur ? { slur: true } : {}),
         });
       }
     }
@@ -31495,6 +31577,14 @@
     const duration = (note.endSeconds - audibleStartSeconds) / safeRate;
     const playbackVelocity = getNotePlaybackVelocity(note);
     if (duration <= 0.002 || playbackVelocity <= 0) return false;
+    // 슬러: 앞 음이 아직 울리고 있으면 새로 울리지 않고 그 소리의 음높이만 바꾼다.
+    if (note.slurPrevKey) {
+      const previous = state.playback.voiceRecords.get(note.slurPrevKey)?.voice;
+      if (previous && typeof previous.slurTo === "function" && previous.slurTo(note.pitch, startAt, startAt + duration)) {
+        trackPlaybackVoice(note, previous);
+        return true;
+      }
+    }
     const voice = audioEngine.playNote(note.pitch, playbackVelocity, startAt, duration, {
       program: clamp(Number(note.instrumentProgram) || 0, 0, 127),
       bank: clamp(Number(note.instrumentBank) || 0, 0, 16383),
@@ -31586,6 +31676,27 @@
     return limited;
   }
 
+  // 슬러(음높이가 다른 음이 맞닿아 이어진 것)는 앞 음의 소리에서 음높이만 바꿔 이어서 낸다.
+  // 같은 채널에서 바로 앞 음이 있을 때만 앞 음의 키를 slurPrevKey 로 기록한다.
+  function linkSlurredPlaybackNotes(notes) {
+    const lastBySource = new Map();
+    for (const note of notes) {
+      const sourceKey = `${String(note.source || "channel")}:${String(note.sourceId ?? "")}`;
+      const last = lastBySource.get(sourceKey);
+      if (
+        note.slur
+        && last
+        && last.pitch !== note.pitch
+        && Math.abs(last.endSeconds - note.startSeconds) < 0.004
+      ) {
+        note.slurPrevKey = getPlaybackNoteKey(last);
+      } else if (note.slurPrevKey) {
+        delete note.slurPrevKey;
+      }
+      lastBySource.set(sourceKey, note);
+    }
+  }
+
   function preparePlaybackSchedule(startBeat) {
     const startSeconds = beatToSecondsFromMap(startBeat, state.playback.tempoMap);
     let rawNotes;
@@ -31601,6 +31712,7 @@
     const notes = limitPlaybackOnsetDensity(rawNotes
       .filter((note) => note.endSeconds > startSeconds + 1e-5 && getNotePlaybackVelocity(note) > 0)
       .sort((left, right) => left.startSeconds - right.startSeconds || left.pitch - right.pitch));
+    linkSlurredPlaybackNotes(notes);
     state.playback.notes = notes;
     state.playback.scheduleIndex = 0;
     state.playback.scheduledNoteKeys = new Set();
@@ -32243,6 +32355,7 @@
           endSeconds,
           source: "channel",
           sourceId: channel.id,
+          ...(note.slur ? { slur: true } : {}),
           instrumentProgram: getChannelInstrumentProgram(channel),
           instrumentBank: getChannelInstrumentBank(channel),
           instrumentExactPreset: getChannelInstrumentExactPreset(channel),
@@ -32250,6 +32363,16 @@
       }
     }
     notes.sort((left, right) => left.startSeconds - right.startSeconds || left.pitch - right.pitch);
+    // Slurred notes continue the previous note's voice (pitch step only, no re-attack).
+    const lastBySource = new Map();
+    for (const note of notes) {
+      const last = lastBySource.get(note.sourceId);
+      if (note.slur && last && last.pitch !== note.pitch && Math.abs(last.endSeconds - note.startSeconds) < 0.004) {
+        note.slurPrev = last;
+        last.slurNext = note;
+      }
+      lastBySource.set(note.sourceId, note);
+    }
     return notes;
   }
 
@@ -32350,11 +32473,16 @@
           const playNotesStartingBefore = (limitSeconds) => {
             while (index < notes.length && 0.01 + notes[index].startSeconds < limitSeconds) {
               const note = notes[index];
-              offlineEngine.playNote(
+              index += 1;
+              if (note.slurPrev) continue;
+              const chain = [note];
+              for (let next = note.slurNext; next; next = next.slurNext) chain.push(next);
+              const chainEnd = chain[chain.length - 1].endSeconds;
+              const voice = offlineEngine.playNote(
                 note.pitch,
                 note.velocity,
                 0.01 + note.startSeconds,
-                Math.max(0.003, note.endSeconds - note.startSeconds),
+                Math.max(0.003, chainEnd - note.startSeconds),
                 {
                   program: clamp(Number(note.instrumentProgram) || 0, 0, 127),
                   bank: clamp(Number(note.instrumentBank) || 0, 0, 16383),
@@ -32363,7 +32491,18 @@
                   mmlVolume: Number.isFinite(Number(note.volume)) ? Number(note.volume) : null,
                 },
               );
-              index += 1;
+              if (chain.length > 1 && voice) {
+                const rate = voice.playbackRate;
+                const freq = voice.frequency;
+                for (let k = 1; k < chain.length; k += 1) {
+                  const at = 0.01 + chain[k].startSeconds;
+                  const ratio = 2 ** ((chain[k].pitch - note.pitch) / 12);
+                  try {
+                    if (rate) rate.setValueAtTime(rate.value * ratio, at);
+                    else if (freq) freq.setValueAtTime(freq.value * ratio, at);
+                  } catch {}
+                }
+              }
             }
           };
           const lastStart = 0.01 + notes[notes.length - 1].startSeconds;
@@ -33056,6 +33195,7 @@
           durationBeat,
           velocity: normalizeNoteDynamics(note).velocity,
           volume: normalizeNoteDynamics(note).volume,
+          ...(note.slur ? { slur: true } : {}),
         };
       })),
     }));
@@ -34040,6 +34180,58 @@
     drawRoll();
     updateChannelInfo();
     showToast(i18nText("note.merge_same_pitch", [plan.mergeNoteCount, plan.groups.length]));
+    return true;
+  }
+
+  // 슬러: 음높이가 다른 두 음이 맞닿아 있을 때, 뒤 음의 slur 표시로 "새로 울리지 않고 음높이만 바꿈"을 나타낸다.
+  // 선택이 노트 하나면 앞 음과(없으면 뒤 음과), 둘 이상이면 선택한 노트끼리 맞닿은 곳만 대상이다.
+  function getSelectedSlurPlan() {
+    if (isMidiReferenceActive() || state.activePanel !== "notes") return null;
+    const channels = getNoteEditChannels();
+    if (!channels.length || !state.selectedNoteIds.size) return null;
+    const selectedIds = new Set(state.selectedNoteIds);
+    const single = selectedIds.size === 1;
+    const pairs = [];
+    for (const channel of channels) {
+      const sorted = sortNoteIntervals(channel.notes);
+      const channelPairs = [];
+      for (let index = 1; index < sorted.length; index += 1) {
+        const previous = sorted[index - 1];
+        const note = sorted[index];
+        const touching = Math.abs(previous.startBeat + previous.durationBeat - note.startBeat) < 1e-6;
+        if (!touching || previous.pitch === note.pitch) continue;
+        channelPairs.push({ previous, note });
+      }
+      if (single) {
+        const id = [...selectedIds][0];
+        const asLater = channelPairs.find((pair) => pair.note.id === id);
+        const asEarlier = channelPairs.find((pair) => pair.previous.id === id);
+        const pair = asLater || asEarlier;
+        if (pair) pairs.push(pair);
+      } else {
+        pairs.push(...channelPairs.filter((pair) => selectedIds.has(pair.previous.id) && selectedIds.has(pair.note.id)));
+      }
+    }
+    if (!pairs.length) return null;
+    return { pairs, release: pairs.every((pair) => pair.note.slur) };
+  }
+
+  function toggleSelectedNotesSlur() {
+    const plan = getSelectedSlurPlan();
+    if (!plan) {
+      showToast(i18nText("note.slur_none"));
+      return false;
+    }
+    for (const { note } of plan.pairs) {
+      if (plan.release) delete note.slur;
+      else note.slur = true;
+    }
+    for (const channel of getNoteEditChannels()) state.channelNoteRuntime.delete(String(channel.id));
+    if (state.playback.running || state.playback.loading) stopPlayback(false);
+    markDirty(i18nText(plan.release ? "note.slur_release" : "note.slur_connect"));
+    drawRoll();
+    updateChannelInfo();
+    showToast(i18nText(plan.release ? "note.slur_released" : "note.slur_done", [plan.pairs.length]));
     return true;
   }
 
@@ -35809,6 +36001,7 @@
         updateChannelInfo();
       }
       const mergePlan = getSelectedSamePitchMergePlan();
+      const slurPlan = getSelectedSlurPlan();
       const clickedPitch = clamp(Math.round(Number(clicked.pitch) || CONFIG.minPitch), CONFIG.minPitch, CONFIG.maxPitch);
       return [
         { label: i18nText("context.note.copy_short"), action: copySelectedNotes },
@@ -35819,6 +36012,7 @@
           action: deleteSelectedNote,
         },
         { label: i18nText("note.volume_edit_menu"), action: openNoteVolumeDialog },
+        ...(slurPlan ? [{ label: i18nText(slurPlan.release ? "note.slur_release" : "note.slur_connect") + " (Shift+S)", action: toggleSelectedNotesSlur }] : []),
         ...(mergePlan ? [{ label: i18nText("note.merge_consecutive_same", [mergePlan.mergeNoteCount]), action: mergeSelectedSamePitchNotes }] : []),
         {
           label: i18nText("context.note.convert"),
@@ -36499,6 +36693,18 @@
       selectedCount >= 1
       && event.shiftKey
       && !commandKey
+      && key.toLowerCase() === "s"
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleSelectedNotesSlur();
+      return true;
+    }
+
+    if (
+      selectedCount >= 1
+      && event.shiftKey
+      && !commandKey
       && (key === "ArrowUp" || key === "ArrowDown")
     ) {
       event.preventDefault();
@@ -36876,6 +37082,7 @@
     { id: "import", blocks: [5, 2, 1, 3], figure: "import" },
     { id: "listen", blocks: [4, 3, 1, 2], figure: "range" },
     { id: "export", blocks: [4, 2, 2], figure: "export" },
+    { id: "mmlcode", blocks: [6, 5, 2], figure: "" },
   ]);
   // Callout positions (percent of the 1280×720 capture) for the basics steps 1–5:
   // ＋ button, Note tool, piano roll, play button, File menu.
@@ -37434,6 +37641,13 @@
     elements.mmlExportSummaryMode?.addEventListener("change", () => {
       mmlExportSummaryOnly = Boolean(elements.mmlExportSummaryMode.checked);
       renderMmlExportCopyActions(getMmlExportSelectedChannels());
+    });
+    if (elements.mmlExportOmitSlur) elements.mmlExportOmitSlur.checked = mmlExportOmitSlur;
+    elements.mmlExportOmitSlur?.addEventListener("change", () => {
+      mmlExportOmitSlur = Boolean(elements.mmlExportOmitSlur.checked);
+      try { localStorage.setItem(MML_EXPORT_OMIT_SLUR_KEY, mmlExportOmitSlur ? "1" : "0"); } catch {}
+      // 글자 수와 복사 내용이 달라지므로 목록과 요약을 다시 만든다.
+      renderMmlExportChannelList();
     });
 
     elements.fileInput.addEventListener("change", async () => {

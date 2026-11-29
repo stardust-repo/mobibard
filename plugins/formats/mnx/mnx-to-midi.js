@@ -161,6 +161,14 @@
       }
 
       const notes = Array.isArray(item.notes) ? item.notes : (item.note ? [item.note] : []);
+      // MNX slurs: an event lists slurs[{target: endEventId}]. Events after the start up to the target continue the previous voice.
+      const eventId = item.id ?? item.eventId;
+      const slurred = context.slurTargets.size > 0;
+      if (eventId != null) context.slurTargets.delete(String(eventId));
+      for (const slur of Array.isArray(item.slurs) ? item.slurs : []) {
+        const target = slur?.target ?? slur?.end ?? slur?.endEvent;
+        if (target != null) context.slurTargets.add(String(target));
+      }
       if (notes.length) {
         for (const note of notes) {
           const pitch = notePitch(note);
@@ -180,6 +188,7 @@
               pitch,
               velocity: core.clampInt(note.velocity ?? item.velocity, 1, 127, core.DEFAULT_VELOCITY),
               lyric: String(lyric || ""),
+              ...(slurred ? { slur: true } : {}),
             };
             context.notes.push(output);
             if (tie.start) context.activeTies.set(key, output);
@@ -250,6 +259,7 @@
     const tracks = parts.map((part, partIndex) => {
       const notes = [];
       const activeTies = new Map();
+      const slurTargets = new Set();
       for (let measureIndex = 0; measureIndex < maxMeasures; measureIndex++) {
         const measure = part.measures?.[measureIndex] || {};
         const sequences = Array.isArray(measure.sequences) ? measure.sequences : [];
@@ -259,6 +269,7 @@
             ppq,
             notes,
             activeTies,
+            slurTargets,
             trackIndex: partIndex,
             staff: sequence.staff ?? 1,
             voice: sequence.voice ?? sequenceIndex,

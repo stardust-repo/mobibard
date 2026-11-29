@@ -10782,3 +10782,7 @@ a[class*="button"]:hover {
   .player-ui .wb6-code-panel .wb10-code-tools .wb10-code-metrics { order: 3; flex: 1 1 auto; }
   .player-ui .wb6-code-panel .wb10-code-tools .wb6-code-help-button:not(.wb-code-revert-button) { order: 4; margin-left: auto; }
 }
+
+/* Code help: keep every table row visible (rows were clipped by the constrained grid). */
+#codeHelpDialog .code-help-popup-body { grid-auto-rows: max-content; align-content: start; }
+#codeHelpDialog .code-help-table { min-height: max-content; }

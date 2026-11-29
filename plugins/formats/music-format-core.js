@@ -480,6 +480,11 @@
           ? DEFAULT_VELOCITY
           : clampInt(rawVelocity, 1, 127, DEFAULT_VELOCITY);
         const noteChannel = Number.isFinite(Number(note.channel)) ? clampInt(note.channel, 0, 15, channel) : channel;
+        if (note.slur) {
+          // Legato switch (CC68): the note continues the previous voice without re-attack.
+          events.push({ tick: start, order: 3.5, bytes: [0xb0 | noteChannel, 0x44, 127] });
+          events.push({ tick: end, order: 3, bytes: [0xb0 | noteChannel, 0x44, 0] });
+        }
         events.push({ tick: start, order: 4, bytes: [0x90 | noteChannel, pitch, velocity] });
         events.push({ tick: end, order: 2, bytes: [0x80 | noteChannel, pitch, 0] });
         if (note.lyric) events.push({ tick: start, order: 3, bytes: textMeta(0x05, note.lyric) });

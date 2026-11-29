@@ -684,6 +684,7 @@
           velocity: midiVelocityToMmlVolume(playbackVelocity(n)),
           startTick: n.startTick,
           endTick: n.endTick,
+          slur: Boolean(n.legato) && window.MobibardImportSlur !== false,
           channel: n.channel,
           trackIndex: n.trackIndex,
           program: normalizeProgram(n.program),
@@ -1664,10 +1665,20 @@
       emitTemposAtCurrentPos();
     };
 
+    let previousNote = null;
     for (const n of playableNotes) {
+      const adjacentSlur = Boolean(n.slur) && previousNote && previousNote.midi !== n.midi && n.startGrid === pos && previousNote.endGrid === pos;
+      let slurNow = false;
       if (n.startGrid > pos) emitRestTo(n.startGrid);
-      else emitTemposAtCurrentPos();
+      else {
+        const tempoBefore = tempoIndex;
+        emitTemposAtCurrentPos();
+        // A tempo command between the notes breaks the & link, so keep the plain re-attack there.
+        if (adjacentSlur && tempoIndex === tempoBefore) slurNow = true;
+      }
       if (n.endGrid <= pos) continue;
+      previousNote = n;
+      if (slurNow) out += "&";
       if (n.velocity !== volume) { out += `V${n.velocity}`; volume = n.velocity; }
       const noteOct = Math.floor(n.midi / 12) - 1;
       if (noteOct !== octave) { out += `O${noteOct}`; octave = noteOct; }

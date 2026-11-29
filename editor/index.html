@@ -66,7 +66,7 @@
   document.documentElement.setAttribute("data-i18n-pending", "");
   window.__MOBIBARD_I18N_FAILSAFE__ = setTimeout(() => document.documentElement.removeAttribute("data-i18n-pending"), 3000);
   try { if (!querySelected && !storedSelected) localStorage.setItem(PREF_KEY, selected); } catch (_) {}
-  const suffix = location.protocol === "file:" ? "" : "?v=6.0.0&rev=20261127-thx2";
+  const suffix = location.protocol === "file:" ? "" : "?v=6.0.0&rev=20261129-slur5";
   const writeLocale = (language) => document.write('<script src="locale/' + FILES[language] + suffix + '"></' + 'script>');
   writeLocale(DEFAULT_LANGUAGE);
   if (selected !== DEFAULT_LANGUAGE) writeLocale(selected);
@@ -573,6 +573,7 @@
   </section>
   <section class="inline-detail-section" id="mmlExportDetail" hidden>
     <label class="mml-export-summary-row"><input id="mmlExportSummaryMode" type="checkbox"/><span data-i18n="mml_export.summary_mode">글자수 요약</span></label>
+    <label class="mml-export-summary-row"><input id="mmlExportOmitSlur" type="checkbox"/><span data-i18n="mml_export.omit_slur">슬러(&amp;) 생략</span></label>
     <div class="mml-export-copy-panel" id="mmlExportCopyPanel">
       <div class="mml-export-copy-row">
         <button data-i18n="mml_export.copy_all" disabled="" id="mmlExportCopyAllButton" type="button">전체 복사</button>
@@ -815,13 +816,13 @@
 <script src="../plugins/common/spatial-audio.js?v=1.2.0&amp;rev=20261127-sp13"></script><script src="../plugins/common/spatial-room.js?v=1.8.2&amp;rev=20261127-sp15"></script>
 <script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261118-ncode"></script>
 <script src="../plugins/common/note-timing.js?v=1.0.0"></script>
-<script src="../plugins/common/split-search.js?v=1.0.0"></script><script src="../plugins/common/mml-optimizer.js?v=5.1.0&amp;rev=20261121-tempotie"></script>
+<script src="../plugins/common/split-search.js?v=1.0.0"></script><script src="../plugins/common/mml-optimizer.js?v=5.1.0&amp;rev=20261129-slur1"></script>
 <script src="../plugins/formats/vendor/pako_inflate.min.js?v=2.1.0"></script>
-<script src="../plugins/formats/midi/midi-parser.js?v=5.1.1&amp;rev=20260907-fixed92"></script>
-<script src="../plugins/common/midi-to-mml.js?v=5.1.1&amp;rev=20261119-smartmerge"></script>
+<script src="../plugins/formats/midi/midi-parser.js?v=5.1.1&amp;rev=20261129-slur5"></script>
+<script src="../plugins/common/midi-to-mml.js?v=5.1.1&amp;rev=20261129-slur5"></script>
 <script src="../plugins/common/mml-arranger.js?v=2.0.0&amp;rev=20261127-gramo"></script>
 <script src="../plugins/formats/notation/notation-utils.js?v=5.1.0"></script>
-<script src="../plugins/formats/music-format-core.js?v=5.1.1&amp;rev=20261123-bigtrack"></script>
+<script src="../plugins/formats/music-format-core.js?v=5.1.1&amp;rev=20261129-slur5"></script>
 <script src="../plugins/formats/console-gm-normalizer.js?v=5.1.0&amp;rev=20260820-003400"></script>
 <script src="../plugins/formats/xsf/xsf-container.js?v=5.1.0&amp;rev=20260819-195600"></script>
 <script src="../plugins/formats/playstation/playstation-sequence.js?v=5.1.0&amp;rev=20260820-003400"></script>
@@ -830,7 +831,7 @@
 <script src="../plugins/formats/legacy-pc/legacy-pc-sequence.js?v=5.1.0&amp;rev=20260824-final44"></script>
 <script src="../plugins/formats/tracker/tracker-sequence.js?v=5.1.0&amp;rev=20260824-final44"></script>
 <script src="../plugins/formats/sega/sega-saturn-sequence.js?v=5.1.0&amp;rev=20260824-final44"></script>
-<script src="../plugins/formats/sega/sega-logged-sequence.js?v=5.1.0&amp;rev=20260824-final46"></script>
+<script src="../plugins/formats/sega/sega-logged-sequence.js?v=5.1.0&amp;rev=20261129-slur5"></script>
 <script src="../plugins/formats/xsf/format-xsf.js?v=5.1.0&amp;rev=20260820-031400"></script>
 <script src="../plugins/formats/musicxml/musicxml-to-midi.js?v=5.1.0&amp;rev=20260823-release9"></script>
 <script src="../plugins/formats/finale/finale-mus-to-midi.js?v=5.1.0&amp;rev=20260823-release9"></script>
@@ -847,18 +848,18 @@
 <script src="../plugins/formats/nintendo/format-nintendo.js?v=5.1.0&amp;rev=20260820-003400"></script>
 <script src="../plugins/formats/legacy-pc/format-legacy-pc.js?v=5.1.0&amp;rev=20260824-final44"></script>
 <script src="../plugins/formats/tracker/format-tracker.js?v=5.1.0&amp;rev=20260824-final44"></script>
-<script src="../plugins/formats/sega/format-sega.js?v=5.1.0&amp;rev=20260824-final46"></script>
+<script src="../plugins/formats/sega/format-sega.js?v=5.1.0&amp;rev=20261129-slur5"></script>
 <script src="../plugins/formats/musicxml/format-musicxml.js?v=5.1.0&amp;rev=20260819-194500"></script>
 <script src="../plugins/formats/finale/format-finale.js?v=5.1.0&amp;rev=20260819-194500"></script>
 <script src="../plugins/formats/mnx/format-mnx.js?v=5.1.0&amp;rev=20260819-194500"></script>
 <script src="../plugins/formats/musescore/format-musescore.js?v=5.1.0&amp;rev=20260819-194500"></script>
 <script src="../plugins/formats/guitarpro/format-guitarpro.js?v=5.1.0&amp;rev=20260819-194500"></script>
 <script src="../plugins/formats/vocal/format-vocal.js?v=5.1.0"></script>
-<script src="../plugins/formats/soundbank/soundbank.js?v=5.1.0&amp;rev=20261120-env9"></script>
+<script src="../plugins/formats/soundbank/soundbank.js?v=5.1.0&amp;rev=20261129-slur1"></script>
 <script src="../plugins/common/soundbank-stack.js?v=20261127-13"></script>
 <script src="../plugins/common/audio-export.js?v=1.0.5&amp;rev=20261025-48k"></script>
 <script src="../plugins/common/default-instrument-map.js?v=1.0.0&amp;rev=20261127-mobibard15"></script>
-<script src="js/soundbank-player.js?v=6.0.0&amp;rev=20261120-stack6"></script>
+<script src="js/soundbank-player.js?v=6.0.0&amp;rev=20261129-slur1"></script>
 <script src="../plugins/common/supported-files-ui.js?v=5.1.3&amp;rev=20261118c"></script>
 <script src="../plugins/common/site-navigation.js?v=20261106-tip"></script>
 <script src="../plugins/google/google-config.js?v=5.1.0"></script>
@@ -866,7 +867,7 @@
 <script src="../plugins/google/firebase-analytics.js?v=5.1.0&amp;rev=20260907-i18n-ready1" type="module"></script>
 <script src="js/item-tree.js?rev=20261003-unified-tree-v1"></script>
 <script src="../plugins/ai/wave2midi/wave2midi.js?v=2.1.0&amp;rev=npu1"></script>
-<script src="app.js?v=6.0.0&amp;rev=20261129-npu1"></script>
+<script src="app.js?v=6.0.0&amp;rev=20261129-slur5"></script>
 <script src="js/account-drive.js?v=6.0.0&amp;rev=20261103-settings1" type="module"></script>
 </body>
 </html>

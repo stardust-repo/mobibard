@@ -353,11 +353,16 @@
     const appendToken = token => {
       token.duration = quantizeInputDurationUnits(token.duration);
       if (pendingTie) {
-        if (!lastTieTarget || lastTieTarget.kind !== token.kind || lastTieTarget.midi !== token.midi) fail(tr("mml.err_tie_same"));
-        if (lastTieTarget.note) lastTieTarget.note.duration += token.duration;
-        pos += token.duration;
+        if (!lastTieTarget || lastTieTarget.kind !== token.kind) fail(tr("mml.err_tie_same"));
+        // 같은 음이면 타이(길이를 합침), 다른 음이면 슬러(새 음으로 따로 센다).
+        if (lastTieTarget.midi === token.midi) {
+          if (lastTieTarget.note) lastTieTarget.note.duration += token.duration;
+          pos += token.duration;
+          pendingTie = false;
+          return;
+        }
+        if (token.kind !== "note") fail(tr("mml.err_tie_same"));
         pendingTie = false;
-        return;
       }
       let note = null;
       if (token.kind === "note") {
@@ -1713,7 +1718,11 @@
       const clippedEnd = Math.min(note.end, end);
       const dur = Math.max(0, Math.round(clippedEnd - note.start));
       if (dur <= 0) continue;
-      out.push({ type: "note", start: cursor, duration: dur, midi: note.midi, volume: note.volume });
+      const segmentEvent = { type: "note", start: cursor, duration: dur, midi: note.midi, volume: note.volume };
+      // 슬러는 앞 음이 같은 쪽에 붙어 있을 때만 유지한다.
+      const lastOut = out[out.length - 1];
+      if (note.slurFromPrev && lastOut?.type === "note" && Math.abs(lastOut.start + lastOut.duration - cursor) < EPS && Math.abs(note.start - start - cursor) < EPS) segmentEvent.slurFromPrev = true;
+      out.push(segmentEvent);
       cursor += dur;
     }
     return mergeAdjacentRests(normalizeEventStarts(out));
@@ -1874,14 +1883,21 @@
       }
       token.duration = quantizeInputDurationUnits(token.duration);
 
+      let slurred = false;
       if (pendingTie) {
         if (!lastTieTarget) fail(tr("mml.err_tie_before"));
-        if (lastTieTarget.kind !== token.kind || lastTieTarget.midi !== token.midi) fail(tr("mml.err_tie_same"));
-        lastTieTarget.event.duration += token.duration;
-        if (Number.isFinite(token.sourceEnd)) lastTieTarget.event.sourceEnd = Math.max(Number(lastTieTarget.event.sourceEnd) || 0, token.sourceEnd);
-        pos += token.duration;
+        if (lastTieTarget.kind !== token.kind) fail(tr("mml.err_tie_same"));
+        if (lastTieTarget.midi === token.midi) {
+          lastTieTarget.event.duration += token.duration;
+          if (Number.isFinite(token.sourceEnd)) lastTieTarget.event.sourceEnd = Math.max(Number(lastTieTarget.event.sourceEnd) || 0, token.sourceEnd);
+          pos += token.duration;
+          pendingTie = false;
+          return;
+        }
+        // 음높이가 다른 두 음을 &로 잇는 것은 슬러다. 뒤의 음은 새로 울리지 않고 음높이만 바뀐다.
+        if (token.kind !== "note") fail(tr("mml.err_tie_same"));
+        slurred = true;
         pendingTie = false;
-        return;
       }
 
       const sourceStart = Number.isFinite(token.sourceStart) ? token.sourceStart : -1;
@@ -1889,6 +1905,7 @@
       const ev = token.kind === "note"
         ? { type: "note", start: pos, duration: token.duration, midi: token.midi, volume: token.volume, sourceStart, sourceEnd }
         : { type: "rest", start: pos, duration: token.duration, sourceStart, sourceEnd };
+      if (slurred) ev.slurFromPrev = true;
       events.push(ev);
       pos += token.duration;
       lastTieTarget = { kind: token.kind, midi: token.midi, event: ev };
@@ -2104,7 +2121,7 @@
         const duration = cut - cursor;
         if (duration > EPS) {
           const segment = stripEditFlags({ ...ev, start: cursor, duration });
-          if (!first) segment.tieFromPrev = true;
+          if (!first) { segment.tieFromPrev = true; delete segment.slurFromPrev; }
           out.push(segment);
           first = false;
         }
@@ -2378,7 +2395,21 @@
     delete copy.postTempos;
     if (tieFromPrev) copy.tieFromPrev = true;
     else delete copy.tieFromPrev;
+    // 슬러는 음이 쪼개져도 맨 앞 조각에만 남는다(뒤 조각은 같은 음의 타이로 이어진다).
+    if (tieFromPrev && !ev.tieFromPrev) delete copy.slurFromPrev;
     return copy;
+  }
+
+  // 슬러(음높이가 다른 음을 &로 이음): 바로 앞이 붙어 있는 음일 때만 &를 낸다.
+  function hasSlurPrefix(events, index) {
+    const ev = events[index];
+    if (!ev?.slurFromPrev || ev.type !== "note") return false;
+    for (let k = index - 1; k >= 0; k--) {
+      const prev = events[k];
+      if (prev.type === "tempo") continue;
+      return prev.type === "note";
+    }
+    return false;
   }
 
   function normalizeEventStarts(events) {
@@ -2424,7 +2455,7 @@
         if (tempo) chunks.push(tempo);
         continue;
       }
-      if (ev.tieFromPrev) chunks.push("&");
+      if (ev.tieFromPrev || hasSlurPrefix(events, eventIndex)) chunks.push("&");
       const preTempo = renderTempoList(ev.preTempos);
       if (preTempo) chunks.push(preTempo);
       if (ev.type === "rest") {
@@ -2572,7 +2603,7 @@
         type: "note",
         duration: ev.duration,
         pre: preTempo,
-        tiePrefix: Boolean(ev.tieFromPrev),
+        tiePrefix: Boolean(ev.tieFromPrev) || hasSlurPrefix(events, eventIndex),
         command,
         symbol: pitch.symbol
       });

@@ -90,6 +90,7 @@
       let tick=0;
       let currentTempo = clamp(song.tempo, 1, 999, 120);
       const activeTies = new Map();
+      const slurLinks = new Map();
       const initialVolume = gpMixerValue(track.channelSettings?.volume, undefined);
       const initialPan = gpMixerValue(track.channelSettings?.balance, undefined);
       for (const bar of track.bars || []) {
@@ -127,6 +128,10 @@
             } else {
               const baseVelocity = gp3DynamicVelocity(n.velocity);
               const item={startTick:tick,endTick:tick+dur,pitch,velocity:n.muted?Math.max(1,Math.round(baseVelocity*0.55)):baseVelocity};
+              // Hammer-on / pull-off / slide on the previous note of this string: this note continues it without re-attack.
+              const slurPrev = slurLinks.get(stringIndex);
+              if (slurPrev && slurPrev.endTick === tick && slurPrev.pitch !== pitch) item.slur = true;
+              if (n.hammerOn || n.pullOff || n.slide) slurLinks.set(stringIndex, item); else slurLinks.delete(stringIndex);
               notes.push(item);
               if (tieOrigin || tieDest) activeTies.set(key,item); else activeTies.delete(key);
             }
@@ -161,7 +166,7 @@
       const kk=`${tick}:${h.keySignature||0}`; if(!seenKey.has(kk)){seenKey.add(kk);keySignatures.push({tick,sharps:clamp(h.keySignature,-7,7,0),minor:false});}
     }
     for (let ti=0;ti<(song.tracks||[]).length;ti++) {
-      const tr=song.tracks[ti], notes=[], ties=new Map(), controlChanges=[];
+      const tr=song.tracks[ti], notes=[], ties=new Map(), controlChanges=[], slurLinks=new Map();
       const channelSettings=song.channels?.[tr.channel] || null;
       const initialVolume=gpMixerValue(channelSettings?.volume, undefined);
       const initialPan=gpMixerValue(channelSettings?.balance, undefined);
@@ -180,7 +185,7 @@
             const pitch=clamp((string?.value||60)+(n.value||0)+(tr.offset||0),0,127,60);
             const key=`${n.string}:${pitch}`;
             if(n.tiedNote && ties.has(key)) ties.get(key).endTick=Math.max(ties.get(key).endTick,start+duration);
-            else { const item={startTick:start,endTick:start+duration,pitch,velocity:(n.velocity===null||n.velocity===undefined)?core.DEFAULT_VELOCITY:clamp(n.velocity,1,127,core.DEFAULT_VELOCITY)};notes.push(item);ties.set(key,item); }
+            else { const item={startTick:start,endTick:start+duration,pitch,velocity:(n.velocity===null||n.velocity===undefined)?core.DEFAULT_VELOCITY:clamp(n.velocity,1,127,core.DEFAULT_VELOCITY)};const slurPrev=slurLinks.get(n.string);if(slurPrev&&slurPrev.endTick===start&&slurPrev.pitch!==pitch)item.slur=true;if(n.effect?.hammer||n.effect?.slide)slurLinks.set(n.string,item);else slurLinks.delete(n.string);notes.push(item);ties.set(key,item); }
           }
         }
       }

@@ -227,8 +227,17 @@
         const voice = voices[voiceIndex];
         let cursor = measureStart;
         let currentVelocity = staffVelocity;
+        let slurActive = 0;
+        let slurPendingStart = 0;
+        let slurPendingStop = 0;
         for (const item of Array.from(voice.children || [])) {
           const kind = elementName(item);
+          if (String(kind).toLowerCase() === "spanner" && /slur/i.test(String(item.getAttribute?.("type") || ""))) {
+            // Slur spanner: notes after the start chord up to the end chord continue the previous voice (legato).
+            if (child(item, "next")) slurPendingStart++;
+            if (child(item, "prev")) slurPendingStop++;
+            continue;
+          }
           if (kind === "tick") {
             const tick = Number(item.textContent);
             if (Number.isFinite(tick)) cursor = Math.max(0, tick / division);
@@ -260,7 +269,11 @@
           const duration = chordDurationQuarter(item, measureDuration, tuplets);
           const grace = Boolean(child(item, "grace4") || child(item, "grace8") || child(item, "acciaccatura") || child(item, "appoggiatura"));
           const effectiveDuration = grace ? Math.min(duration, 0.125) : duration;
+          const chordSlurred = kind === "chord" && slurActive > 0;
           if (kind === "chord") {
+            slurActive = Math.max(0, slurActive + slurPendingStart - slurPendingStop);
+            slurPendingStart = 0;
+            slurPendingStop = 0;
             const noteNodes = children(item, "Note");
             const lyric = children(item, "Lyrics").map(node => text(node, ["text", "syllabic"], "")).filter(Boolean).join(" ");
             for (const noteNode of noteNodes) {
@@ -286,6 +299,7 @@
                   pitch,
                   velocity: core.clampInt(velocity, 1, 127, core.DEFAULT_VELOCITY),
                   lyric,
+                  ...(chordSlurred ? { slur: true } : {}),
                 };
                 part.notes.push(output);
                 if (tieStart) part.activeTies.set(tieKey, output);

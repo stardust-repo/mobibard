@@ -4658,7 +4658,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   const SOURCE_FILE_EXTENSIONS = new Set(["txt", "mmi", "mml", ...AUDIO_AI_EXTENSIONS, ...(window.MabiMusicFormats?.inputExtensions?.() || window.MabiMusicFormats?.supportedExtensions?.() || [])]);
   // MIDI/KAR + MML are core Player workflows and remain eagerly loaded.
   // Other source-format converters are loaded only when a matching file is actually opened.
-  const FORMAT_RUNTIME_REVISION = "20260824-final46";
+  const FORMAT_RUNTIME_REVISION = "20261129-slur4";
   const FORMAT_RUNTIME_SCRIPTS = Object.freeze({
     notation: "../plugins/formats/notation/notation-utils.js",
     consoleGm: "../plugins/formats/console-gm-normalizer.js",
@@ -14070,7 +14070,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     ctx.clip();
 
     const limit = pianoRollExpanded ? 1800 : 720;
-    for (const { end, noteDuration, midi, part, active, muted } of visibleNotes.slice(0, limit)) {
+    for (const { end, noteDuration, midi, part, active, muted, slurFromMidi } of visibleNotes.slice(0, limit)) {
       const lane = keyLayout.getLaneMetrics(midi);
       const laneWidth = lane.width * width / 100;
       const noteWidth = Math.max(2, laneWidth * PIANO_ROLL_NOTE_WIDTH_RATIO);
@@ -14091,6 +14091,40 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       if (muted) ctx.setLineDash([Math.max(2, noteWidth * 0.28), 2.5]);
       ctx.stroke();
       ctx.restore();
+      if (slurFromMidi != null) {
+        // 슬러(이음): 앞 노트의 중심에서 이 노트의 시작점까지 이음선을 긋는다.
+        const prevLane = keyLayout.getLaneMetrics(slurFromMidi);
+        const prevCenter = prevLane.center * width / 100;
+        const yy = y + h;
+        ctx.save();
+        ctx.globalAlpha = muted ? 0.45 : 0.95;
+        ctx.strokeStyle = "#ffb52e";
+        ctx.fillStyle = "#ffb52e";
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = "round";
+        // 앞 노트 뒤쪽 끝부분 → 이 노트 앞쪽 시작부분을 포물선으로 잇는다.
+        const gap = Math.max(3, Math.min(10, h * 0.3));
+        const y1 = yy + gap;
+        const y2 = yy - Math.min(gap, h * 0.5);
+        const bulge = Math.max(6, Math.abs(center - prevCenter) * 0.25);
+        ctx.save();
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.6)";
+        ctx.lineWidth = 4.4;
+        ctx.beginPath();
+        ctx.moveTo(prevCenter, y1);
+        ctx.quadraticCurveTo((prevCenter + center) / 2, yy - bulge * 2, center, y2);
+        ctx.stroke();
+        ctx.restore();
+        ctx.beginPath();
+        ctx.moveTo(prevCenter, y1);
+        ctx.quadraticCurveTo((prevCenter + center) / 2, yy - bulge * 2, center, y2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(prevCenter, y1, 2.2, 0, Math.PI * 2);
+        ctx.arc(center, y2, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
     ctx.restore();
   }
@@ -14272,11 +14306,17 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const visibleNotes = [];
     const pianoWindow = temporalWindow(pianoRollTemporalIndex || buildTemporalIndex(notes), current, visibleEnd + 0.0001);
 
+    const lastNoteByPart = new Map();
     for (let noteIndex = pianoWindow.start; noteIndex < pianoWindow.end; noteIndex++) {
       const note = pianoWindow.list[noteIndex];
       const start = Math.max(0, Number(note.start) || 0);
       const noteDuration = Math.max(0.02, Number(note.durationSec) || 0.02);
       const end = start + noteDuration;
+      const partKey = Number(note.part ?? 0);
+      const lastNote = lastNoteByPart.get(partKey);
+      lastNoteByPart.set(partKey, { midi: Number(note.midi) || 0, end });
+      const slurFromMidi = note.slur && lastNote && lastNote.midi !== (Number(note.midi) || 0)
+        && Math.abs(lastNote.end - start) < 0.01 ? lastNote.midi : null;
       // 노트의 아래쪽 끝은 발음 시작점, 위쪽 끝은 발음 종료점이다.
       // 시작점이 건반 구분선에 닿는 순간 소리가 나고, 종료점이 구분선을 지나면 완전히 사라진다.
       if (end <= current) continue;
@@ -14290,7 +14330,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         // 같은 건반에 음소거/재생 채널이 동시에 있으면 실제로 들리는 채널을 우선 표시한다.
         if (!previous || (previous.muted && !muted)) activeKeyParts.set(midi, { part, muted });
       }
-      visibleNotes.push({ start, end, noteDuration, midi, part, active, muted });
+      visibleNotes.push({ start, end, noteDuration, midi, part, active, muted, slurFromMidi });
     }
 
     const colors = buildPianoRollCanvasColors();

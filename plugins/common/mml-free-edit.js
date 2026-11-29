@@ -44,7 +44,7 @@
     let prevEnd = 0;
     const seq = notes.map(note => {
       const start = toTicks(note.beat);
-      const item = { midi: note.midi, dur: toTicks(note.duration), vol: Number(note.volume) || 0, gap: Math.max(0, start - prevEnd), start };
+      const item = { midi: note.midi, dur: toTicks(note.duration), vol: Number(note.volume) || 0, gap: Math.max(0, start - prevEnd), start, slur: Boolean(note.slur) };
       prevEnd = start + item.dur;
       return item;
     });
@@ -112,6 +112,8 @@
     seq.forEach((item, index) => {
       writeTempos(temposBefore.get(index));
       if (item.gap > 0) text += lengthTokens(item.gap).map(len => `r${len}`).join("");
+      // 슬러(음높이가 다른 음을 & 로 이음): 앞 음에 바로 붙어 있을 때만 남긴다.
+      else if (item.slur && index > 0 && seq[index - 1].midi !== item.midi) text += "&";
       if (item.vol !== volume) { text += `v${item.vol}`; volume = item.vol; }
       const midi = clamp(item.midi, 12, 131);
       const noteOctave = Math.floor(midi / 12) - 1;
@@ -179,13 +181,14 @@
           midi: e.midi + delta.midi,
           dur: s.dur + (e.dur - r.dur) > 0 ? s.dur + (e.dur - r.dur) : e.dur,
           vol: clamp(e.vol + delta.vol, 0, 15),
-          gap: Math.max(0, s.gap + (e.gap - r.gap))
+          gap: Math.max(0, s.gap + (e.gap - r.gap)),
+          slur: e.slur !== r.slur ? e.slur : s.slur
         };
         carryTempos = carryTempos.concat(tempoAnchor.get(op.r) || []);
       } else {
         const e = E.seq[op.e];
         const delta = lastDelta || nextDelta(k) || { midi: 0, vol: 0 };
-        item = { midi: e.midi + delta.midi, dur: e.dur, vol: clamp(e.vol + delta.vol, 0, 15), gap: e.gap };
+        item = { midi: e.midi + delta.midi, dur: e.dur, vol: clamp(e.vol + delta.vol, 0, 15), gap: e.gap, slur: e.slur };
       }
       if (carryTempos.length) { temposBefore.set(out.length, carryTempos); carryTempos = []; }
       out.push(item);

@@ -263,6 +263,8 @@
     let lastNoteStartTick = 0;
     let currentVelocity = FALLBACK_VELOCITY;
     const notes = [];
+    // <slur> spans: notes after the start note up to the stop note continue the previous voice (legato).
+    const activeSlurs = new Map();
 
     for (const measure of measures || []) {
       currentTick = measureStartTick;
@@ -295,6 +297,15 @@
           maxMeasureTick = Math.max(maxMeasureTick, currentTick);
         } else if (name === "note") {
           const parsed = readMusicXmlNote(node, part, divisions, transpose, currentTick, lastNoteStartTick, currentVelocity);
+          const slurVoice = text(child(node, "voice")) || "1";
+          const slurWasActive = (activeSlurs.get(slurVoice) || 0) > 0;
+          for (const slurEl of descendants(node, "slur")) {
+            const slurType = String(slurEl.getAttribute("type") || "").toLowerCase();
+            const count = activeSlurs.get(slurVoice) || 0;
+            if (slurType === "start") activeSlurs.set(slurVoice, count + 1);
+            else if (slurType === "stop") activeSlurs.set(slurVoice, Math.max(0, count - 1));
+          }
+          if (parsed.note && slurWasActive) parsed.note.slur = true;
           if (parsed.note) notes.push(parsed.note);
           if (!parsed.isChord && !parsed.isGrace) {
             lastNoteStartTick = currentTick;
@@ -542,6 +553,10 @@
       const end = Math.max(start + MIN_NOTE_TICKS, Math.round(Number(note.endTick) || 0));
       const midi = Math.max(0, Math.min(127, Math.round(Number(note.midi) || 0)));
       const velocity = Math.max(1, Math.min(127, Math.round(Number(note.velocity) || FALLBACK_VELOCITY)));
+      if (note.slur) {
+        events.push({ tick: start, order: 0.8, data: [0xb0 | ch, 0x44, 127] });
+        events.push({ tick: end, order: 0.5, data: [0xb0 | ch, 0x44, 0] });
+      }
       events.push({ tick: start, order: 1, data: [0x90 | ch, midi, velocity] });
       events.push({ tick: end, order: 0, data: [0x80 | ch, midi, 0] });
     }

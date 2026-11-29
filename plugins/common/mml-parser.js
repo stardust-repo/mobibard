@@ -17,7 +17,7 @@
     "mml.err_part_tie_after": "{0}채널: & 뒤에 이어질 음표가 필요합니다.",
     "mml.err_part_tie_before": "{0}채널: & 앞에 이어질 음표가 필요합니다.",
     "mml.err_part_tie_repeat": "{0}채널: &가 연속으로 나왔습니다.",
-    "mml.err_part_tie_same": "{0}채널: &는 같은 음끼리만 이어 주세요.",
+    "mml.err_part_tie_same": "{0}채널: &는 쉼표와 이을 수 없습니다. 음끼리만 이어 주세요.",
     "mml.err_part_unknown_char": "{0}채널: 알 수 없는 문자 '{1}'가 있습니다.",
     "mml.err_part_v_range": "{0}채널: V{1}은 지원 범위를 벗어났습니다. 0~15를 사용해 주세요.",
     "mml.err_part_v_required": "{0}채널: V 뒤에 숫자가 필요합니다.",
@@ -164,22 +164,31 @@ function parseMmlPart(s, partIndex, options = {}) {
   };
   const applyNoteToken = (token) => {
     if (!token) return;
+    let slurred = false;
     if (pendingTie) {
       if (!lastTieTarget) throw new Error(tr("mml.err_part_tie_before", [partIndex + 1]));
-      if (lastTieTarget.rest !== token.rest || lastTieTarget.midi !== token.midi) {
+      const sameKind = lastTieTarget.rest === token.rest;
+      // 쉼표와는 이을 수 없다. 음끼리는 같은 음이면 타이, 다른 음이면 슬러다.
+      if (!sameKind || (token.rest && lastTieTarget.midi !== token.midi)) {
         throw new Error(tr("mml.err_part_tie_same", [partIndex + 1]));
       }
-      if (lastTieTarget.note) {
-        lastTieTarget.note.duration += token.dur;
-        lastTieTarget.note.sourceRanges.push(token.sourceRange);
-        lastTieTarget.note.sourceStart = Math.min(lastTieTarget.note.sourceStart, token.sourceRange.start);
-        lastTieTarget.note.sourceEnd = Math.max(lastTieTarget.note.sourceEnd, token.sourceRange.end);
-        lastTieTarget.note.globalSourceStart = Math.min(lastTieTarget.note.globalSourceStart, token.sourceRange.globalStart);
-        lastTieTarget.note.globalSourceEnd = Math.max(lastTieTarget.note.globalSourceEnd, token.sourceRange.globalEnd);
+      if (token.rest || lastTieTarget.midi === token.midi) {
+        if (lastTieTarget.note) {
+          lastTieTarget.note.duration += token.dur;
+          lastTieTarget.note.sourceRanges.push(token.sourceRange);
+          lastTieTarget.note.sourceStart = Math.min(lastTieTarget.note.sourceStart, token.sourceRange.start);
+          lastTieTarget.note.sourceEnd = Math.max(lastTieTarget.note.sourceEnd, token.sourceRange.end);
+          lastTieTarget.note.globalSourceStart = Math.min(lastTieTarget.note.globalSourceStart, token.sourceRange.globalStart);
+          lastTieTarget.note.globalSourceEnd = Math.max(lastTieTarget.note.globalSourceEnd, token.sourceRange.globalEnd);
+        }
+        beat += token.dur;
+        pendingTie = false;
+        return;
       }
-      beat += token.dur;
+      // 음높이가 다른 두 음을 &로 잇는 것은 슬러다(PMD 계열 MML과 같음).
+      // 뒤의 음을 새로 울리지 않고 앞 음의 소리에서 음높이만 바꾼다.
+      slurred = true;
       pendingTie = false;
-      return;
     }
 
     if (token.rest) {
@@ -214,6 +223,7 @@ function parseMmlPart(s, partIndex, options = {}) {
       globalSourceEnd: token.sourceRange.globalEnd,
       sourceRanges: [token.sourceRange]
     };
+    if (slurred) note.slur = true;
     notes.push(note);
     beat += token.dur;
     lastTieTarget = { rest: false, midi: token.midi, note };
@@ -788,5 +798,5 @@ function rescaleMmlTempoSegment(text, options = {}) {
 
 
 
-  window.MabiMml = Object.freeze({ version: "5.1.2", parseMabinogiMml, rescaleMmlTempoSegment, splitMmlParts, splitMmlPartsDetailed, parseMmlPart, buildSchedule, beatToSeconds, composeMml, analyzeIrregularMmlLengths, normalizeIrregularMmlLengths });
+  window.MabiMml = Object.freeze({ version: "5.2.0", parseMabinogiMml, rescaleMmlTempoSegment, splitMmlParts, splitMmlPartsDetailed, parseMmlPart, buildSchedule, beatToSeconds, composeMml, analyzeIrregularMmlLengths, normalizeIrregularMmlLengths });
 })();
