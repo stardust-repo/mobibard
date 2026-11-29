@@ -357,7 +357,7 @@
       if (pendingTie) {
         if (!lastTieTarget || lastTieTarget.kind !== token.kind) fail(tr("mml.err_tie_same"));
         // 같은 음이면 타이(길이를 합침), 다른 음이면 슬러(새 음으로 따로 센다).
-        // 게임 규칙: 이어진 음은 옥타브를 무시하고 음 이름만 보며, 첫 음 기준 E~D#(12반음) 창으로 접힌다.
+        // SLUR_WINDOW_RULE(임시, utils.js 참고): 이어진 음은 옥타브를 무시하고 음 이름만 보며, 첫 음 기준 E~D#(12반음) 창으로 접힌다.
         if (token.kind === "note" && lastTieTarget.kind === "note" ? lastTieTarget.midi % 12 === token.midi % 12 : lastTieTarget.midi === token.midi) {
           if (lastTieTarget.note) lastTieTarget.note.duration += token.duration;
           pos += token.duration;
@@ -1905,7 +1905,7 @@
         if (token.kind !== "note") fail(tr("mml.err_tie_same"));
         slurred = true;
         pendingTie = false;
-        // 게임 규칙: 첫 음 기준 E~D#(12반음) 창 안에서 음 이름만으로 음높이가 정해지고 볼륨은 첫 음의 것을 쓴다.
+        // SLUR_WINDOW_RULE(임시, utils.js 참고): 첫 음 기준 E~D#(12반음) 창 안에서 음 이름만으로 음높이가 정해지고 볼륨은 첫 음의 것을 쓴다.
         if (chainStartMidi != null) token.midi = window.MabiUtils.slurFoldMidi(chainStartMidi, token.midi);
         if (lastTieTarget.event?.volume != null) token.volume = lastTieTarget.event.volume;
       }
@@ -2411,7 +2411,7 @@
     return copy;
   }
 
-  // 슬러(음높이가 다른 음을 &로 이음). 게임 규칙에 맞춰 이어진 음마다 다음을 계산한다.
+  // 슬러(음높이가 다른 음을 &로 이음). SLUR_WINDOW_RULE(임시, utils.js 참고)에 맞춰 이어진 음마다 다음을 계산한다.
   //  - 바로 앞이 붙어 있는 음이고, 첫 음 기준 E~D#(12반음) 창 안에 있을 때만 &로 잇는다. 창을 벗어나면 슬러를 끊고 새로 울린다.
   //  - 이어진 음(타이·슬러)에는 V와 옥타브 명령을 쓰지 않는다. 게임이 이어진 동안은 무시하기 때문이다.
   //    값은 이어진 뒤의 첫 음에서 정해지므로 상태(볼륨·옥타브)는 이어지기 전 값 그대로 둔다.

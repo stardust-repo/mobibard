@@ -173,7 +173,7 @@ function parseMmlPart(s, partIndex, options = {}) {
       if (!sameKind || (token.rest && lastTieTarget.midi !== token.midi)) {
         throw new Error(tr("mml.err_part_tie_same", [partIndex + 1]));
       }
-      // 게임 규칙: 이어진 음은 옥타브 설정을 무시하고 음 이름만 본다. 그래서 같은 음 이름이면 옥타브가 달라도 타이다.
+      // SLUR_WINDOW_RULE(임시, utils.js 참고): 이어진 음은 옥타브 설정을 무시하고 음 이름만 본다. 그래서 같은 음 이름이면 옥타브가 달라도 타이다.
       if (token.rest || lastTieTarget.midi % 12 === token.midi % 12) {
         if (lastTieTarget.note) {
           lastTieTarget.note.duration += token.dur;
@@ -189,7 +189,7 @@ function parseMmlPart(s, partIndex, options = {}) {
       }
       // 음높이가 다른 두 음을 &로 잇는 것은 슬러다(PMD 계열 MML과 같음).
       // 뒤의 음을 새로 울리지 않고 앞 음의 소리에서 음높이만 바꾼다.
-      // 게임 규칙: 슬러로 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서 음 이름만으로 음높이가 정해지고,
+      // SLUR_WINDOW_RULE(임시, utils.js 참고): 슬러로 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서 음 이름만으로 음높이가 정해지고,
       // 볼륨도 첫 음의 것을 그대로 쓴다. 이어진 동안의 O·V 설정은 끝난 뒤부터 적용된다(상태는 그대로 이어서 바뀐다).
       slurred = true;
       pendingTie = false;

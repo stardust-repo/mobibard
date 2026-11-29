@@ -1668,7 +1668,7 @@
     let previousNote = null;
     let chainStartMidi = null;
     for (const n of playableNotes) {
-      // 게임 규칙: 슬러로 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서만 음 이름으로 정해지므로 창을 벗어나면 잇지 않는다.
+      // SLUR_WINDOW_RULE(임시, utils.js 참고): 슬러로 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서만 음 이름으로 정해지므로 창을 벗어나면 잇지 않는다.
       // 이어진 음에는 V·O를 쓰지 않는다(게임이 이어진 동안은 무시). T는 이어진 동안에도 먹으므로 & 뒤에 둔다.
       const adjacentSlur = Boolean(n.slur) && previousNote && previousNote.midi !== n.midi && n.startGrid === pos && previousNote.endGrid === pos
         && chainStartMidi != null && window.MabiUtils.canSlurMidi(chainStartMidi, n.midi);

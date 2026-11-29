@@ -6657,6 +6657,42 @@
       for (const candidate of notesInView) {
         slurEndMap.set(Math.round((candidate.startBeat + candidate.durationBeat) * 1000), candidate);
       }
+      // SLUR_WINDOW_RULE(임시, utils.js 참고): 슬러는 첫 음 기준 E~D#(12반음) 창 안에서만 이어진다. 창을 벗어난 음은 이음선도 그리지 않는다.
+      // 첫 음이 화면 밖일 수 있으므로, 슬러 노트가 처음 나올 때만 채널 전체로 끝 박 위치 표를 만들어 거슬러 올라간다.
+      let slurFullEndMap = null;
+      const slurWindowCache = new Map();
+      const isSlurWithinWindow = (target) => {
+        if (slurWindowCache.has(target)) return slurWindowCache.get(target);
+        if (!slurFullEndMap) {
+          slurFullEndMap = new Map();
+          for (const candidate of channel.notes) slurFullEndMap.set(Math.round((candidate.startBeat + candidate.durationBeat) * 1000), candidate);
+        }
+        const chain = [];
+        let cursor = target;
+        let startPitch = target.pitch;
+        while (cursor && cursor.slur) {
+          const before = slurFullEndMap.get(Math.round(cursor.startBeat * 1000));
+          if (!before || before === cursor || before.pitch === cursor.pitch || chain.length > 4096) break;
+          chain.push(cursor);
+          cursor = before;
+          startPitch = before.pitch;
+        }
+        // chain: 대상에서 거슬러 올라간 순서. 첫 음(startPitch)부터 앞에서 뒤로 창 안에 드는지 차례로 본다.
+        let ok = true;
+        for (let k = chain.length - 1; k >= 0; k--) {
+          const link = chain[k];
+          if (!window.MabiUtils.canSlurMidi(startPitch, link.pitch)) {
+            ok = false;
+            startPitch = link.pitch;
+            slurWindowCache.set(link, false);
+          } else {
+            ok = true;
+            slurWindowCache.set(link, true);
+          }
+        }
+        slurWindowCache.set(target, chain.length ? ok : false);
+        return slurWindowCache.get(target);
+      };
       for (const note of orderedNotesInView) {
         const x = snapPx(beatToX(note.startBeat));
         const endX = snapPx(beatToX(note.startBeat + note.durationBeat));
@@ -6726,7 +6762,7 @@
         }
         if (note.slur) {
           const slurPrev = slurEndMap.get(Math.round(note.startBeat * 1000));
-          if (slurPrev && slurPrev !== note && slurPrev.pitch !== note.pitch) {
+          if (slurPrev && slurPrev !== note && slurPrev.pitch !== note.pitch && isSlurWithinWindow(note)) {
             const prevY = snapPx(pitchToY(slurPrev.pitch) + (isActive ? 1 : 3));
             // 앞 노트의 뒤쪽 끝부분 → 이 노트의 앞쪽 시작부분을 포물선(위로 볼록)으로 잇는다.
             const prevWidth = Math.max(5, x - snapPx(beatToX(slurPrev.startBeat)));
@@ -27479,7 +27515,7 @@
       const adjacentTie = tiePending
         && previousNote
         && Math.abs(previousNote.startBeat + previousNote.durationBeat - startBeat) < 1e-7;
-      // 게임 규칙: 이어진 음은 옥타브를 무시하고 음 이름만 본다(같은 음 이름이면 타이).
+      // SLUR_WINDOW_RULE(임시, utils.js 참고): 이어진 음은 옥타브를 무시하고 음 이름만 본다(같은 음 이름이면 타이).
       if (adjacentTie && ((previousNote.pitch % 12) + 12) % 12 === ((pitch % 12) + 12) % 12) {
         previousNote.durationBeat += duration;
       } else {
@@ -28208,7 +28244,7 @@
         snapBeatToUnit(note.startBeat + note.durationBeat, CONFIG.minimumNoteBeat),
       );
       // 슬러: 앞 음에 바로 붙어 있고 음높이가 다른 음은 & 로 이어서 내보낸다(내보내기 옵션으로 생략 가능).
-      // 게임 규칙: 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서만 음 이름으로 정해지므로, 창을 벗어나면 슬러를 끊는다.
+      // SLUR_WINDOW_RULE(임시, utils.js 참고): 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서만 음 이름으로 정해지므로, 창을 벗어나면 슬러를 끊는다.
       // 이어진 음에는 o·v를 쓰지 않는다(게임이 이어진 동안은 무시하므로 상태도 바꾸지 않는다).
       const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat)
         && chainStartPitch != null
@@ -31779,18 +31815,23 @@
   // 같은 채널에서 바로 앞 음이 있을 때만 앞 음의 키를 slurPrevKey 로 기록한다.
   function linkSlurredPlaybackNotes(notes) {
     const lastBySource = new Map();
+    const chainStartBySource = new Map();
     for (const note of notes) {
       const sourceKey = `${String(note.source || "channel")}:${String(note.sourceId ?? "")}`;
       const last = lastBySource.get(sourceKey);
+      // SLUR_WINDOW_RULE(임시, utils.js 참고): 첫 음 기준 E~D#(12반음) 창을 벗어나는 음은 이어 치지 않고 새로 울린다.
       if (
         note.slur
         && last
         && last.pitch !== note.pitch
         && Math.abs(last.endSeconds - note.startSeconds) < 0.004
+        && window.MabiUtils.canSlurMidi(chainStartBySource.get(sourceKey) ?? last.pitch, note.pitch)
       ) {
         note.slurPrevKey = getPlaybackNoteKey(last);
-      } else if (note.slurPrevKey) {
-        delete note.slurPrevKey;
+        if (!chainStartBySource.has(sourceKey)) chainStartBySource.set(sourceKey, last.pitch);
+      } else {
+        if (note.slurPrevKey) delete note.slurPrevKey;
+        chainStartBySource.set(sourceKey, note.pitch);
       }
       lastBySource.set(sourceKey, note);
     }
@@ -32464,11 +32505,18 @@
     notes.sort((left, right) => left.startSeconds - right.startSeconds || left.pitch - right.pitch);
     // Slurred notes continue the previous note's voice (pitch step only, no re-attack).
     const lastBySource = new Map();
+    const chainStartBySource = new Map();
     for (const note of notes) {
       const last = lastBySource.get(note.sourceId);
-      if (note.slur && last && last.pitch !== note.pitch && Math.abs(last.endSeconds - note.startSeconds) < 0.004) {
+      // SLUR_WINDOW_RULE(임시, utils.js 참고): 첫 음 기준 E~D#(12반음) 창을 벗어나는 음은 이어 치지 않고 새로 울린다.
+      if (
+        note.slur && last && last.pitch !== note.pitch && Math.abs(last.endSeconds - note.startSeconds) < 0.004
+        && window.MabiUtils.canSlurMidi(chainStartBySource.get(note.sourceId) ?? last.pitch, note.pitch)
+      ) {
         note.slurPrev = last;
         last.slurNext = note;
+      } else {
+        chainStartBySource.set(note.sourceId, note.pitch);
       }
       lastBySource.set(note.sourceId, note);
     }
