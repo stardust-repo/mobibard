@@ -105,7 +105,7 @@
   }
 })();
 </script>
-<link href="styles.css?v=6.0.0&amp;rev=20261127-free2" rel="stylesheet"/>
+<link href="styles.css?v=6.0.0&amp;rev=20261129-me6" rel="stylesheet"/>
 <link href="../plugins/common/site-navigation.css?v=20260923-discord-hue1" rel="stylesheet"/><link href="../plugins/common/soundbank-stack.css?v=20261120-12" rel="stylesheet"/>
 <link href="../plugins/common/supported-files-ui.css?v=5.1.0&amp;rev=20260823-final25" rel="stylesheet"/>
 </head>
@@ -234,7 +234,7 @@
 </header>
 <div class="app-content"><main class="workspace"><div class="editor-body">
 <aside aria-label="왼쪽 패널" data-i18n-aria-label="ui.left_panel" class="side-panel" id="sidePanel">
-<div class="edit-mode-titlebar" id="editModeTitlebar" hidden aria-live="polite"><strong id="editModeTitlebarTitle"></strong><span id="editModeTitlebarMeta"></span><button type="button" class="edit-mode-titlebar-info" id="editModeTitlebarInfo" data-supported-files-button data-supported-files-context="editor" data-supported-files-icon="i" aria-label="지원 파일" title="지원 파일" hidden>i</button><button type="button" class="edit-mode-titlebar-action" id="editModeTitlebarAction" hidden></button></div>
+<div class="edit-mode-titlebar" id="editModeTitlebar" hidden aria-live="polite"><strong id="editModeTitlebarTitle"></strong><span id="editModeTitlebarMeta"></span><label class="edit-mode-titlebar-free" id="measureEditFreeSelectLabel" hidden title="체크하면 클릭한 위치부터 지금 편집 간격(1~7키) 길이만큼 잡습니다. 풀면 편집 간격 칸에 맞춰 잡습니다." data-i18n-title="measure.free_select_title"><input type="checkbox" id="measureEditFreeSelect"/><span data-i18n="measure.free_select">자유 선택</span></label><button type="button" class="edit-mode-titlebar-info" id="editModeTitlebarInfo" data-supported-files-button data-supported-files-context="editor" data-supported-files-icon="i" aria-label="지원 파일" title="지원 파일" hidden>i</button><button type="button" class="edit-mode-titlebar-action" id="editModeTitlebarAction" hidden></button></div>
 <div aria-label="왼쪽 패널" data-i18n-aria-label="ui.left_panel" class="side-panel-tabs" role="tablist">
 <button aria-controls="channelPanel" aria-selected="true" class="side-panel-tab active" id="sidebarChannelsTab" role="tab" type="button" data-i18n="channel.label">채널</button>
 <button aria-controls="historyPanel" aria-selected="false" class="side-panel-tab" id="sidebarHistoryTab" role="tab" type="button" data-i18n="history.text">히스토리</button>
@@ -328,7 +328,7 @@
     <label class="measure-edit-field"><span data-i18n="timeline.duplicate_count">복제 횟수</span><span class="measure-edit-number-with-unit"><input id="measureEditDuplicateCountInput" type="number" inputmode="numeric" min="1" step="1" value="1"/><small data-i18n="ui.times">회</small></span></label>
   </div>
   <div class="measure-edit-options" id="measureEditDeleteOptions" hidden></div>
-  <div class="measure-edit-summary-row"><div class="measure-edit-range-summary" id="measureEditRangeSummary"></div><label class="measure-edit-free-select" title="체크하면 클릭한 위치부터 지금 편집 간격(1~7키) 길이만큼 잡습니다. 풀면 편집 간격 칸에 맞춰 잡습니다." data-i18n-title="measure.free_select_title"><input type="checkbox" id="measureEditFreeSelect"/><span data-i18n="measure.free_select">자유 선택</span></label></div>
+  <div class="measure-edit-summary-row"><div class="measure-edit-range-summary" id="measureEditRangeSummary"></div></div>
   </div>
   <div class="inline-channel-select-toolbar measure-edit-channel-toolbar"><strong data-i18n="mml.channel_select">선택</strong><span></span><div class="inline-select-tools"><button type="button" class="channel-tree-action channel-tree-group-toggle channel-bulk-action inline-group-toggle" id="measureEditGroupToggleButton" aria-label="Collapse all groups" title="Collapse all groups" data-i18n-aria-label="group.collapse_all" data-i18n-title="group.collapse_all"><span class="channel-tree-action-glyph" aria-hidden="true">📂</span></button><button id="measureEditSelectToggleButton" type="button" class="inline-select-mark inline-select-toggle" data-state="none" data-i18n-title="selection.all_select" data-i18n-aria-label="selection.all_select" title="모두 선택" aria-label="모두 선택">○</button><button id="measureEditSelectAllButton" type="button" hidden aria-hidden="true" tabindex="-1">✓</button><button id="measureEditClearAllButton" type="button" hidden aria-hidden="true" tabindex="-1">○</button></div></div>
   <div class="measure-edit-scope-list inline-channel-select-list" id="measureEditScopeList"></div>
@@ -814,12 +814,12 @@
 <div class="context-menu" hidden="" id="contextMenu" role="menu"></div>
 <div aria-live="polite" class="toast" id="toast" role="status"></div>
 <script src="../plugins/common/spatial-audio.js?v=1.2.0&amp;rev=20261127-sp13"></script><script src="../plugins/common/spatial-room.js?v=1.8.2&amp;rev=20261127-sp15"></script>
-<script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261118-ncode"></script>
+<script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261129-slurwin"></script>
 <script src="../plugins/common/note-timing.js?v=1.0.0"></script>
-<script src="../plugins/common/split-search.js?v=1.0.0"></script><script src="../plugins/common/mml-optimizer.js?v=5.1.0&amp;rev=20261129-slur1"></script>
+<script src="../plugins/common/split-search.js?v=1.0.0"></script><script src="../plugins/common/mml-optimizer.js?v=5.1.0&amp;rev=20261129-slurwin"></script>
 <script src="../plugins/formats/vendor/pako_inflate.min.js?v=2.1.0"></script>
 <script src="../plugins/formats/midi/midi-parser.js?v=5.1.1&amp;rev=20261129-slur5"></script>
-<script src="../plugins/common/midi-to-mml.js?v=5.1.1&amp;rev=20261129-slur5"></script>
+<script src="../plugins/common/midi-to-mml.js?v=5.1.1&amp;rev=20261129-slurwin"></script>
 <script src="../plugins/common/mml-arranger.js?v=2.0.0&amp;rev=20261127-gramo"></script>
 <script src="../plugins/formats/notation/notation-utils.js?v=5.1.0"></script>
 <script src="../plugins/formats/music-format-core.js?v=5.1.1&amp;rev=20261129-slur5"></script>
@@ -867,7 +867,7 @@
 <script src="../plugins/google/firebase-analytics.js?v=5.1.0&amp;rev=20260907-i18n-ready1" type="module"></script>
 <script src="js/item-tree.js?rev=20261003-unified-tree-v1"></script>
 <script src="../plugins/ai/wave2midi/wave2midi.js?v=2.1.0&amp;rev=npu1"></script>
-<script src="app.js?v=6.0.0&amp;rev=20261129-me2"></script>
+<script src="app.js?v=6.0.0&amp;rev=20261129-slurwin"></script>
 <script src="js/account-drive.js?v=6.0.0&amp;rev=20261103-settings1" type="module"></script>
 </body>
 </html>

@@ -328,6 +328,7 @@
     let volume = DEFAULT_VOLUME;
     let pendingTie = false;
     let lastTieTarget = null;
+    let chainStartMidi = null;
     const notes = [];
     const volumeRanges = [];
 
@@ -352,10 +353,12 @@
     };
     const appendToken = token => {
       token.duration = quantizeInputDurationUnits(token.duration);
+      let slurredToken = false;
       if (pendingTie) {
         if (!lastTieTarget || lastTieTarget.kind !== token.kind) fail(tr("mml.err_tie_same"));
         // 같은 음이면 타이(길이를 합침), 다른 음이면 슬러(새 음으로 따로 센다).
-        if (lastTieTarget.midi === token.midi) {
+        // 게임 규칙: 이어진 음은 옥타브를 무시하고 음 이름만 보며, 첫 음 기준 E~D#(12반음) 창으로 접힌다.
+        if (token.kind === "note" && lastTieTarget.kind === "note" ? lastTieTarget.midi % 12 === token.midi % 12 : lastTieTarget.midi === token.midi) {
           if (lastTieTarget.note) lastTieTarget.note.duration += token.duration;
           pos += token.duration;
           pendingTie = false;
@@ -363,10 +366,13 @@
         }
         if (token.kind !== "note") fail(tr("mml.err_tie_same"));
         pendingTie = false;
+        slurredToken = true;
+        if (chainStartMidi != null) token.midi = window.MabiUtils.slurFoldMidi(chainStartMidi, token.midi);
       }
       let note = null;
       if (token.kind === "note") {
-        note = { start: pos, duration: token.duration, midi: token.midi, volume, sourceIndex: token.sourceIndex };
+        note = { start: pos, duration: token.duration, midi: token.midi, volume: slurredToken && lastTieTarget?.note ? lastTieTarget.note.volume : volume, sourceIndex: token.sourceIndex };
+        if (!slurredToken) chainStartMidi = token.midi;
         notes.push(note);
       }
       pos += token.duration;
@@ -1827,6 +1833,7 @@
     let order = 0;
     let pendingTie = false;
     let lastTieTarget = null;
+    let chainStartMidi = null;
     const events = [];
     const tempos = [];
 
@@ -1887,7 +1894,7 @@
       if (pendingTie) {
         if (!lastTieTarget) fail(tr("mml.err_tie_before"));
         if (lastTieTarget.kind !== token.kind) fail(tr("mml.err_tie_same"));
-        if (lastTieTarget.midi === token.midi) {
+        if (token.kind === "note" ? lastTieTarget.midi % 12 === token.midi % 12 : lastTieTarget.midi === token.midi) {
           lastTieTarget.event.duration += token.duration;
           if (Number.isFinite(token.sourceEnd)) lastTieTarget.event.sourceEnd = Math.max(Number(lastTieTarget.event.sourceEnd) || 0, token.sourceEnd);
           pos += token.duration;
@@ -1898,6 +1905,9 @@
         if (token.kind !== "note") fail(tr("mml.err_tie_same"));
         slurred = true;
         pendingTie = false;
+        // 게임 규칙: 첫 음 기준 E~D#(12반음) 창 안에서 음 이름만으로 음높이가 정해지고 볼륨은 첫 음의 것을 쓴다.
+        if (chainStartMidi != null) token.midi = window.MabiUtils.slurFoldMidi(chainStartMidi, token.midi);
+        if (lastTieTarget.event?.volume != null) token.volume = lastTieTarget.event.volume;
       }
 
       const sourceStart = Number.isFinite(token.sourceStart) ? token.sourceStart : -1;
@@ -1906,6 +1916,7 @@
         ? { type: "note", start: pos, duration: token.duration, midi: token.midi, volume: token.volume, sourceStart, sourceEnd }
         : { type: "rest", start: pos, duration: token.duration, sourceStart, sourceEnd };
       if (slurred) ev.slurFromPrev = true;
+      else if (token.kind === "note") chainStartMidi = token.midi;
       events.push(ev);
       pos += token.duration;
       lastTieTarget = { kind: token.kind, midi: token.midi, event: ev };
@@ -2400,16 +2411,29 @@
     return copy;
   }
 
-  // 슬러(음높이가 다른 음을 &로 이음): 바로 앞이 붙어 있는 음일 때만 &를 낸다.
-  function hasSlurPrefix(events, index) {
-    const ev = events[index];
-    if (!ev?.slurFromPrev || ev.type !== "note") return false;
-    for (let k = index - 1; k >= 0; k--) {
-      const prev = events[k];
-      if (prev.type === "tempo") continue;
-      return prev.type === "note";
+  // 슬러(음높이가 다른 음을 &로 이음). 게임 규칙에 맞춰 이어진 음마다 다음을 계산한다.
+  //  - 바로 앞이 붙어 있는 음이고, 첫 음 기준 E~D#(12반음) 창 안에 있을 때만 &로 잇는다. 창을 벗어나면 슬러를 끊고 새로 울린다.
+  //  - 이어진 음(타이·슬러)에는 V와 옥타브 명령을 쓰지 않는다. 게임이 이어진 동안은 무시하기 때문이다.
+  //    값은 이어진 뒤의 첫 음에서 정해지므로 상태(볼륨·옥타브)는 이어지기 전 값 그대로 둔다.
+  // 반환: events와 같은 길이의 배열. 'tie' | 'slur' | '' (이어진 음이 아님)
+  function computeChainKinds(events) {
+    const kinds = new Array(events.length).fill("");
+    let chainStart = null;
+    let prevIsNote = false;
+    for (let index = 0; index < events.length; index++) {
+      const ev = events[index];
+      if (ev.type === "tempo") continue;
+      if (ev.type !== "note") { chainStart = null; prevIsNote = false; continue; }
+      if (ev.tieFromPrev && prevIsNote) {
+        kinds[index] = "tie";
+      } else if (ev.slurFromPrev && prevIsNote && chainStart != null && window.MabiUtils.canSlurMidi(chainStart, ev.midi)) {
+        kinds[index] = "slur";
+      } else {
+        chainStart = ev.midi;
+      }
+      prevIsNote = true;
     }
-    return false;
+    return kinds;
   }
 
   function normalizeEventStarts(events) {
@@ -2444,6 +2468,7 @@
     if (!hasAnything) return "";
 
     const initialL = chooseFastInitialL(musicalEvents);
+    const chainKinds = computeChainKinds(events);
     let currentVolume = initVolume;
     let currentOctave = initOctave;
     const chunks = [`${options.isMelody ? `T${options.startTempo || DEFAULT_TEMPO}` : ""}V${initVolume}O${initOctave}L${initialL.label}`];
@@ -2455,11 +2480,17 @@
         if (tempo) chunks.push(tempo);
         continue;
       }
-      if (ev.tieFromPrev || hasSlurPrefix(events, eventIndex)) chunks.push("&");
+      const chainKind = chainKinds[eventIndex];
+      if (chainKind) chunks.push("&");
       const preTempo = renderTempoList(ev.preTempos);
       if (preTempo) chunks.push(preTempo);
       if (ev.type === "rest") {
         chunks.push(renderRestDuration(ev.duration, initialL.units));
+        continue;
+      }
+      if (ev.type === "note" && chainKind) {
+        const symbol = NOTE_NAMES[((ev.midi % 12) + 12) % 12];
+        chunks.push(renderNoteDuration(symbol, symbol, ev.duration, initialL.units));
         continue;
       }
       if (ev.type === "note") {
@@ -2577,6 +2608,7 @@
   function renderPartWithInitialState(events, state) {
     let currentVolume = state.initVolume;
     let currentOctave = state.initOctave;
+    const chainKinds = computeChainKinds(events);
     const decorated = [];
 
     for (let eventIndex = 0; eventIndex < events.length; eventIndex++) {
@@ -2588,6 +2620,17 @@
       const preTempo = renderTempoList(ev.preTempos);
       if (ev.type === "rest") {
         decorated.push({ type: "rest", duration: ev.duration, pre: preTempo, tiePrefix: false });
+        continue;
+      }
+      if (chainKinds[eventIndex]) {
+        decorated.push({
+          type: "note",
+          duration: ev.duration,
+          pre: preTempo,
+          tiePrefix: true,
+          command: "",
+          symbol: NOTE_NAMES[((ev.midi % 12) + 12) % 12]
+        });
         continue;
       }
       const vol = clamp(ev.volume, 0, 15);
@@ -2603,7 +2646,7 @@
         type: "note",
         duration: ev.duration,
         pre: preTempo,
-        tiePrefix: Boolean(ev.tieFromPrev) || hasSlurPrefix(events, eventIndex),
+        tiePrefix: false,
         command,
         symbol: pitch.symbol
       });

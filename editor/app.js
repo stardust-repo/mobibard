@@ -2676,6 +2676,7 @@
       closeRestCleanupDialog();
       return;
     }
+    if (handleWorkspaceEditModeKey(event)) return;
     if (isRestCleanupPanelTarget(event.target) || isWorkspaceTopbarInteractionTarget(event.target) || isTutorialInteractionTarget(event.target)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -2715,6 +2716,7 @@
       closeAutoPartDialog();
       return;
     }
+    if (handleWorkspaceEditModeKey(event)) return;
     if (isWorkspaceTopbarInteractionTarget(event.target) || isTutorialInteractionTarget(event.target)) return;
     if (isAutoPartPanelTarget(event.target)) {
       // Keep keyboard focus inside the transaction panel.
@@ -3043,7 +3045,7 @@
     const value = document.createElement("strong");
     value.className = "measure-edit-range-value";
     // Measures/beats (박자) + time are enough; the raw quarter-beat count is omitted.
-    value.textContent = `${info.amountText} · ${info.durationText}`;
+    value.textContent = info.amountText;
     line.append(label, value);
     host.append(line);
   }
@@ -3145,7 +3147,26 @@
       band.style.transform = `translate3d(${layout.leftOffset + left}px,0,0)`;
       band.style.width = `${Math.max(2, right - left)}px`;
       const label = band.querySelector(".measure-edit-preview-label");
-      if (label) label.textContent = range.label || "";
+      let lengthLabel = band.querySelector(".measure-edit-preview-length");
+      if (range.kind === "destination") {
+        // 복제 대상 구간은 기존처럼 횟수 라벨만 보여 준다.
+        if (label) label.textContent = range.label || "";
+        lengthLabel?.remove();
+      } else {
+        // 시작 지점에는 선택 시작 시간, 끝 지점에는 선택 길이(시간)를 표시한다.
+        const startSeconds = beatToSeconds(range.startBeat);
+        const lengthSeconds = Math.max(0, beatToSeconds(range.endBeat) - startSeconds);
+        if (label) label.textContent = formatSeconds(startSeconds);
+        if (!lengthLabel) {
+          lengthLabel = document.createElement("span");
+          lengthLabel.className = "measure-edit-preview-length";
+          band.append(lengthLabel);
+        }
+        lengthLabel.textContent = `↔ ${formatSeconds(lengthSeconds)}`;
+        // 폭이 좁으면 선택 끝 바깥쪽에 길이를 둔다(화면 오른쪽 끝에 닿으면 안쪽).
+        const narrow = right - left < 150;
+        band.classList.toggle("measure-edit-preview-narrow", narrow && right < layout.viewportWidth - 90);
+      }
     });
   }
 
@@ -3168,7 +3189,7 @@
     renderMeasureEditRangeSummary(range);
     const measurePositionText = range ? formatSeconds(beatToSeconds(range.startBeat)) : formatSeconds(beatToSeconds(state.measureEdit.beat));
     if (elements.measureEditPosition) elements.measureEditPosition.textContent = measurePositionText;
-    setSidebarEditModeTitlebar(true, i18nText("timeline.edit_measure"), measurePositionText);
+    setSidebarEditModeTitlebar(true, i18nText("timeline.edit_measure"), "");
     if (elements.measureEditApplyButton) elements.measureEditApplyButton.disabled = !range || getMeasureEditTargetChannels().length === 0;
     refreshMeasureEditPreviewVisuals();
   }
@@ -3371,20 +3392,8 @@
     if (isSharedOverlayTarget(event.target)) return;
     if (!isMeasureEditWorkspaceActive()) return;
     if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); closeMeasureEditWorkspace(); return; }
-    // 패널의 체크박스·버튼에 포커스가 있어도 1~7키는 편집 간격으로 동작해야 한다.
-    if (isMeasureEditPanelTarget(event.target) && !event.ctrlKey && !event.metaKey && !event.altKey && EDIT_MODE_SHORTCUTS.has(event.key)
-      && !(event.target instanceof Element && event.target.closest("textarea, select, input:not([type='checkbox']):not([type='radio']):not([type='button'])"))) {
-      event.preventDefault(); event.stopImmediatePropagation();
-      if (!event.repeat) setEditMode(EDIT_MODE_SHORTCUTS.get(event.key));
-      return;
-    }
+    if (handleWorkspaceEditModeKey(event)) return;
     if (isMeasureEditPanelTarget(event.target) || isWorkspaceTopbarInteractionTarget(event.target) || isTutorialInteractionTarget(event.target)) return;
-    // 마디 편집 중에도 1~7키로 편집 간격을 바꿀 수 있게 한다(클릭 선택 범위가 이 간격을 따른다).
-    if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTextEntryTarget(event.target) && EDIT_MODE_SHORTCUTS.has(event.key)) {
-      event.preventDefault(); event.stopImmediatePropagation();
-      if (!event.repeat) setEditMode(EDIT_MODE_SHORTCUTS.get(event.key));
-      return;
-    }
     event.preventDefault(); event.stopImmediatePropagation();
   }
 
@@ -18189,6 +18198,7 @@
       closeActiveSideToolWorkspace();
       return;
     }
+    if (handleWorkspaceEditModeKey(event)) return;
     if (isSideToolPanelTarget(event.target) || isWorkspaceTopbarInteractionTarget(event.target) || isTutorialInteractionTarget(event.target)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -18630,22 +18640,46 @@
     return true;
   }
 
-  let restCleanupAnalysisCache = { mode: null, perChannel: new Map() };
+  // 채널별·단계별 쉼표 정리 계획을 한 번만 계산해 둔다(분석·미리보기·적용이 같은 결과를 재사용).
+  // 쉼표 정리 창이 열려 있는 동안에는 노트가 바뀌지 않으므로 열 때/적용 후에 비우면 충분하다.
+  let restCleanupPlanCache = new Map();
+
+  let restCleanupPrefetchToken = 0;
 
   function invalidateRestCleanupAnalysisCache() {
-    restCleanupAnalysisCache = { mode: null, perChannel: new Map() };
+    restCleanupPlanCache = new Map();
+    restCleanupPrefetchToken += 1;
+  }
+
+  // 슬라이더를 움직이기 전에, 다른 단계의 계획을 짬짬이(프레임마다 몇 ms씩) 미리 계산해 둔다.
+  function scheduleRestCleanupPrefetch() {
+    const token = ++restCleanupPrefetchToken;
+    const current = REST_CLEANUP_STEPS.indexOf(normalizeRestCleanupMode(state.restCleanup.mode));
+    const modes = REST_CLEANUP_STEPS.map((step, index) => ({ step, distance: Math.abs(index - current) }))
+      .filter((item) => item.distance > 0)
+      .sort((a, b) => a.distance - b.distance)
+      .map((item) => item.step);
+    const queue = [];
+    for (const mode of modes) for (const channel of state.channels) if (channel.notes?.length) queue.push([mode, channel]);
+    const step = () => {
+      if (token !== restCleanupPrefetchToken || !isRestCleanupWorkspaceActive()) return;
+      const startedAt = performance.now();
+      while (queue.length && performance.now() - startedAt < 8) {
+        const [mode, channel] = queue.shift();
+        planRestCleanupChannel(channel, mode);
+      }
+      if (queue.length) setTimeout(step, 16);
+    };
+    setTimeout(step, 250);
   }
 
   function getRestCleanupAnalysisByChannel(mode = state.restCleanup.mode) {
     const normalized = normalizeRestCleanupMode(mode);
-    if (restCleanupAnalysisCache.mode === normalized && restCleanupAnalysisCache.perChannel.size) {
-      return restCleanupAnalysisCache.perChannel;
-    }
     const perChannel = new Map();
     for (const channel of state.channels) {
-      perChannel.set(String(channel.id), analyzeRestCleanupChannel(channel, normalized));
+      const plan = planRestCleanupChannel(channel, normalized);
+      perChannel.set(String(channel.id), { count: plan.analysisCount, beats: plan.analysisBeats });
     }
-    restCleanupAnalysisCache = { mode: normalized, perChannel };
     return perChannel;
   }
 
@@ -18735,6 +18769,63 @@
     }
   }
 
+  // 한 채널의 쉼표 정리 계획: 분석 수치(analysisCount/Beats)와 적용할 노트 길이 변경(updates)을 함께 만든다.
+  // 노트를 직접 바꾸지 않으므로 미리보기와 적용이 같은 계산 결과를 공유한다.
+  function planRestCleanupChannel(channel, mode = state.restCleanup.mode) {
+    const key = `${mode}|${channel?.id}`;
+    const cached = restCleanupPlanCache.get(key);
+    if (cached && cached.notes === channel.notes && cached.noteCount === (channel.notes?.length || 0)) return cached;
+    const plan = { notes: channel?.notes, noteCount: channel?.notes?.length || 0, analysisCount: 0, analysisBeats: 0, count: 0, beats: 0, updates: [] };
+    if (channel?.notes?.length) {
+      const threshold = getRestCleanupThresholdBeat(mode);
+      for (const voice of partitionNotesIntoMmlVoices(channel.notes || [])) {
+        const result = runPlayerRestCleanupOnVoice(voice, mode, { parseResult: true });
+        if (result) {
+          plan.analysisCount += result.count;
+          plan.analysisBeats += result.beats;
+        }
+        let compatible = false;
+        if (result && result.count > 0 && Array.isArray(result.parsedNotes) && result.parsedNotes.length === voice.length) {
+          compatible = true;
+          for (let index = 0; index < voice.length; index += 1) {
+            if (Math.round(Number(result.parsedNotes[index]?.pitch)) !== Math.round(Number(voice[index]?.pitch))) {
+              compatible = false;
+              break;
+            }
+          }
+          if (compatible) {
+            for (let index = 0; index < voice.length; index += 1) {
+              plan.updates.push({
+                note: voice[index],
+                durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(result.parsedNotes[index].durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
+              });
+            }
+            plan.count += result.count;
+            plan.beats += result.beats;
+          }
+        } else if (result && result.count === 0) {
+          continue;
+        }
+        if (compatible) continue;
+        for (let index = 0; index + 1 < voice.length; index += 1) {
+          const current = voice[index];
+          const next = voice[index + 1];
+          const currentStart = Math.max(0, Number(current.startBeat) || 0);
+          const currentEnd = currentStart + Math.max(CONFIG.minimumNoteBeat, Number(current.durationBeat) || CONFIG.minimumNoteBeat);
+          const nextStart = Math.max(0, Number(next.startBeat) || 0);
+          const gap = nextStart - currentEnd;
+          if (!(gap > 1e-7) || (Number.isFinite(threshold) && gap > threshold + 1e-7)) continue;
+          plan.updates.push({ note: current, durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, nextStart - currentStart).toFixed(6)) });
+          plan.count += 1;
+          plan.beats += gap;
+          if (!result) { plan.analysisCount += 1; plan.analysisBeats += gap; }
+        }
+      }
+    }
+    restCleanupPlanCache.set(key, plan);
+    return plan;
+  }
+
   function analyzeRestCleanupChannel(channel, mode = state.restCleanup.mode) {
     if (!channel?.notes?.length) return { count: 0, beats: 0 };
     let count = 0;
@@ -18770,14 +18861,10 @@
   function buildRestCleanupPreviewChanges(mode = state.restCleanup.mode) {
     const changes = [];
     for (const channel of getRestCleanupChannels()) {
-      const clone = { ...channel, notes: (channel.notes || []).map((note) => ({ ...note })) };
-      applyRestCleanupToChannel(clone, mode);
-      const originalById = new Map((channel.notes || []).map((note) => [String(note.id), note]));
-      for (const note of clone.notes || []) {
-        const original = originalById.get(String(note.id));
-        if (!original) continue;
-        const before = Math.max(CONFIG.minimumNoteBeat, Number(original.durationBeat) || CONFIG.minimumNoteBeat);
-        const after = Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat);
+      for (const update of planRestCleanupChannel(channel, mode).updates) {
+        const note = update.note;
+        const before = Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat);
+        const after = Math.max(CONFIG.minimumNoteBeat, Number(update.durationBeat) || CONFIG.minimumNoteBeat);
         if (after > before + 1e-7) {
           changes.push({
             channelId: channel.id,
@@ -18823,9 +18910,14 @@
       readout.className = "rest-cleanup-notch-readout";
       track.append(ticks, input);
       host.append(track, readout);
+      let pendingSync = 0;
       input.addEventListener("input", () => {
         state.restCleanup.mode = REST_CLEANUP_STEPS[Number(input.value)] || "32";
-        syncRestCleanupDialog();
+        // 슬라이더를 끄는 동안 무거운 분석은 프레임당 한 번만(마지막 값 기준으로) 실행한다.
+        const index = Math.max(0, REST_CLEANUP_STEPS.indexOf(state.restCleanup.mode));
+        readout.textContent = labels()[index];
+        if (pendingSync) return;
+        pendingSync = requestAnimationFrame(() => { pendingSync = 0; syncRestCleanupDialog(); });
       });
       restCleanupSlider = {
         setValue(mode) {
@@ -18907,6 +18999,7 @@
     invalidateRestCleanupAnalysisCache();
     renderRestCleanupChannelList();
     syncRestCleanupDialog();
+    scheduleRestCleanupPrefetch();
     requestAnimationFrame(() => ensureRestCleanupSlider()?.focus());
     return true;
   }
@@ -18915,6 +19008,7 @@
     if (!state.restCleanup.active && (!elements.restCleanupPanel || elements.restCleanupPanel.hidden)) return false;
     state.restCleanup.active = false;
     state.restCleanup.previewChanges = [];
+    invalidateRestCleanupAnalysisCache();
     document.body.classList.remove('rest-cleanup-mode-active');
     if (!isNoteEditModeActive() && !isMeasureEditWorkspaceActive()) setSidebarEditModeTitlebar(false);
     syncWorkspaceTopbarLocks();
@@ -18934,50 +19028,9 @@
 
   function applyRestCleanupToChannel(channel, mode = state.restCleanup.mode) {
     if (!channel?.notes?.length) return { count: 0, beats: 0 };
-    let count = 0;
-    let beats = 0;
-    const voices = partitionNotesIntoMmlVoices(channel.notes || []);
-    for (const voice of voices) {
-      const result = runPlayerRestCleanupOnVoice(voice, mode, { parseResult: true });
-      if (result && result.count > 0 && Array.isArray(result.parsedNotes) && result.parsedNotes.length === voice.length) {
-        let compatible = true;
-        for (let index = 0; index < voice.length; index += 1) {
-          if (Math.round(Number(result.parsedNotes[index]?.pitch)) !== Math.round(Number(voice[index]?.pitch))) {
-            compatible = false;
-            break;
-          }
-        }
-        if (compatible) {
-          for (let index = 0; index < voice.length; index += 1) {
-            const parsedNote = result.parsedNotes[index];
-            voice[index].durationBeat = Number(Math.max(
-              CONFIG.minimumNoteBeat,
-              Number(parsedNote.durationBeat) || CONFIG.minimumNoteBeat,
-            ).toFixed(6));
-          }
-          count += result.count;
-          beats += result.beats;
-          continue;
-        }
-      } else if (result && result.count === 0) {
-        continue;
-      }
-
-      const threshold = getRestCleanupThresholdBeat(mode);
-      for (let index = 0; index + 1 < voice.length; index += 1) {
-        const current = voice[index];
-        const next = voice[index + 1];
-        const currentStart = Math.max(0, Number(current.startBeat) || 0);
-        const currentEnd = currentStart + Math.max(CONFIG.minimumNoteBeat, Number(current.durationBeat) || CONFIG.minimumNoteBeat);
-        const nextStart = Math.max(0, Number(next.startBeat) || 0);
-        const gap = nextStart - currentEnd;
-        if (!(gap > 1e-7) || (Number.isFinite(threshold) && gap > threshold + 1e-7)) continue;
-        current.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, nextStart - currentStart).toFixed(6));
-        count += 1;
-        beats += gap;
-      }
-    }
-    return { count, beats };
+    const plan = planRestCleanupChannel(channel, mode);
+    for (const update of plan.updates) update.note.durationBeat = update.durationBeat;
+    return { count: plan.count, beats: plan.beats };
   }
 
   function applyRestCleanup() {
@@ -18996,6 +19049,7 @@
       syncRestCleanupDialog();
       return false;
     }
+    invalidateRestCleanupAnalysisCache();
     clearNoteSelection();
     clearMidiSelection();
     state.channelNoteRuntime.clear();
@@ -27406,6 +27460,7 @@
     let volume = 8;
     let tiePending = false;
     let previousNote = null;
+    let chainStartPitch = null;
     let unsupportedTokenCount = 0;
     let skippedPitchCount = 0;
     let tempoOrder = 0;
@@ -27424,18 +27479,23 @@
       const adjacentTie = tiePending
         && previousNote
         && Math.abs(previousNote.startBeat + previousNote.durationBeat - startBeat) < 1e-7;
-      if (adjacentTie && previousNote.pitch === pitch) {
+      // 게임 규칙: 이어진 음은 옥타브를 무시하고 음 이름만 본다(같은 음 이름이면 타이).
+      if (adjacentTie && ((previousNote.pitch % 12) + 12) % 12 === ((pitch % 12) + 12) % 12) {
         previousNote.durationBeat += duration;
       } else {
+        // 음높이가 다른 음을 &로 이으면 슬러다: 첫 음 기준 E~D#(12반음) 창 안에서 음이름으로 음높이가 정해지고
+        // 볼륨은 첫 음의 것을 쓴다. 뒤의 음은 새로 울리지 않고 음높이만 바뀐다.
+        const slurPitch = adjacentTie && chainStartPitch != null ? window.MabiUtils.slurFoldMidi(chainStartPitch, pitch) : pitch;
+        const slurNote = adjacentTie ? { velocity: previousNote.velocity, volume: previousNote.volume } : null;
         previousNote = {
-          pitch,
+          pitch: slurPitch,
           startBeat,
           durationBeat: duration,
-          velocity,
-          volume,
+          velocity: slurNote ? slurNote.velocity : velocity,
+          volume: slurNote ? slurNote.volume : volume,
         };
-        // 음높이가 다른 음을 &로 이으면 슬러다(PMD 계열 MML과 같음): 뒤의 음은 새로 울리지 않고 음높이만 바뀐다.
         if (adjacentTie) previousNote.slur = true;
+        else chainStartPitch = pitch;
         notes.push(previousNote);
       }
       cursorBeat += duration;
@@ -28139,6 +28199,7 @@
     let octave = null;
     let velocity = null;
     let previousNote = null;
+    let chainStartPitch = null;
     const output = [];
     for (const note of notes) {
       const startBeat = Math.max(originBeat, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat));
@@ -28147,12 +28208,23 @@
         snapBeatToUnit(note.startBeat + note.durationBeat, CONFIG.minimumNoteBeat),
       );
       // 슬러: 앞 음에 바로 붙어 있고 음높이가 다른 음은 & 로 이어서 내보낸다(내보내기 옵션으로 생략 가능).
-      const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat);
+      // 게임 규칙: 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서만 음 이름으로 정해지므로, 창을 벗어나면 슬러를 끊는다.
+      // 이어진 음에는 o·v를 쓰지 않는다(게임이 이어진 동안은 무시하므로 상태도 바꾸지 않는다).
+      const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat)
+        && chainStartPitch != null
+        && window.MabiUtils.canSlurMidi(chainStartPitch, note.pitch);
       if (startBeat > cursorBeat + 1e-7) {
         output.push(...beatLengthToMmlTokens(startBeat - cursorBeat, "r"));
       }
-      if (slurredFromPrevious) output.push("&");
       previousNote = note;
+      if (slurredFromPrevious) {
+        output.push("&");
+        const slurName = MML_PITCH_NAMES[((note.pitch % 12) + 12) % 12];
+        beatLengthToMmlTokens(endBeat - startBeat, slurName).forEach((token, index) => output.push(index ? `&${token}` : token));
+        cursorBeat = endBeat;
+        continue;
+      }
+      chainStartPitch = note.pitch;
       const nextOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
       if (nextOctave !== octave) {
         output.push(`o${nextOctave}`);
@@ -34690,6 +34762,9 @@
         elements.editModeTitlebarAction.disabled = Boolean(state.midiImport.busy);
       }
     }
+    // 마디 편집 중에는 제목 옆(원래 선택 시간이 있던 자리)에 '자유 선택' 체크박스를 보여 준다.
+    const freeSelectLabel = document.getElementById("measureEditFreeSelectLabel");
+    if (freeSelectLabel) freeSelectLabel.hidden = !(active && isMeasureEditWorkspaceActive());
     if (elements.editModeTitlebarTitle) elements.editModeTitlebarTitle.textContent = active ? String(title || "") : "";
     if (elements.editModeTitlebarMeta) {
       elements.editModeTitlebarMeta.textContent = active ? String(meta || "") : "";
@@ -36517,6 +36592,25 @@
     return target instanceof Element && Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
   }
 
+  // 글자·숫자를 직접 입력하는 칸(텍스트/숫자 입력, textarea, contenteditable)만 1~7키를 가로채지 않는다.
+  // 체크박스·슬라이더·버튼·드롭다운에 포커스가 있어도 편집 간격 키는 항상 동작해야 한다.
+  function isNumericTextEntryTarget(target) {
+    return target instanceof Element && Boolean(target.closest(
+      "textarea, [contenteditable='true'], input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='button']):not([type='submit']):not([type='reset']):not([type='color']):not([type='file'])",
+    ));
+  }
+
+  // 마디 편집·쉼표 정리·볼륨 수정·자동 설정 같은 작업 화면에서도 1~7키로 편집 간격(길이)을 바꾼다.
+  function handleWorkspaceEditModeKey(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return false;
+    const noteValue = EDIT_MODE_SHORTCUTS.get(event.key);
+    if (!noteValue || isNumericTextEntryTarget(event.target)) return false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!event.repeat) setEditMode(noteValue);
+    return true;
+  }
+
   function isNativeTextSelectionTarget(target) {
     if (!(target instanceof Element)) return false;
     if (target.closest("textarea, [contenteditable='true'], [contenteditable='plaintext-only']")) return true;
@@ -36771,7 +36865,7 @@
 
   function handleEditModeShortcut(event) {
     if (isModalPopupOpen()) return false;
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || (isTextEntryTarget(event.target) && !isSelectTarget(event.target))) {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isNumericTextEntryTarget(event.target)) {
       return false;
     }
     const noteValue = EDIT_MODE_SHORTCUTS.get(event.key);

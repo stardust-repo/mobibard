@@ -1666,22 +1666,27 @@
     };
 
     let previousNote = null;
+    let chainStartMidi = null;
     for (const n of playableNotes) {
-      const adjacentSlur = Boolean(n.slur) && previousNote && previousNote.midi !== n.midi && n.startGrid === pos && previousNote.endGrid === pos;
-      let slurNow = false;
+      // 게임 규칙: 슬러로 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서만 음 이름으로 정해지므로 창을 벗어나면 잇지 않는다.
+      // 이어진 음에는 V·O를 쓰지 않는다(게임이 이어진 동안은 무시). T는 이어진 동안에도 먹으므로 & 뒤에 둔다.
+      const adjacentSlur = Boolean(n.slur) && previousNote && previousNote.midi !== n.midi && n.startGrid === pos && previousNote.endGrid === pos
+        && chainStartMidi != null && window.MabiUtils.canSlurMidi(chainStartMidi, n.midi);
+      if (n.startGrid <= pos && n.endGrid <= pos) continue;
       if (n.startGrid > pos) emitRestTo(n.startGrid);
       else {
-        const tempoBefore = tempoIndex;
+        if (adjacentSlur) out += "&";
         emitTemposAtCurrentPos();
-        // A tempo command between the notes breaks the & link, so keep the plain re-attack there.
-        if (adjacentSlur && tempoIndex === tempoBefore) slurNow = true;
       }
       if (n.endGrid <= pos) continue;
       previousNote = n;
-      if (slurNow) out += "&";
-      if (n.velocity !== volume) { out += `V${n.velocity}`; volume = n.velocity; }
-      const noteOct = Math.floor(n.midi / 12) - 1;
-      if (noteOct !== octave) { out += `O${noteOct}`; octave = noteOct; }
+      const slurNow = adjacentSlur && n.startGrid <= pos;
+      if (!slurNow) {
+        chainStartMidi = n.midi;
+        if (n.velocity !== volume) { out += `V${n.velocity}`; volume = n.velocity; }
+        const noteOct = Math.floor(n.midi / 12) - 1;
+        if (noteOct !== octave) { out += `O${noteOct}`; octave = noteOct; }
+      }
       const name = NOTE_NAMES[((n.midi % 12) + 12) % 12];
       emitNoteTo(n, name);
     }

@@ -16367,3 +16367,13 @@ body.merge-mode-active .channel-instrument-control select { pointer-events: auto
 #measureEditPanel .measure-edit-summary-row .measure-edit-range-summary { flex:1 1 auto; min-width:0; }
 #measureEditPanel .measure-edit-summary-row .measure-edit-free-select { flex:none; margin:2px 2px 0 auto; white-space:nowrap; font-size:11.5px; }
 #measureEditPanel .measure-edit-range-row:has(#measureEditDuplicateOptions:not([hidden])) .measure-edit-summary-row { grid-column:1; grid-row:1; min-width:0; flex-wrap:wrap; }
+
+/* 마디 편집: 제목 옆 자유 선택 체크박스, 피아노롤 선택 시작 시간/끝 길이 라벨, 복제 횟수 입력 폭 */
+.edit-mode-titlebar-free { display:flex; align-items:center; gap:6px; flex:none; margin-left:auto; cursor:pointer; user-select:none; white-space:nowrap; }
+.edit-mode-titlebar-free[hidden] { display:none !important; }
+.edit-mode-titlebar-free input { margin:0; width:14px; height:14px; accent-color:var(--accent); }
+.edit-mode-titlebar .edit-mode-titlebar-free span { max-width:none; color:var(--text); font-size:11.5px; font-weight:700; line-height:1; text-align:left; }
+.measure-edit-preview-length { position:absolute; right:4px; top:3px; padding:2px 5px; border-radius:4px; background:color-mix(in srgb,var(--panel) 86%,currentColor); color:var(--text); font:800 10px/1.3 sans-serif; white-space:nowrap; }
+.measure-edit-preview-narrow .measure-edit-preview-length { right:auto; left:calc(100% + 4px); }
+#measureEditPanel #measureEditDuplicateOptions .measure-edit-field { width:83px; min-width:83px; max-width:100%; margin-left:auto; }
+#measureEditPanel #measureEditDuplicateOptions .measure-edit-number-with-unit { width:100%; min-width:0; }

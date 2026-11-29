@@ -566,8 +566,20 @@
   // 내부 MIDI 번호 → N 코드 숫자 (쓸 때)
   function midiToNCode(midi) { return Number(midi) - (MIDI_C4 - nCodeC4Base); }
 
+  // 슬러(&): 게임은 이어진 음의 옥타브를 따로 받지 않고, 첫 음 기준으로 E부터 한 옥타브 위 D#까지(12반음) 안에서
+  // 음 이름만으로 음높이를 정한다. 그래서 D# 다음의 E는 한 옥타브 아래 E가, E 다음의 D#은 한 옥타브 위 D#이 된다.
+  // startMidi: 슬러가 시작된 첫 음. 반환: 그 창 안으로 접은 음. 접은 값이 원래 음과 같을 때만 슬러로 이을 수 있다.
+  function slurFoldMidi(startMidi, midi) {
+    const start = Number(startMidi);
+    const base = start - ((((start % 12) - 4) % 12 + 12) % 12);
+    return base + ((((Number(midi) % 12) - 4) % 12 + 12) % 12);
+  }
+  function canSlurMidi(startMidi, midi) { return slurFoldMidi(startMidi, midi) === Number(midi); }
+
   root.MabiUtils = Object.freeze({
     getNCodeC4Base,
+    slurFoldMidi,
+    canSlurMidi,
     setNCodeC4Base,
     nCodeToMidi,
     midiToNCode,
