@@ -6706,22 +6706,22 @@
             context.save();
             context.globalAlpha = Math.min(1, channelAlpha + 0.15);
             context.lineCap = "round";
-            context.strokeStyle = "rgba(0,0,0,.65)";
-            context.lineWidth = isActive ? 4 : 3;
+            context.strokeStyle = "rgba(120,62,0,.8)";
+            context.lineWidth = isActive ? 2.8 : 2.3;
             context.beginPath();
             context.moveTo(x1, y1);
             context.quadraticCurveTo(cx, cy, x2, y2);
             context.stroke();
             context.strokeStyle = "#ffb52e";
-            context.lineWidth = isActive ? 2.4 : 1.8;
+            context.lineWidth = isActive ? 1.4 : 1.1;
             context.beginPath();
             context.moveTo(x1, y1);
             context.quadraticCurveTo(cx, cy, x2, y2);
             context.stroke();
             context.fillStyle = "#ffb52e";
             context.beginPath();
-            context.arc(x1, y1, isActive ? 2.4 : 1.8, 0, Math.PI * 2);
-            context.arc(x2, y2, isActive ? 2.4 : 1.8, 0, Math.PI * 2);
+            context.arc(x1, y1, isActive ? 1.8 : 1.4, 0, Math.PI * 2);
+            context.arc(x2, y2, isActive ? 1.8 : 1.4, 0, Math.PI * 2);
             context.fill();
             context.restore();
           }

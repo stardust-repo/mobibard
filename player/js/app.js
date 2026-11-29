@@ -14100,7 +14100,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         ctx.globalAlpha = muted ? 0.45 : 0.95;
         ctx.strokeStyle = "#ffb52e";
         ctx.fillStyle = "#ffb52e";
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 1.5;
         ctx.lineCap = "round";
         // 앞 노트 뒤쪽 끝부분 → 이 노트 앞쪽 시작부분을 포물선으로 잇는다.
         const gap = Math.max(3, Math.min(10, h * 0.3));
@@ -14108,8 +14108,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         const y2 = yy - Math.min(gap, h * 0.5);
         const bulge = Math.max(6, Math.abs(center - prevCenter) * 0.25);
         ctx.save();
-        ctx.strokeStyle = "rgba(0, 0, 0, 0.6)";
-        ctx.lineWidth = 4.4;
+        ctx.strokeStyle = "rgba(120, 62, 0, 0.8)";
+        ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(prevCenter, y1);
         ctx.quadraticCurveTo((prevCenter + center) / 2, yy - bulge * 2, center, y2);
@@ -14120,8 +14120,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         ctx.quadraticCurveTo((prevCenter + center) / 2, yy - bulge * 2, center, y2);
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(prevCenter, y1, 2.2, 0, Math.PI * 2);
-        ctx.arc(center, y2, 2.2, 0, Math.PI * 2);
+        ctx.arc(prevCenter, y1, 1.8, 0, Math.PI * 2);
+        ctx.arc(center, y2, 1.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
