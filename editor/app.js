@@ -11,7 +11,7 @@
     maxPitch: 119, // B8
     defaultRowHeight: 12,
     baseQuarterWidth: 48,
-    zoomLevels: [0.3, 0.45, 0.6, 0.85, 1, 1.5, 2, 3.5, 5],
+    zoomLevels: [0.3, 0.4, 0.5, 0.6, 0.85, 1, 1.5, 2, 3.5, 5, 8],
     get minZoom() { return this.zoomLevels[0] ?? 1; },
     get maxZoom() { return this.zoomLevels[this.zoomLevels.length - 1] ?? 1; },
     gridMinPixelSpacing: 18,
