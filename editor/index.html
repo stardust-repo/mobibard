@@ -66,7 +66,7 @@
   document.documentElement.setAttribute("data-i18n-pending", "");
   window.__MOBIBARD_I18N_FAILSAFE__ = setTimeout(() => document.documentElement.removeAttribute("data-i18n-pending"), 3000);
   try { if (!querySelected && !storedSelected) localStorage.setItem(PREF_KEY, selected); } catch (_) {}
-  const suffix = location.protocol === "file:" ? "" : "?v=6.0.0&rev=20261201-title1";
+  const suffix = location.protocol === "file:" ? "" : "?v=6.0.0&rev=20261201-mk3";
   const writeLocale = (language) => document.write('<script src="locale/' + FILES[language] + suffix + '"></' + 'script>');
   writeLocale(DEFAULT_LANGUAGE);
   if (selected !== DEFAULT_LANGUAGE) writeLocale(selected);
@@ -105,7 +105,7 @@
   }
 })();
 </script>
-<link href="styles.css?v=6.0.0&amp;rev=20261201-ch1" rel="stylesheet"/>
+<link href="styles.css?v=6.0.0&amp;rev=20261201-mk2" rel="stylesheet"/>
 <link href="../plugins/common/site-navigation.css?v=20260923-discord-hue1" rel="stylesheet"/><link href="../plugins/common/soundbank-stack.css?v=20261120-12" rel="stylesheet"/>
 <link href="../plugins/common/supported-files-ui.css?v=5.1.0&amp;rev=20260823-final25" rel="stylesheet"/>
 </head>
@@ -711,7 +711,7 @@
 </div>
 <div class="popup-backdrop" hidden="" id="timelineFadeBackdrop">
 <section aria-label="페이드 인/아웃 설정" data-i18n-aria-label="timeline.fade_settings" aria-modal="true" class="tempo-editor-dialog fade-editor-dialog" id="timelineFadeDialog" role="dialog">
-<div class="tempo-editor-header"><div><strong data-i18n="timeline.fade_settings">페이드 인/아웃 설정</strong><span id="timelineFadePosition">0:00.000</span></div><button aria-label="닫기" data-i18n-aria-label="close" class="channel-mute-close" id="timelineFadeCloseButton" type="button">×</button></div>
+<div class="tempo-editor-header"><div><strong id="timelineFadeTitle" data-i18n="timeline.fade_settings">페이드 인/아웃 설정</strong><span id="timelineFadePosition">0:00.000</span></div><button aria-label="닫기" data-i18n-aria-label="close" class="channel-mute-close" id="timelineFadeCloseButton" type="button">×</button></div>
 <div class="fade-editor-options">
 <div class="fade-editor-option-row"><span data-i18n="timeline.fade_type">종류</span><div class="fade-editor-type-checks"><label class="fade-editor-check"><input checked id="timelineFadeTypeIn" type="checkbox"/><span data-i18n="timeline.fade_in">페이드 인</span></label><label class="fade-editor-check"><input id="timelineFadeTypeOut" type="checkbox"/><span data-i18n="timeline.fade_out">페이드 아웃</span></label></div></div>
 <label class="fade-editor-option-row"><span data-i18n="timeline.fade_duration">지속 시간</span><span class="fade-editor-number"><input id="timelineFadeDuration" inputmode="decimal" step="0.5" type="number" value="2.0"/><small data-i18n="ui.sec">초</small></span></label>
@@ -720,9 +720,16 @@
 <div class="tempo-editor-actions fade-editor-actions"><button class="danger-button" hidden="" id="timelineFadeDeleteButton" type="button" data-i18n="action.delete">삭제</button><span></span><button id="timelineFadeCancelButton" type="button" data-i18n="cancel">취소</button><button id="timelineFadeApplyButton" type="button" data-i18n="action.apply">적용</button></div>
 </section>
 </div>
+<div class="popup-backdrop" hidden="" id="timelineMarkerBackdrop">
+<section aria-label="마커 설정" data-i18n-aria-label="timeline.marker_settings" aria-modal="true" class="tempo-editor-dialog timeline-marker-dialog" id="timelineMarkerDialog" role="dialog">
+<div class="tempo-editor-header"><div><strong id="timelineMarkerTitle" data-i18n="timeline.marker_settings">마커 설정</strong><span id="timelineMarkerPosition">0.000</span></div><button aria-label="닫기" data-i18n-aria-label="close" class="channel-mute-close" id="timelineMarkerCloseButton" type="button">×</button></div>
+<div class="timeline-marker-field"><input id="timelineMarkerText" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="메모를 입력하세요" data-i18n-placeholder="timeline.marker_placeholder" aria-label="마커 메모" data-i18n-aria-label="timeline.marker_settings"/></div>
+<div class="tempo-editor-actions"><button class="danger-button" hidden="" id="timelineMarkerDeleteButton" type="button" data-i18n="action.delete">삭제</button><span></span><button id="timelineMarkerCancelButton" type="button" data-i18n="cancel">취소</button><button id="timelineMarkerApplyButton" type="button" data-i18n="action.apply">적용</button></div>
+</section>
+</div>
 <div class="popup-backdrop" hidden="" id="timeSignatureBackdrop">
 <section aria-label="박자표 설정" data-i18n-aria-label="timeline.time_signature_settings" aria-modal="true" class="tempo-editor-dialog time-signature-dialog" id="timeSignatureDialog" role="dialog">
-<div class="tempo-editor-header"><div><strong data-i18n="timeline.time_signature_settings">박자표 설정</strong><span id="timeSignaturePosition">0.000</span></div><button aria-label="닫기" data-i18n-aria-label="close" class="channel-mute-close" id="timeSignatureCloseButton" type="button">×</button></div>
+<div class="tempo-editor-header"><div><strong id="timeSignatureTitle" data-i18n="timeline.time_signature_settings">박자표 설정</strong><span id="timeSignaturePosition">0.000</span></div><button aria-label="닫기" data-i18n-aria-label="close" class="channel-mute-close" id="timeSignatureCloseButton" type="button">×</button></div>
 <div class="time-signature-editor-field">
 <div class="time-signature-number-stepper">
 <input id="timeSignatureNumerator" aria-label="박자표 분자" data-i18n-aria-label="timeline.time_signature_numerator" inputmode="numeric" min="1" max="64" step="1" type="number" value="4"/>
@@ -888,7 +895,7 @@
 <script src="../plugins/google/firebase-analytics.js?v=5.1.0&amp;rev=20260907-i18n-ready1" type="module"></script>
 <script src="js/item-tree.js?rev=20261003-unified-tree-v1"></script>
 <script src="../plugins/ai/wave2midi/wave2midi.js?v=2.1.0&amp;rev=npu1"></script>
-<script src="app.js?v=6.0.0&amp;rev=20261201-th1"></script>
+<script src="app.js?v=6.0.0&amp;rev=20261201-mk2"></script>
 <script src="js/account-drive.js?v=6.0.0&amp;rev=20261130-spsync1" type="module"></script>
 </body>
 </html>

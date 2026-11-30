@@ -637,6 +637,13 @@
     timelineFadeDeleteButton: document.querySelector("#timelineFadeDeleteButton"),
     timelineFadeApplyButton: document.querySelector("#timelineFadeApplyButton"),
     timeSignatureBackdrop: document.querySelector("#timeSignatureBackdrop"),
+    timelineMarkerBackdrop: document.querySelector("#timelineMarkerBackdrop"),
+    timelineMarkerPosition: document.querySelector("#timelineMarkerPosition"),
+    timelineMarkerText: document.querySelector("#timelineMarkerText"),
+    timelineMarkerCloseButton: document.querySelector("#timelineMarkerCloseButton"),
+    timelineMarkerCancelButton: document.querySelector("#timelineMarkerCancelButton"),
+    timelineMarkerDeleteButton: document.querySelector("#timelineMarkerDeleteButton"),
+    timelineMarkerApplyButton: document.querySelector("#timelineMarkerApplyButton"),
     timeSignaturePosition: document.querySelector("#timeSignaturePosition"),
     timeSignatureNumerator: document.querySelector("#timeSignatureNumerator"),
     timeSignatureNumeratorUp: document.querySelector("#timeSignatureNumeratorUp"),
@@ -655,6 +662,9 @@
     tempoEditorCloseButton: document.querySelector("#tempoEditorCloseButton"),
     tempoEditorCancelButton: document.querySelector("#tempoEditorCancelButton"),
     tempoEditorApplyButton: document.querySelector("#tempoEditorApplyButton"),
+    timelineFadeTitle: document.querySelector("#timelineFadeTitle"),
+    timeSignatureTitle: document.querySelector("#timeSignatureTitle"),
+    timelineMarkerTitle: document.querySelector("#timelineMarkerTitle"),
     tempoEditorDeleteButton: document.querySelector("#tempoEditorDeleteButton"),
     tempoSimplifyBackdrop: document.querySelector("#tempoSimplifyBackdrop"),
     tempoSimplifyThresholdInput: document.querySelector("#tempoSimplifyThresholdInput"),
@@ -819,6 +829,9 @@
     nextTimeSignatureId: 2,
     timelineParts: [],
     nextTimelinePartId: 1,
+    timelineMarkers: [],
+    nextTimelineMarkerId: 1,
+    timelineMarkerEditor: { markerId: null, beat: 0 },
     playbackRange: { startBeat: null, endBeat: null },
     playbackLoopEnabled: false,
     autoPart: { targetChars: 2400, searchRangePercent: 50, plan: null, active: false, selectedChannelIds: new Set(), restoreSidebarTab: null, restoreSidebarCollapsed: false },
@@ -829,6 +842,7 @@
     tempoTouchTap: null,
     timeSignatureDrag: null,
     timelinePartDrag: null,
+    timelineMarkerDrag: null,
     playbackRangeDrag: null,
     fadeDrag: null,
     fadeTouchTap: null,
@@ -1721,6 +1735,62 @@
 
   function getNextTimelinePartId() {
     return Math.max(state.nextTimelinePartId || 1, getSortedTimelineParts().reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1);
+  }
+
+  // ---- 타임라인 마커: 짧은 메모. 타임라인 맨 위 줄에 밝은 회색 상자로 보인다. ----
+  const TIMELINE_MARKER_MAX_LENGTH = 80;
+  function normalizeTimelineMarkerEvent(value, fallbackId = 1) {
+    return {
+      id: Math.max(1, Math.round(Number(value?.id) || fallbackId)),
+      beat: Number(Math.max(0, Number(value?.beat) || 0).toFixed(6)),
+      text: String(value?.text ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, TIMELINE_MARKER_MAX_LENGTH),
+    };
+  }
+
+  function normalizeTimelineMarkers(value = state.timelineMarkers) {
+    const source = Array.isArray(value) ? value : [];
+    const byBeat = new Map();
+    let fallbackId = 1;
+    for (const raw of source) {
+      const item = normalizeTimelineMarkerEvent(raw, fallbackId++);
+      if (!item.text) continue;
+      byBeat.set(item.beat.toFixed(6), item);
+    }
+    return [...byBeat.values()].sort((a, b) => a.beat - b.beat || a.id - b.id);
+  }
+
+  function getSortedTimelineMarkers() {
+    return normalizeTimelineMarkers();
+  }
+
+  function getNextTimelineMarkerId() {
+    return Math.max(state.nextTimelineMarkerId || 1, getSortedTimelineMarkers().reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1);
+  }
+
+  function getTimelineMarkerAtBeat(beat, tolerance = CONFIG.minimumNoteBeat / 2 + 1e-7) {
+    const target = Math.max(0, Number(beat) || 0);
+    return getSortedTimelineMarkers().find((marker) => Math.abs(marker.beat - target) <= tolerance) || null;
+  }
+
+  function shiftTimelineMarkersForInsert(cursorBeat, amountBeats) {
+    const cursor = Math.max(0, Number(cursorBeat) || 0);
+    const amount = Math.max(0, Number(amountBeats) || 0);
+    if (!(amount > 0)) return;
+    state.timelineMarkers = normalizeTimelineMarkers(getSortedTimelineMarkers().map((marker) => (
+      marker.beat > cursor + 1e-7 ? { ...marker, beat: Number((marker.beat + amount).toFixed(6)) } : marker
+    )));
+  }
+
+  function shiftTimelineMarkersForDelete(cursorBeat, amountBeats) {
+    const cursor = Math.max(0, Number(cursorBeat) || 0);
+    const amount = Math.max(0, Number(amountBeats) || 0);
+    if (!(amount > 0)) return;
+    const cutEnd = cursor + amount;
+    state.timelineMarkers = normalizeTimelineMarkers(getSortedTimelineMarkers().flatMap((marker) => {
+      if (marker.beat >= cursor - 1e-7 && marker.beat < cutEnd - 1e-7) return [];
+      if (marker.beat >= cutEnd - 1e-7) return [{ ...marker, beat: Number(Math.max(0, marker.beat - amount).toFixed(6)) }];
+      return [marker];
+    }));
   }
 
   function getTimelinePartMarkerAtBeat(beat, tolerance = CONFIG.minimumNoteBeat / 2 + 1e-7) {
@@ -3447,6 +3517,7 @@
       shiftTimelineFadesForInsert(range.endBeat, totalInsert);
       shiftTimeSignaturesForInsert(range.endBeat, totalInsert);
       shiftTimelinePartsForInsert(range.endBeat, totalInsert);
+      shiftTimelineMarkersForInsert(range.endBeat, totalInsert);
       shiftPlaybackRangeForInsert(range.endBeat, totalInsert);
     }
     for (let rep = 0; rep < count; rep++) {
@@ -7740,6 +7811,107 @@
     return { lineX, label, labelX, labelY: lane.thirdY, labelWidth, labelHeight: lane.labelHeight };
   }
 
+  let timelineMarkerMeasureContext = null;
+  function measureTimelineMarkerText(text) {
+    if (!timelineMarkerMeasureContext) timelineMarkerMeasureContext = document.createElement("canvas").getContext("2d");
+    timelineMarkerMeasureContext.font = TIMELINE_MARKER_FONT;
+    return timelineMarkerMeasureContext.measureText(String(text || "")).width;
+  }
+  const TIMELINE_MARKER_FONT = "600 11px sans-serif";
+
+  // 상자는 마커 위치에서 시작하고 최대 240px까지 넓어진다(넘치면 … 로 자른다). 뒤쪽 마커일수록 위에 그린다.
+  function getTimelineMarkerScreenGeometry(marker, nextMarker = null) {
+    const scrollLeft = elements.rollViewport.scrollLeft;
+    const lineX = Math.round(beatToX(Number(marker?.beat) || 0) - scrollLeft) + 0.5;
+    const lane = getTimelineLaneLayout();
+    void nextMarker;
+    // 깃발처럼 상자의 왼쪽 끝이 마커 위치(세로선)에 붙는다.
+    const labelX = lineX - 0.5;
+    const text = String(marker?.text || "");
+    const fullWidth = Math.ceil(measureTimelineMarkerText(text)) + 14;
+    const labelWidth = Math.max(18, Math.min(fullWidth, 240));
+    const labelHeight = lane.labelHeight;
+    const labelY = Math.max(1, Math.round((lane.rowHeight - labelHeight) / 2));
+    return { lineX, labelX, labelY, labelWidth, labelHeight, text, truncated: labelWidth < fullWidth };
+  }
+
+  function fitTimelineMarkerText(text, maxWidth) {
+    const source = String(text || "");
+    if (measureTimelineMarkerText(source) <= maxWidth) return source;
+    let lo = 0, hi = source.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (measureTimelineMarkerText(source.slice(0, mid) + "…") <= maxWidth) lo = mid; else hi = mid - 1;
+    }
+    return lo > 0 ? source.slice(0, lo) + "…" : "";
+  }
+
+  function getVisibleTimelineMarkerGeometries(width = elements.timelineCanvas.clientWidth) {
+    const markers = getSortedTimelineMarkers();
+    const list = [];
+    for (let i = 0; i < markers.length; i += 1) {
+      const geometry = getTimelineMarkerScreenGeometry(markers[i], markers[i + 1] || null);
+      if (geometry.labelX + geometry.labelWidth < -8 || geometry.lineX > width + 8) continue;
+      list.push({ marker: markers[i], geometry });
+    }
+    return list;
+  }
+
+  function drawTimelineMarkers(context, width, height) {
+    const items = getVisibleTimelineMarkerGeometries(width);
+    if (!items.length) return;
+    context.save();
+    context.font = TIMELINE_MARKER_FONT;
+    context.textBaseline = "middle";
+    const dark = state.theme !== "light";
+    const draggingId = state.timelineMarkerDrag?.moved ? String(state.timelineMarkerDrag.markerId) : "";
+    for (const { marker, geometry } of items) {
+      const active = draggingId && String(marker.id) === draggingId;
+      // 마커 위치: 타임라인 전체 높이의 세로선 + 깃발 모양 상자(왼쪽 아래 모서리가 뾰족하게 선에 붙음)
+      context.strokeStyle = dark ? "rgba(255,255,255,.78)" : "rgba(0,0,0,.72)";
+      context.lineWidth = active ? 2 : 1.5;
+      context.beginPath();
+      context.moveTo(geometry.lineX, geometry.labelY);
+      context.lineTo(geometry.lineX, height);
+      context.stroke();
+      const x = Math.round(geometry.labelX), y = geometry.labelY, w = geometry.labelWidth, h = geometry.labelHeight, r = 3;
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(x + w - r, y);
+      context.quadraticCurveTo(x + w, y, x + w, y + r);
+      context.lineTo(x + w, y + h - r);
+      context.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      context.lineTo(x + 5, y + h);
+      context.lineTo(x, y + h + 4);
+      context.closePath();
+      context.fillStyle = active ? "rgba(0,0,0,.82)" : "rgba(0,0,0,.66)";
+      context.fill();
+      if (dark) { context.strokeStyle = "rgba(255,255,255,.35)"; context.lineWidth = 1; context.stroke(); }
+      const label = fitTimelineMarkerText(geometry.text, geometry.labelWidth - 11);
+      if (!label) continue;
+      context.fillStyle = "#ffffff";
+      context.fillText(label, x + 6, y + h / 2 + 0.5);
+    }
+    context.restore();
+  }
+
+  function findTimelineMarkerFromPointer(event) {
+    if (!event || typeof event.clientX !== "number") return null;
+    const rect = elements.timelineCanvas.getBoundingClientRect();
+    const pointerX = event.clientX - rect.left;
+    const pointerY = event.clientY - rect.top;
+    const touchLike = event.pointerType === "touch" || event.pointerType === "pen";
+    const padding = touchLike ? 6 : 2;
+    let found = null;
+    for (const { marker, geometry } of getVisibleTimelineMarkerGeometries()) {
+      if (pointerX >= geometry.labelX - padding - 2
+        && pointerX <= geometry.labelX + geometry.labelWidth + padding
+        && pointerY >= geometry.labelY - padding
+        && pointerY <= geometry.labelY + geometry.labelHeight + 4 + padding) found = marker;
+    }
+    return found;
+  }
+
   function getTimelinePartMarkerScreenGeometry(part) {
     const partBeat = Number(part?.beat) || 0;
     const lineX = Math.round(beatToX(partBeat) - elements.rollViewport.scrollLeft) + 0.5;
@@ -8460,6 +8632,7 @@
       context.fillText(label, x + 4, lane.measureY);
     }
     context.textBaseline = "alphabetic";
+    drawTimelineMarkers(context, width, height);
 
     for (const { marker } of visibleTimeSignatureMarkers) {
       // Match the part badge's crisp translucent-fill + strong-outline treatment.
@@ -8569,6 +8742,11 @@
   }
 
   function handleTimelineHover(event) {
+    const timelineMarker = findTimelineMarkerFromPointer(event);
+    if (timelineMarker) {
+      showTimelineHoverTooltip(event, timelineMarker.beat, timelineMarker.text);
+      return;
+    }
     const signature = findTimeSignatureMarkerFromPointer(event);
     if (signature) {
       showTimelineHoverTooltip(
@@ -9177,6 +9355,13 @@
     const rawBeat = timelineRawBeatFromPointer(event);
     if (rawBeat < 0) return;
     const playbackRangeMarker = findPlaybackRangeMarkerFromPointer(event);
+    const timelineMarker = playbackRangeMarker ? null : findTimelineMarkerFromPointer(event);
+    if (timelineMarker) {
+      seekPlayheadBeat(timelineMarker.beat);
+      openTimelineMarkerDialog(timelineMarker.beat, timelineMarker);
+      event.preventDefault();
+      return;
+    }
     const timeSignature = playbackRangeMarker ? null : findTimeSignatureMarkerFromPointer(event);
     const timelinePart = playbackRangeMarker || timeSignature ? null : findTimelinePartMarkerFromPointer(event);
     const fade = timeSignature || timelinePart ? null : findTimelineFadeMarkerFromPointer(event);
@@ -9233,11 +9418,30 @@
     }
     const rawBeat = timelineRawBeatFromPointer(event);
     const playbackRangeMarker = rawBeat >= 0 ? findPlaybackRangeMarkerFromPointer(event) : null;
-    const timeSignature = rawBeat >= 0 && !playbackRangeMarker ? findTimeSignatureMarkerFromPointer(event) : null;
-    const timelinePart = rawBeat >= 0 && !timeSignature ? findTimelinePartMarkerFromPointer(event) : null;
-    const fade = rawBeat >= 0 && !timeSignature && !timelinePart ? findTimelineFadeMarkerFromPointer(event) : null;
-    const tempo = rawBeat >= 0 && !timeSignature && !timelinePart && !fade ? findTempoMarkerFromPointer(event) : null;
+    const timelineMarker = rawBeat >= 0 && !playbackRangeMarker ? findTimelineMarkerFromPointer(event) : null;
+    const timeSignature = rawBeat >= 0 && !playbackRangeMarker && !timelineMarker ? findTimeSignatureMarkerFromPointer(event) : null;
+    const timelinePart = rawBeat >= 0 && !timeSignature && !timelineMarker ? findTimelinePartMarkerFromPointer(event) : null;
+    const fade = rawBeat >= 0 && !timeSignature && !timelinePart && !timelineMarker ? findTimelineFadeMarkerFromPointer(event) : null;
+    const tempo = rawBeat >= 0 && !timeSignature && !timelinePart && !fade && !timelineMarker ? findTempoMarkerFromPointer(event) : null;
     const touchLike = event.pointerType === "touch" || event.pointerType === "pen";
+
+    if (timelineMarker) {
+      setPlayheadBeat(timelineMarker.beat, { stop: true });
+      state.timelineMarkerDrag = {
+        pointerId: event.pointerId,
+        markerId: timelineMarker.id,
+        originalBeat: timelineMarker.beat,
+        moved: false,
+        pointerType: event.pointerType || "mouse",
+        startX: event.clientX,
+        startY: event.clientY,
+        dragStarted: !touchLike,
+      };
+      trySetPointerCapture(elements.timelineCanvas, event.pointerId);
+      elements.timelineCanvas.style.cursor = touchLike ? "pointer" : "ew-resize";
+      event.preventDefault();
+      return;
+    }
 
     if (playbackRangeMarker) {
       setPlayheadBeat(playbackRangeMarker.beat, { stop: true });
@@ -9375,6 +9579,32 @@
         state.playbackRange = normalizePlaybackRange(range);
         drag.moved = true;
         refreshPlaybackRangeVisuals();
+      }
+      event.preventDefault();
+      return;
+    }
+
+    if (state.timelineMarkerDrag?.pointerId === event.pointerId) {
+      const drag = state.timelineMarkerDrag;
+      const touchLike = drag.pointerType === "touch" || drag.pointerType === "pen";
+      if (touchLike && !drag.dragStarted) {
+        const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+        if (distance <= CONFIG.longPressMoveTolerance) { event.preventDefault(); return; }
+        drag.dragStarted = true;
+        elements.timelineCanvas.style.cursor = "ew-resize";
+      }
+      scrollTimelineDuringDrag(event);
+      const current = getSortedTimelineMarkers().find((item) => String(item.id) === String(drag.markerId));
+      if (!current) { event.preventDefault(); return; }
+      const targetBeat = clamp(timelineBeatFromPointer(event), 0, getTotalBeats());
+      const occupied = getSortedTimelineMarkers().some((item) => String(item.id) !== String(drag.markerId) && Math.abs(Number(item.beat) - targetBeat) <= 1e-7);
+      if (!occupied && Math.abs(current.beat - targetBeat) > 1e-7) {
+        state.timelineMarkers = normalizeTimelineMarkers(getSortedTimelineMarkers().map((item) => (
+          String(item.id) === String(drag.markerId) ? { ...item, beat: Number(targetBeat.toFixed(6)) } : item
+        )));
+        drag.moved = true;
+        setPlayheadBeat(targetBeat, { stop: true });
+        drawTimeline();
       }
       event.preventDefault();
       return;
@@ -9566,6 +9796,34 @@
       if (moved) {
         markDirty(i18nText("history.playback_range"));
         refreshPlaybackRangeVisuals({ defer: true });
+      }
+      return;
+    }
+
+    if (state.timelineMarkerDrag?.pointerId === event.pointerId) {
+      const drag = state.timelineMarkerDrag;
+      const moved = drag.moved;
+      const touchLike = drag.pointerType === "touch" || drag.pointerType === "pen";
+      const current = getSortedTimelineMarkers().find((item) => String(item.id) === String(drag.markerId));
+      state.timelineMarkerDrag = null;
+      elements.timelineCanvas.style.cursor = "default";
+      try { elements.timelineCanvas.releasePointerCapture(event.pointerId); } catch {}
+      if (event.type === "pointercancel") {
+        if (moved) {
+          state.timelineMarkers = normalizeTimelineMarkers(getSortedTimelineMarkers().map((item) => (
+            String(item.id) === String(drag.markerId) ? { ...item, beat: Number(drag.originalBeat.toFixed(6)) } : item
+          )));
+        }
+        drawTimeline();
+        return;
+      }
+      if (moved) {
+        markDirty(i18nText("history.marker"));
+        state.timelineBeats = Math.max(getTotalBeats(), (current?.beat || 0) + CONFIG.minimumNoteBeat);
+        drawTimeline();
+      } else {
+        drawTimeline();
+        if (touchLike && current) openTimelineMarkerDialog(current.beat, current);
       }
       return;
     }
@@ -15023,7 +15281,7 @@
   // 취소/닫기 때 그대로 되돌리고, 추가/새로 열기는 되돌린 뒤 기존 불러오기 경로로 정상 적용합니다.
   const IMPORT_PREVIEW_VALUE_KEYS = [
     "channels", "channelGroups", "nextChannelGroupId", "nextNoteId", "tempos", "nextTempoId",
-    "timeSignatures", "nextTimeSignatureId", "timelineParts", "nextTimelinePartId", "timelineFades",
+    "timeSignatures", "nextTimeSignatureId", "timelineParts", "nextTimelinePartId", "timelineMarkers", "nextTimelineMarkerId", "timelineFades",
     "playbackRange", "audioClips", "channelTreeLayout", "activeChannel", "activePanel",
     "activeAudioClipId", "projectName", "loadedFileName", "timelineBeats", "selectedChannelGroupId",
   ];
@@ -15365,6 +15623,7 @@
     state.tempos = openNew ? createDefaultTempos() : state.tempos.slice();
     state.timeSignatures = openNew ? createDefaultTimeSignatures() : state.timeSignatures.slice();
     state.timelineParts = openNew ? [] : state.timelineParts.slice();
+    state.timelineMarkers = openNew ? [] : (state.timelineMarkers || []).slice();
     state.timelineFades = openNew ? [] : (state.timelineFades || []).slice();
     state.audioClips = openNew ? [] : state.audioClips.slice();
     state.playbackRange = openNew ? { startBeat: null, endBeat: null } : { ...state.playbackRange };
@@ -19245,6 +19504,8 @@
       tempos: state.tempos.map((tempo) => ({ ...tempo })),
       timeSignatures: getSortedTimeSignatures().map((signature) => ({ ...signature })),
       timelineParts: getSortedTimelineParts().map((part) => ({ ...part })),
+      timelineMarkers: getSortedTimelineMarkers().map((marker) => ({ ...marker })),
+      nextTimelineMarkerId: state.nextTimelineMarkerId,
       playbackRange: normalizePlaybackRange(),
       playbackLoopEnabled: Boolean(state.playbackLoopEnabled),
       timelineFades: normalizeTimelineFades(),
@@ -19950,6 +20211,8 @@
       state.nextTimeSignatureId = Math.max(2, Number(data.nextTimeSignatureId) || 2, state.timeSignatures.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1);
       state.timelineParts = normalizeTimelineParts(data.timelineParts || state.timelineParts);
       state.nextTimelinePartId = Math.max(1, Number(data.nextTimelinePartId) || 1, state.timelineParts.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1);
+      state.timelineMarkers = normalizeTimelineMarkers(data.timelineMarkers || []);
+      state.nextTimelineMarkerId = Math.max(1, Number(data.nextTimelineMarkerId) || 1, state.timelineMarkers.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1);
       state.playbackRange = normalizePlaybackRange(data.playbackRange || state.playbackRange);
       state.playbackLoopEnabled = Boolean(data.playbackLoopEnabled);
       updateLoopPlaybackButton();
@@ -30243,6 +30506,7 @@
     shiftTimelineFadesForInsert(cursor, amount);
     shiftTimeSignaturesForInsert(cursor, amount);
     shiftTimelinePartsForInsert(cursor, amount);
+    shiftTimelineMarkersForInsert(cursor, amount);
     shiftPlaybackRangeForInsert(cursor, amount);
     state.timelineBeats = Math.max(getTotalBeats() + amount, getPersistentContentEndBeat() + getSnapBeat());
     ensureTimelineFitsViewport();
@@ -30320,6 +30584,7 @@
     shiftTimelineFadesForDelete(cursor, amount);
     shiftTimeSignaturesForDelete(cursor, amount);
     shiftTimelinePartsForDelete(cursor, amount);
+    shiftTimelineMarkersForDelete(cursor, amount);
     shiftPlaybackRangeForDelete(cursor, amount);
     state.timelineBeats = Math.max(CONFIG.beatsPerMeasure, getTotalBeats() - amount);
     shrinkTimelineToContent();
@@ -30487,6 +30752,7 @@
     setTimelineFadeTypeControls(source?.type || "in");
     if (elements.timelineFadeDuration) elements.timelineFadeDuration.value = normalizeTimelineFadeSeconds(source?.durationSeconds, 2).toFixed(1);
     if (elements.timelineFadeDeleteButton) elements.timelineFadeDeleteButton.hidden = !source;
+    setTimelineDialogMode(elements.timelineFadeTitle, elements.timelineFadeApplyButton, !source, "timeline.fade_add", "timeline.fade_change");
     elements.timelineFadeBackdrop.hidden = false;
     requestAnimationFrame(() => elements.timelineFadeDuration?.focus());
     return true;
@@ -30561,6 +30827,7 @@
     setTimeSignatureNumeratorInput(inherited?.numerator || 4);
     if (elements.timeSignatureDenominator) elements.timeSignatureDenominator.value = String(inherited?.denominator || 4);
     if (elements.timeSignatureDeleteButton) elements.timeSignatureDeleteButton.hidden = !exactSource || Boolean(exactSource.fixed);
+    setTimelineDialogMode(elements.timeSignatureTitle, elements.timeSignatureApplyButton, !exactSource, "timeline.time_signature_add", "timeline.time_signature_change");
     elements.timeSignatureBackdrop.hidden = false;
     requestAnimationFrame(() => elements.timeSignatureNumerator?.focus());
     return true;
@@ -30617,6 +30884,78 @@
     markDirty(i18nText("history.time_signature"));
     resizeAndDraw(); updateChannelInfo();
     showToast(i18nText("timeline.time_signature_delete_all_done", [count]));
+    return true;
+  }
+
+  // 타임라인 이벤트 팝업: 새로 넣을 때는 "… 추가"/[추가], 있는 것을 고칠 때는 "… 수정"/[수정]으로 맞춘다.
+  function setTimelineDialogMode(titleElement, applyButton, adding, addKey, editKey) {
+    if (titleElement) titleElement.textContent = i18nText(adding ? addKey : editKey);
+    if (applyButton) applyButton.textContent = i18nText(adding ? "timeline.dialog_add" : "timeline.dialog_edit");
+  }
+
+  function openTimelineMarkerDialog(contextBeat = state.playhead.beat, sourceMarker = null) {
+    if (!elements.timelineMarkerBackdrop) return false;
+    if (isTimelinePopupBlockedByWorkspace()) return false;
+    const beat = snapBeatToUnit(Math.max(0, Number(contextBeat) || 0), CONFIG.minimumNoteBeat);
+    const existing = sourceMarker ? normalizeTimelineMarkerEvent(sourceMarker, sourceMarker.id || 1) : getTimelineMarkerAtBeat(beat);
+    state.timelineMarkerEditor = { markerId: existing?.id ?? null, beat: existing?.beat ?? beat };
+    if (elements.timelineMarkerPosition) elements.timelineMarkerPosition.textContent = formatSeconds(beatToSeconds(state.timelineMarkerEditor.beat));
+    if (elements.timelineMarkerText) elements.timelineMarkerText.value = existing?.text || "";
+    if (elements.timelineMarkerDeleteButton) elements.timelineMarkerDeleteButton.hidden = !existing;
+    setTimelineDialogMode(elements.timelineMarkerTitle, elements.timelineMarkerApplyButton, !existing, "timeline.marker_add", "timeline.marker_change");
+    elements.timelineMarkerBackdrop.hidden = false;
+    requestAnimationFrame(() => { elements.timelineMarkerText?.focus(); elements.timelineMarkerText?.select(); });
+    return true;
+  }
+
+  function closeTimelineMarkerDialog() {
+    if (elements.timelineMarkerBackdrop) elements.timelineMarkerBackdrop.hidden = true;
+    state.timelineMarkerEditor = { markerId: null, beat: 0 };
+  }
+
+  function applyTimelineMarkerDialog() {
+    const editor = state.timelineMarkerEditor || { markerId: null, beat: 0 };
+    const text = String(elements.timelineMarkerText?.value || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, TIMELINE_MARKER_MAX_LENGTH);
+    const current = editor.markerId == null ? null : getSortedTimelineMarkers().find((item) => String(item.id) === String(editor.markerId));
+    if (!text) {
+      // 내용을 비우고 적용하면 지웁니다.
+      if (current) return deleteTimelineMarkerById(current.id, { closeDialog: true });
+      closeTimelineMarkerDialog();
+      return false;
+    }
+    const id = current?.id || getNextTimelineMarkerId();
+    const next = normalizeTimelineMarkerEvent({ id, beat: current?.beat ?? editor.beat, text }, id);
+    const before = JSON.stringify(getSortedTimelineMarkers());
+    const remaining = getSortedTimelineMarkers().filter((item) => String(item.id) !== String(current?.id) && Math.abs(item.beat - next.beat) > 1e-7);
+    state.timelineMarkers = normalizeTimelineMarkers([...remaining, next]);
+    state.nextTimelineMarkerId = Math.max(state.nextTimelineMarkerId || 1, next.id + 1);
+    state.timelineBeats = Math.max(getTotalBeats(), next.beat + CONFIG.minimumNoteBeat);
+    closeTimelineMarkerDialog();
+    if (JSON.stringify(state.timelineMarkers) === before) return false;
+    markDirty(i18nText("history.marker"));
+    resizeAndDraw();
+    showToast(i18nText("timeline.marker_applied"));
+    return true;
+  }
+
+  function deleteTimelineMarkerById(id, { closeDialog = false } = {}) {
+    const target = getSortedTimelineMarkers().find((item) => String(item.id) === String(id));
+    if (closeDialog) closeTimelineMarkerDialog();
+    if (!target) return false;
+    state.timelineMarkers = normalizeTimelineMarkers(getSortedTimelineMarkers().filter((item) => String(item.id) !== String(id)));
+    markDirty(i18nText("history.marker"));
+    resizeAndDraw();
+    showToast(i18nText("timeline.marker_deleted"));
+    return true;
+  }
+
+  function deleteAllTimelineMarkers() {
+    const count = getSortedTimelineMarkers().length;
+    if (!count) { showToast(i18nText("timeline.marker_delete_all_none")); return false; }
+    state.timelineMarkers = [];
+    markDirty(i18nText("history.marker"));
+    resizeAndDraw();
+    showToast(i18nText("timeline.marker_delete_all_done", [count]));
     return true;
   }
 
@@ -30807,7 +31146,7 @@
       // blocks an unchanged value.
       originalBpm: adding ? null : tempo.bpm,
     };
-    elements.tempoEditorTitle.textContent = adding ? "템포 추가" : "템포 수정";
+    setTimelineDialogMode(elements.tempoEditorTitle, elements.tempoEditorApplyButton, adding, "timeline.add_tempo_measure", "tempo.change");
     elements.tempoEditorPosition.textContent = formatSeconds(beatToSeconds(targetBeat));
     elements.tempoBpmInput.value = String(adding ? getTempoAtBeat(targetBeat) : tempo.bpm);
     if (elements.tempoRecalcNotesCheckbox) elements.tempoRecalcNotesCheckbox.checked = false;
@@ -32680,6 +33019,8 @@
       tempos: state.tempos.map((tempo) => ({ ...tempo })),
       timeSignatures: getSortedTimeSignatures().map((signature) => ({ ...signature })),
       timelineParts: getSortedTimelineParts().map((part) => ({ ...part })),
+      timelineMarkers: getSortedTimelineMarkers().map((marker) => ({ ...marker })),
+      nextTimelineMarkerId: state.nextTimelineMarkerId,
       playbackRange: normalizePlaybackRange(),
       playbackLoopEnabled: Boolean(state.playbackLoopEnabled),
       timelineFades: normalizeTimelineFades(),
@@ -33550,6 +33891,7 @@
       ...(Array.isArray(data.tempos) ? data.tempos.map((tempo) => Math.max(0, Number(tempo.beat) || 0)) : []),
       ...(Array.isArray(data.timeSignatures) ? data.timeSignatures.map((signature) => Math.max(0, Number(signature.beat) || 0)) : []),
       ...(Array.isArray(data.timelineParts) ? data.timelineParts.map((part) => Math.max(0, Number(part.beat) || 0)) : []),
+      ...(Array.isArray(data.timelineMarkers) ? data.timelineMarkers.map((marker) => Math.max(0, Number(marker.beat) || 0)) : []),
       ...(data.playbackRange && Number.isFinite(Number(data.playbackRange.startBeat)) ? [Math.max(0, Number(data.playbackRange.startBeat))] : []),
       ...(data.playbackRange && Number.isFinite(Number(data.playbackRange.endBeat)) ? [Math.max(0, Number(data.playbackRange.endBeat))] : []),
       ...state.audioClips.map((clip) => getAudioClipEndBeat(clip)),
@@ -33566,6 +33908,8 @@
     state.nextTimeSignatureId = Math.max(2, Number(data.nextTimeSignatureId) || 2, state.timeSignatures.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1);
     state.timelineParts = normalizeTimelineParts(data.timelineParts || []);
     state.nextTimelinePartId = Math.max(1, Number(data.nextTimelinePartId) || 1, state.timelineParts.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1);
+    state.timelineMarkers = normalizeTimelineMarkers(data.timelineMarkers || []);
+    state.nextTimelineMarkerId = Math.max(1, Number(data.nextTimelineMarkerId) || 1, state.timelineMarkers.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1);
     state.playbackRange = normalizePlaybackRange(data.playbackRange || { startBeat: null, endBeat: null });
     state.playbackLoopEnabled = Boolean(data.playbackLoopEnabled);
     updateLoopPlaybackButton();
@@ -33891,6 +34235,8 @@
     state.timeSignatures = createDefaultTimeSignatures();
     state.timeSignatureEditor = { timeSignatureId: null, beat: 0 };
     state.timelineParts = [];
+    state.timelineMarkers = [];
+    state.nextTimelineMarkerId = 1;
     state.playbackRange = { startBeat: null, endBeat: null };
     state.playbackLoopEnabled = false;
     updateLoopPlaybackButton();
@@ -35956,6 +36302,7 @@
     state.tempos = state.tempos.filter((tempo) => tempo.fixed || Number(tempo.beat) < cursor - 1e-7);
     state.timeSignatures = normalizeTimeSignatures(getSortedTimeSignatures().filter((signature) => signature.fixed || Number(signature.beat) < cursor - 1e-7));
     state.timelineParts = normalizeTimelineParts(getSortedTimelineParts().filter((part) => Number(part.beat) < cursor - 1e-7));
+    state.timelineMarkers = normalizeTimelineMarkers(getSortedTimelineMarkers().filter((marker) => Number(marker.beat) < cursor - 1e-7));
     state.timelineFades = normalizeTimelineFades().flatMap((fade) => {
       if (fade.startBeat >= cursor - 1e-7) return [];
       const end = Math.min(getTimelineFadeEndBeat(fade), cursor);
@@ -35990,7 +36337,8 @@
       && isTimelineEventBeatInRange(signature.beat, startBeat, endBeat)).length;
     const fadeCount = normalizeTimelineFades().filter((fade) => isTimelineEventBeatInRange(fade.startBeat, startBeat, endBeat)).length;
     const partCount = getSortedTimelineParts().filter((part) => isTimelineEventBeatInRange(part.beat, startBeat, endBeat)).length;
-    return tempoCount + signatureCount + fadeCount + partCount;
+    const markerCount = getSortedTimelineMarkers().filter((marker) => isTimelineEventBeatInRange(marker.beat, startBeat, endBeat)).length;
+    return tempoCount + signatureCount + fadeCount + partCount + markerCount;
   }
 
   function deleteTimelineEventsInRange(startBeat = -Infinity, endBeat = Infinity) {
@@ -36010,8 +36358,10 @@
       || !isTimelineEventBeatInRange(signature.beat, startBeat, endBeat)));
     state.timelineFades = normalizeTimelineFades().filter((fade) => !isTimelineEventBeatInRange(fade.startBeat, startBeat, endBeat));
     state.timelineParts = normalizeTimelineParts(getSortedTimelineParts().filter((part) => !isTimelineEventBeatInRange(part.beat, startBeat, endBeat)));
+    state.timelineMarkers = normalizeTimelineMarkers(getSortedTimelineMarkers().filter((marker) => !isTimelineEventBeatInRange(marker.beat, startBeat, endBeat)));
 
     closeTempoEditor();
+    closeTimelineMarkerDialog();
     closeTimelineFadeDialog();
     closeTimeSignatureDialog();
     markDirty(i18nText("history.timeline_event_delete"));
@@ -36235,6 +36585,19 @@
             { label: i18nText("timeline.time_signature_delete_all"), disabled: getSortedTimeSignatures().filter((item) => !item.fixed && item.beat > 1e-7).length === 0, disabledReason: i18nText("context.disabled_no_timesig"), danger: true, action: deleteAllNonInitialTimeSignatures },
           ];
 
+      const existingMarker = findTimelineMarkerFromPointer(event) || getTimelineMarkerAtBeat(beat);
+      const noMarkers = getSortedTimelineMarkers().length === 0;
+      const markerItems = existingMarker
+        ? [
+            { label: i18nText("timeline.marker_change"), action: () => openTimelineMarkerDialog(beat, existingMarker) },
+            { label: i18nText("timeline.marker_delete"), danger: true, action: () => deleteTimelineMarkerById(existingMarker.id) },
+            { label: i18nText("timeline.marker_delete_all"), disabled: noMarkers, disabledReason: i18nText("context.disabled_no_marker"), danger: true, action: deleteAllTimelineMarkers },
+          ]
+        : [
+            { label: i18nText("timeline.marker_add"), action: () => openTimelineMarkerDialog(beat, null) },
+            { label: i18nText("timeline.marker_delete_all"), disabled: noMarkers, disabledReason: i18nText("context.disabled_no_marker"), danger: true, action: deleteAllTimelineMarkers },
+          ];
+
       const existingPart = findTimelinePartMarkerFromPointer(event) || getTimelinePartMarkerAtBeat(beat);
       const partItems = [
         {
@@ -36310,6 +36673,7 @@
         { label: i18nText("timeline.fade_menu"), items: fadeItems },
         { label: i18nText("timeline.measure_menu"), items: selectedChannelMeasureItems },
         { label: i18nText("timeline.part_menu"), items: partItems },
+        { label: i18nText("timeline.marker_menu"), items: markerItems },
         { label: i18nText("timeline.time_signature_menu"), items: timeSignatureItems },
         { label: i18nText("timeline.playback_range_menu"), items: playbackRangeItems },
       ];
@@ -37624,6 +37988,7 @@
           { label: t("timeline.fade_menu"), sub: true },
           { label: t("timeline.measure_menu"), sub: true },
           { label: t("timeline.part_menu"), sub: true },
+          { label: t("timeline.marker_menu"), sub: true },
           { label: t("timeline.time_signature_menu"), sub: true },
           { label: t("timeline.playback_range_menu"), sub: true },
           { label: t("timeline.event_delete"), sub: true, danger: true, active: true },
@@ -37638,6 +38003,7 @@
           { label: t("timeline.fade_menu"), sub: true },
           { label: t("timeline.measure_menu"), sub: true },
           { label: t("timeline.part_menu"), sub: true },
+          { label: t("timeline.marker_menu"), sub: true },
           { label: t("timeline.time_signature_menu"), sub: true },
           { label: t("timeline.playback_range_menu"), sub: true, active: true },
           { label: t("timeline.event_delete"), sub: true, danger: true },
@@ -38904,6 +39270,19 @@
     elements.timelineFadeDuration?.addEventListener("blur", () => normalizeTimelineFadeDurationInput({ commit: true }));
     elements.timelineFadeBackdrop?.addEventListener("pointerdown", (event) => {
       if (event.target === elements.timelineFadeBackdrop) closeTimelineFadeDialog();
+    });
+    elements.timelineMarkerCloseButton?.addEventListener("click", closeTimelineMarkerDialog);
+    elements.timelineMarkerCancelButton?.addEventListener("click", closeTimelineMarkerDialog);
+    elements.timelineMarkerApplyButton?.addEventListener("click", applyTimelineMarkerDialog);
+    elements.timelineMarkerDeleteButton?.addEventListener("click", () => deleteTimelineMarkerById(state.timelineMarkerEditor?.markerId, { closeDialog: true }));
+    elements.timelineMarkerText?.addEventListener("keydown", (event) => {
+      event.stopPropagation();
+      if (event.isComposing) return;
+      if (event.key === "Enter") { event.preventDefault(); applyTimelineMarkerDialog(); }
+      else if (event.key === "Escape") { event.preventDefault(); closeTimelineMarkerDialog(); }
+    });
+    elements.timelineMarkerBackdrop?.addEventListener("pointerdown", (event) => {
+      if (event.target === elements.timelineMarkerBackdrop) closeTimelineMarkerDialog();
     });
     elements.timeSignatureCloseButton?.addEventListener("click", closeTimeSignatureDialog);
     elements.timeSignatureCancelButton?.addEventListener("click", closeTimeSignatureDialog);

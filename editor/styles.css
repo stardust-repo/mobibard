@@ -7252,19 +7252,25 @@ a[class*="button"]:hover {
 
 /* Tempo/Fade editors share one right-aligned, equal-width action layout. */
 #tempoEditorDialog .tempo-editor-actions,
-#timelineFadeDialog .fade-editor-actions {
+#timelineFadeDialog .fade-editor-actions,
+#timeSignatureDialog .tempo-editor-actions,
+#timelineMarkerDialog .tempo-editor-actions {
   display: flex !important;
   align-items: center;
   justify-content: flex-end;
   gap: 8px !important;
 }
 #tempoEditorDialog .tempo-editor-actions > span,
-#timelineFadeDialog .fade-editor-actions > span {
+#timelineFadeDialog .fade-editor-actions > span,
+#timeSignatureDialog .tempo-editor-actions > span,
+#timelineMarkerDialog .tempo-editor-actions > span {
   flex: 1 1 auto;
   min-width: 0;
 }
 #tempoEditorDialog .tempo-editor-actions > button:not(.channel-mute-close),
-#timelineFadeDialog .fade-editor-actions > button:not(.channel-mute-close) {
+#timelineFadeDialog .fade-editor-actions > button:not(.channel-mute-close),
+#timeSignatureDialog .tempo-editor-actions > button:not(.channel-mute-close),
+#timelineMarkerDialog .tempo-editor-actions > button:not(.channel-mute-close) {
   box-sizing: border-box;
   flex: 0 0 68px;
   width: 68px !important;
@@ -7274,11 +7280,15 @@ a[class*="button"]:hover {
 }
 @media (max-width: 420px) {
   #tempoEditorDialog .tempo-editor-actions,
-  #timelineFadeDialog .fade-editor-actions {
+  #timelineFadeDialog .fade-editor-actions,
+  #timeSignatureDialog .tempo-editor-actions,
+  #timelineMarkerDialog .tempo-editor-actions {
     gap: 6px !important;
   }
   #tempoEditorDialog .tempo-editor-actions > button:not(.channel-mute-close),
-  #timelineFadeDialog .fade-editor-actions > button:not(.channel-mute-close) {
+  #timelineFadeDialog .fade-editor-actions > button:not(.channel-mute-close),
+  #timeSignatureDialog .tempo-editor-actions > button:not(.channel-mute-close),
+  #timelineMarkerDialog .tempo-editor-actions > button:not(.channel-mute-close) {
     flex-basis: 60px;
     width: 60px !important;
     min-width: 60px !important;
@@ -16426,3 +16436,6 @@ body.merge-mode-active .channel-instrument-control select { pointer-events: auto
 .code-help-block li::marker { color: var(--accent); }
 .code-help-tip { display: flex; gap: 8px; margin-top: 16px; padding: 9px 11px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 13px; line-height: 1.55; }
 .code-help-tip > b { color: var(--accent); white-space: nowrap; }
+/* 타임라인 마커 메모 입력 */
+.timeline-marker-field { padding: 16px 16px 14px; }
+.timeline-marker-field input { width: 100%; box-sizing: border-box; min-width: 0; height: 38px; padding: 0 10px; font-size: 14px; }
