@@ -95,7 +95,7 @@ window.__MOBIBARD_LOCALES__["ko"] = {
     "special_thanks.desc_luna": "페이드 인/아웃에 의견을 주셨어요",
     "special_thanks.desc_prores": "MIDI 입력 기능을 테스트하고 메트로놈과 입력 오프셋에 의견을 주셨어요",
     "special_thanks.desc_witchhz": "가이드에 의견을 주셨어요",
-    "special_thanks.desc_oboe": "감마 버전의 소리와 조작 편의성을 전체적으로 QA하고 의견을 주셨어요",
+    "special_thanks.desc_oboe": "감마 버전의 소리와 조작 편의성을 전체적으로 QA하고 의견을 주셨어요. 타임라인 마커 기능도 제안해 주셨어요",
     "special_thanks.desc_pasco": "MMI 파일 호환 버그와 64분 점음표·비표준 길이 때문에 박자가 밀리는 버그를 제보해 주셨어요",
     "measure.free_select": "자유 선택",
     "measure.free_select_title": "체크하면 클릭한 위치부터 지금 편집 간격(1~7키) 길이만큼 잡습니다. 풀면 편집 간격 칸에 맞춰 잡습니다.",

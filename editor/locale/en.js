@@ -95,7 +95,7 @@ window.__MOBIBARD_LOCALES__["en"] = {
     "special_thanks.desc_luna": "Suggested the fade in/out feature",
     "special_thanks.desc_prores": "Tested MIDI input and gave feedback on the metronome and input offset",
     "special_thanks.desc_witchhz": "Gave feedback on the guide",
-    "special_thanks.desc_oboe": "Did overall QA and gave feedback on sound and ease of use in the Gamma version",
+    "special_thanks.desc_oboe": "Did overall QA and gave feedback on sound and ease of use in the Gamma version, and suggested the timeline marker feature",
     "special_thanks.desc_pasco": "Reported the MMI file compatibility bug and the timing drift caused by dotted 64th notes and non-standard lengths",
     "measure.free_select": "Free selection",
     "measure.free_select_title": "When checked, a click selects one edit-grid length (keys 1–7) starting exactly where you click. When unchecked, it selects the grid cell you click.",

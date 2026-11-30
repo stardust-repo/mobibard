@@ -95,7 +95,7 @@ window.__MOBIBARD_LOCALES__["zh-CN"] = {
     "special_thanks.desc_luna": "就淡入/淡出功能提出了意见",
     "special_thanks.desc_prores": "测试了 MIDI 输入功能，并就节拍器和输入偏移提出了意见",
     "special_thanks.desc_witchhz": "就使用指南提出了意见",
-    "special_thanks.desc_oboe": "对Gamma版本的声音和操作便利性进行了全面QA并提出意见",
+    "special_thanks.desc_oboe": "对Gamma版本的声音和操作便利性进行了全面QA并提出意见，还提议了时间轴标记功能",
     "special_thanks.desc_pasco": "报告了MMI文件兼容性错误，以及附点64分音符和非标准时值导致节拍错位的错误",
     "measure.free_select": "自由选择",
     "measure.free_select_title": "勾选后，点击会从点击位置开始选中当前编辑间隔（1~7键）的长度；取消勾选则按编辑间隔的格子选中。",
