@@ -47,6 +47,7 @@
     rewindButton: $("rewindButton"),
     audioSaveButton: $("audioSaveAllButton"),
     localSaveButton: $("localSaveAllButton"),
+    theaterButton: $("theaterButton"),
     googleSaveButton: $("googleSaveAllButton"),
     results: $("results")
   };
@@ -67,7 +68,8 @@
     });
     menu.button.id = "saveMenuButton";
     const copyButton = document.getElementById("copyAllButton");
-    if (copyButton?.parentElement) copyButton.parentElement.insertBefore(menu.wrap, copyButton);
+    const before = els.theaterButton?.parentElement === copyButton?.parentElement ? els.theaterButton : copyButton;
+    if (copyButton?.parentElement) copyButton.parentElement.insertBefore(menu.wrap, before);
     else anchor.parentElement?.append(menu.wrap);
     return menu;
   })();
@@ -88,7 +90,8 @@
       pastedName: "붙여넣은 MML", mobibeatsPreparing: "준비 중", mobibeatsLoading: "모비비트를 불러오는 중입니다.",
       mobibeatsReady: "준비되었습니다.", mobibeatsWaitReady: "모비비트의 준비 신호를 기다리고 있습니다.",
       mobibeatsSending: "현재 MML을 전달하는 중입니다.", mobibeatsLoadFail: "모비비트를 불러오지 못했습니다.",
-      mobibeatsSendFail: "모비비트에 MML을 전달하지 못했습니다.", mobibeatsReturn: "생성기로 돌아가기"
+      mobibeatsSendFail: "모비비트에 MML을 전달하지 못했습니다.", mobibeatsReturn: "생성기로 돌아가기",
+      theater: "모비시어터", theaterTitle: "모비시어터에서 열기", popupBlocked: "새 창이 차단되었습니다. 팝업을 허용해 주세요."
     },
     en: {
       recommended: "Recommended", mobibeats: "MobiBeats", account: "Account", guest: "Guest",
@@ -105,8 +108,12 @@
       pastedName: "Pasted MML", mobibeatsPreparing: "Preparing", mobibeatsLoading: "Loading MobiBeats.",
       mobibeatsReady: "Ready.", mobibeatsWaitReady: "Waiting for MobiBeats to become ready.",
       mobibeatsSending: "Sending the current MML.", mobibeatsLoadFail: "Could not load MobiBeats.",
-      mobibeatsSendFail: "Could not send MML to MobiBeats.", mobibeatsReturn: "Return to generator"
-    }
+      mobibeatsSendFail: "Could not send MML to MobiBeats.", mobibeatsReturn: "Return to generator",
+      theater: "MobiTheater", theaterTitle: "Open in MobiTheater", popupBlocked: "The new window was blocked. Please allow pop-ups."
+    },
+    ja: { theater: "モビシアター", theaterTitle: "モビシアターで開く", popupBlocked: "新しいウィンドウがブロックされました。ポップアップを許可してください。" },
+    "zh-CN": { theater: "MobiTheater", theaterTitle: "在 MobiTheater 中打开", popupBlocked: "新窗口被拦截，请允许弹出窗口。" },
+    "zh-TW": { theater: "MobiTheater", theaterTitle: "在 MobiTheater 中開啟", popupBlocked: "新視窗被封鎖，請允許彈出視窗。" }
   };
 
   let currentLanguage = "en";
@@ -179,6 +186,7 @@
     if (els.pasteButton) els.pasteButton.textContent = tx("paste");
     if (els.audioSaveButton) els.audioSaveButton.textContent = tx("audioSave");
     if (els.localSaveButton) els.localSaveButton.textContent = tx("localSave");
+    if (els.theaterButton) { els.theaterButton.textContent = tx("theater"); els.theaterButton.title = tx("theaterTitle"); }
     if (els.googleSaveButton) els.googleSaveButton.textContent = tx("googleSave");
     if (els.midiSaveButton) els.midiSaveButton.textContent = tx("midiSave");
     saveMenu?.setLabel(tx("saveMenu"));
@@ -201,6 +209,7 @@
     const hasMml = Boolean(bridge()?.getCurrentMml?.());
     if (els.audioSaveButton) els.audioSaveButton.disabled = !hasMml;
     if (els.localSaveButton) els.localSaveButton.disabled = !hasMml;
+    if (els.theaterButton) els.theaterButton.disabled = !hasMml;
     if (els.googleSaveButton) els.googleSaveButton.disabled = !hasMml;
     if (els.midiSaveButton) els.midiSaveButton.disabled = !hasMml;
     saveMenu?.sync();
@@ -589,6 +598,19 @@
     return suggested || tx("mobibeats");
   }
 
+  // 지금 MML과 채널별 악기를 모비시어터 새 창으로 넘긴다.
+  function openTheater() {
+    const mml = String(bridge()?.getCurrentMml?.() || "").trim();
+    if (!mml) { showToast(tx("noMml"), "error"); return; }
+    const win = window.MobibardTheaterLink?.open({
+      kind: "mml",
+      title: rhythmGameTitle() === tx("mobibeats") ? "" : rhythmGameTitle(),
+      mml,
+      instruments: bridge()?.getPartPresets?.() || Array(6).fill(0)
+    });
+    if (!win) showToast(tx("popupBlocked"), "error");
+  }
+
   function buildRhythmGamePayload() {
     const mml = String(bridge()?.getCurrentMml?.() || "").trim();
     if (!mml) throw new Error(tx("noMml"));
@@ -758,6 +780,7 @@
   els.pasteForm?.addEventListener("submit", applyPaste);
   els.audioSaveButton?.addEventListener("click", () => void saveAudioOgg());
   els.localSaveButton?.addEventListener("click", saveLocal);
+  els.theaterButton?.addEventListener("click", openTheater);
   els.midiSaveButton?.addEventListener("click", () => void saveMidi());
   els.googleSaveButton?.addEventListener("click", () => void saveGoogle());
   els.mobibeatsLink?.addEventListener("click", openRhythmGameLayer);

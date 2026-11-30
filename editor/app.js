@@ -251,6 +251,7 @@
     fileExportButton: document.querySelector("#fileExportButton"),
     midiExportButton: document.querySelector("#midiExportButton"),
     audioExportButton: document.querySelector("#audioExportButton"),
+    theaterOpenButton: document.querySelector("#theaterOpenButton"),
     channelExportBackdrop: document.querySelector("#channelExportBackdrop"),
     channelExportPanel: document.querySelector("#channelExportPanel"),
     channelExportTitle: document.querySelector("#channelExportTitle"),
@@ -32607,6 +32608,40 @@
     return storage;
   }
 
+  // 지금 들리는 채널(음소거·단독 반영)의 노트를 초 단위로 바꿔 모비시어터 새 창으로 넘긴다.
+  // 악기는 기본 사운드폰트면 프리셋 번호 그대로, 사용자 사운드폰트면 bank:program 으로 보내 모비시어터가 가까운 악기로 바꾼다.
+  function buildTheaterSong() {
+    const channels = [];
+    const notes = [];
+    for (const channel of state.channels) {
+      if (isChannelEffectivelyMuted(channel)) continue;
+      const list = Array.isArray(channel.notes) ? channel.notes : [];
+      if (!list.length) continue;
+      const part = channels.length;
+      const bank = getChannelInstrumentBank(channel);
+      const program = getChannelInstrumentProgram(channel);
+      const font = getChannelInstrumentFont(channel);
+      channels.push({ name: String(channel.name || ""), preset: `${font ? "user:" : ""}${bank}:${program}` });
+      for (const note of list) {
+        const start = beatToSeconds(note.startBeat);
+        const end = beatToSeconds(note.startBeat + note.durationBeat);
+        const volume = getTimelineFadedNoteVolume(note);
+        if (!(end > start) || !(Number(volume) > 0)) continue;
+        notes.push([note.pitch, Math.round(start * 10000) / 10000, Math.round((end - start) * 10000) / 10000, part, volume]);
+      }
+    }
+    const firstTempo = getSortedTempos()[0];
+    return { bpm: Number(firstTempo?.bpm) || 120, channels, notes };
+  }
+
+  function openInTheater() {
+    const song = buildTheaterSong();
+    if (!song.notes.length) { showToast(i18nText("theater.no_notes")); return; }
+    const win = window.MobibardTheaterLink?.open({ kind: "song", title: String(state.projectName || ""), song });
+    if (!win) { showToast(i18nText("theater.popup_blocked")); return; }
+    if (state.playback.running || state.playback.loading) stopPlayback(false);
+  }
+
   function serializeProject() {
     const project = {
       // Explicit mixed-item order; old projects without this field use legacy anchors.
@@ -37935,6 +37970,7 @@
     elements.fileExportButton.addEventListener("click", () => { closeFileMenu(); exportCurrentContextAsMml(); });
     elements.midiExportButton?.addEventListener("click", () => { closeFileMenu(); openChannelExportDialog("midi"); });
     elements.audioExportButton?.addEventListener("click", () => { closeFileMenu(); openChannelExportDialog("audio"); });
+    elements.theaterOpenButton?.addEventListener("click", () => { closeFileMenu(); openInTheater(); });
     elements.channelExportCloseButton?.addEventListener("click", closeChannelExportDialog);
     elements.channelExportCancelButton?.addEventListener("click", closeChannelExportDialog);
     elements.channelExportApplyButton?.addEventListener("click", () => { void applyChannelExport(); });

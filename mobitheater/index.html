@@ -1,0 +1,218 @@
+<!-- 모비시어터 | モビシアター | MobiTheater -->
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05060c">
+  <meta name="color-scheme" content="dark">
+  <title>모비시어터 | MobiTheater - MML 연주 시어터</title>
+  <meta name="description" content="MML, MIDI, MobiBard Editor 프로젝트를 떨어지는 노트와 3D 피아노 건반으로 연주하듯 보여 주는 MML 연주 시어터입니다.">
+  <link rel="canonical" href="https://stardust-repo.github.io/mobibard/mobitheater/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="MobiBard">
+  <meta property="og:title" content="모비시어터 MML 연주 시어터">
+  <meta property="og:description" content="MML, MIDI, MobiBard Editor 프로젝트를 떨어지는 노트와 3D 피아노 건반으로 연주하듯 보여 줍니다.">
+  <meta property="og:url" content="https://stardust-repo.github.io/mobibard/mobitheater/">
+  <meta property="og:image" content="https://stardust-repo.github.io/mobibard/assets/icons/mobibard-mark-64.png">
+  <link rel="icon" href="../assets/favicon.ico">
+  <link rel="stylesheet" href="theater.css?v=1.0.0&amp;rev=20261130-th12">
+</head>
+<body>
+  <main id="theater" class="theater" aria-label="모비시어터">
+    <canvas id="stage" class="stage" aria-hidden="true"></canvas>
+
+    <div class="shade shade-top" aria-hidden="true"></div>
+    <div class="shade shade-bottom" aria-hidden="true"></div>
+
+    <header class="topbar overlay">
+      <a class="brand" href="../" data-i18n-title="home" title="MobiBard 홈">
+        <img src="../assets/icons/mobibard-mark-64.png" alt="" width="40" height="40">
+      </a>
+      <div class="song-info">
+        <div class="song-title-row">
+          <h1 id="songTitle" class="song-title" data-i18n="appName">모비시어터</h1>
+          <span class="alpha-badge" title="Alpha">ALPHA</span>
+        </div>
+        <p id="songMeta" class="song-meta"></p>
+      </div>
+    </header>
+
+    <section id="emptyState" class="empty-state">
+      <div class="empty-card">
+        <img class="empty-mark" src="../assets/icons/mobibard-mark-64.png" alt="" width="56" height="56">
+        <h2 data-i18n="emptyTitle">연주할 곡을 불러오세요</h2>
+        <p data-i18n="emptyDesc">MML, MIDI, Editor 프로젝트 파일을 끌어다 놓거나 열어 주세요.</p>
+        <div class="empty-actions">
+          <button id="emptyOpen" class="pill primary" type="button" data-i18n="open">파일 열기</button>
+          <button id="emptyPaste" class="pill" type="button" data-i18n="paste">MML 붙여넣기</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="busy" class="busy" hidden><span class="spinner" aria-hidden="true"></span><span id="busyText"></span></div>
+    <div id="flash" class="flash" aria-hidden="true"></div>
+    <div id="dropHint" class="drop-hint" hidden><span data-i18n="dropHint">여기에 놓아 불러오기</span></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <footer id="controls" class="controls overlay">
+      <div id="progress" class="progress" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" data-i18n-aria-label="seek" aria-label="재생 위치">
+        <div class="progress-track">
+          <div id="progressHover" class="progress-hover"></div>
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+        <div id="progressThumb" class="progress-thumb"></div>
+        <div id="progressTip" class="progress-tip" hidden>0:00</div>
+      </div>
+      <div class="control-row">
+        <div class="control-group">
+          <button id="prevBtn" class="ctl" type="button" aria-label="이전 곡">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="6" width="2.4" height="12" rx="1"/><path d="M18.5 7.1v9.8c0 .8-.9 1.3-1.6.8l-7.3-4.9c-.6-.4-.6-1.3 0-1.7l7.3-4.9c.7-.4 1.6 0 1.6.9z"/></svg>
+          </button>
+          <button id="playBtn" class="ctl" type="button" aria-label="재생">
+            <svg class="ico ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8c0 .8.9 1.3 1.6.9l10-6.4c.6-.4.6-1.3 0-1.7l-10-6.4C8.9 4.3 8 4.8 8 5.6z"/></svg>
+            <svg class="ico ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>
+          </button>
+          <button id="nextBtn" class="ctl" type="button" aria-label="다음 곡">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="16.6" y="6" width="2.4" height="12" rx="1"/><path d="M5.5 7.1v9.8c0 .8.9 1.3 1.6.8l7.3-4.9c.6-.4.6-1.3 0-1.7L7.1 6.2c-.7-.4-1.6 0-1.6.9z"/></svg>
+          </button>
+          <div class="volume">
+            <button id="muteBtn" class="ctl" type="button" aria-label="음소거">
+              <svg class="ico ico-vol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5c0 .6.4 1 1 1h3l4.3 3.6c.7.5 1.7.1 1.7-.8V5.7c0-.9-1-1.3-1.7-.8L8 8.5H5c-.6 0-1 .4-1 1z"/><path class="vol-wave1" d="M16.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="vol-wave2" d="M18.8 6.6a7.3 7.3 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="vol-x" d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </button>
+            <input id="volume" class="volume-slider" type="range" min="0" max="100" step="1" value="80" data-i18n-aria-label="volume" aria-label="볼륨">
+          </div>
+          <span class="time"><span id="timeNow">0:00</span> <span class="time-sep">/</span> <span id="timeTotal">0:00</span></span>
+        </div>
+        <div class="control-group">
+          <button id="playlistBtn" class="ctl" type="button" aria-pressed="false" aria-label="재생목록">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h12M4 11.5h12M4 16.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 14.2v5.6c0 .5.5.8.9.5l4.3-2.8c.4-.2.4-.8 0-1l-4.3-2.8c-.4-.3-.9 0-.9.5z"/></svg>
+          </button>
+          <button id="settingsBtn" class="ctl" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="설정">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h8.5M17.5 7.5H20M4 16.5h2.5M11.5 16.5H20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="7.5" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="16.5" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          </button>
+          <button id="recordBtn" class="ctl" type="button" aria-haspopup="dialog" aria-label="MP4 영상 만들기">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="12.5" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M16 10.4l3.6-2.2c.6-.4 1.4.1 1.4.8v6c0 .7-.8 1.2-1.4.8L16 13.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="9.75" cy="12" r="2.3" fill="#ff4d5e"/></svg>
+          </button>
+          <button id="spatialBtn" class="ctl ctl-text" type="button" aria-pressed="false" aria-label="공간 사운드">3D</button>
+          <button id="openBtn" class="ctl" type="button" aria-label="파일 열기">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.2c0-1 .8-1.7 1.7-1.7h4.1c.5 0 .9.2 1.2.5l1.3 1.3h7c1 0 1.7.8 1.7 1.7v8.8c0 1-.8 1.7-1.7 1.7H5.2c-1 0-1.7-.8-1.7-1.7V7.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10.6v5.2m-2.6-2.6h5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+          <button id="fullBtn" class="ctl" type="button" aria-label="전체 화면">
+            <svg class="ico ico-full" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9V5.8c0-.7.6-1.3 1.3-1.3H9m6 0h3.2c.7 0 1.3.6 1.3 1.3V9m0 6v3.2c0 .7-.6 1.3-1.3 1.3H15m-6 0H5.8c-.7 0-1.3-.6-1.3-1.3V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <svg class="ico ico-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5v3.2c0 .7-.6 1.3-1.3 1.3H4.5m15 0h-3.2c-.7 0-1.3-.6-1.3-1.3V4.5m0 15v-3.2c0-.7.6-1.3 1.3-1.3h3.2m-15 0h3.2c.7 0 1.3.6 1.3 1.3v3.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="settingsMenu" class="menu" role="dialog" aria-labelledby="settingsMenuTitle" hidden>
+        <h3 id="settingsMenuTitle" class="menu-title" data-i18n="settings">설정</h3>
+        <label class="menu-row"><span class="menu-label" data-i18n="playStyle">플레이 방식</span><select id="setStyle" class="menu-input"></select></label>
+        <div id="viewRow" class="menu-row" hidden><span class="menu-label"><span data-i18n="view3d">3D 시점</span><small data-i18n="view3dHint">끌어서 회전 · 휠로 확대</small></span><button id="viewReset" class="pill menu-pill" type="button" data-i18n="viewReset">시점 초기화</button></div>
+        <label class="menu-row"><span class="menu-label" data-i18n="keyRange">건반 범위</span><select id="setKeyRange" class="menu-input"></select></label>
+        <label class="menu-row"><span class="menu-label" data-i18n="noteSpeed">노트 속도</span><select id="setNoteSpeed" class="menu-input"></select></label>
+        <label class="menu-row"><span class="menu-label"><span data-i18n="leadIn">시작 공백</span><small data-i18n="leadHint">첫 노트 앞</small></span><span class="menu-num"><input id="setLead" class="menu-input" type="number" min="0" max="30" step="0.5" inputmode="decimal"><em data-i18n="seconds">초</em></span></label>
+        <label class="menu-row"><span class="menu-label"><span data-i18n="tailOut">끝 공백</span><small data-i18n="tailHint">마지막 노트 뒤</small></span><span class="menu-num"><input id="setTail" class="menu-input" type="number" min="0" max="30" step="0.5" inputmode="decimal"><em data-i18n="seconds">초</em></span></label>
+      </div>
+    </footer>
+
+    <aside id="playlistPanel" class="playlist" aria-labelledby="playlistTitle" hidden>
+      <header class="pl-head">
+        <div class="pl-heading"><h3 id="playlistTitle" data-i18n="playlist">재생목록</h3><span id="playlistCount" class="pl-count"></span></div>
+        <button id="playlistClose" class="ctl ctl-sm" type="button" data-i18n-aria-label="close" aria-label="닫기"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11m0-11l-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      </header>
+      <div class="pl-modes" role="radiogroup" data-i18n-aria-label="playlist">
+        <button type="button" class="pl-mode" data-mode="once" role="radio" data-i18n="modeOnce" data-i18n-title="modeOnceTip">1회 순차</button>
+        <button type="button" class="pl-mode" data-mode="shuffle" role="radio" data-i18n="modeShuffle" data-i18n-title="modeShuffleTip">셔플 반복</button>
+        <button type="button" class="pl-mode" data-mode="loop" role="radio" data-i18n="modeLoop" data-i18n-title="modeLoopTip">루프 반복</button>
+      </div>
+      <ol id="playlistList" class="pl-list"></ol>
+      <p id="playlistEmpty" class="pl-empty" data-i18n="playlistEmpty">재생목록이 비어 있습니다.</p>
+      <footer class="pl-foot">
+        <button id="playlistAdd" class="pill" type="button" data-i18n="addFiles">파일 추가</button>
+        <button id="playlistPaste" class="pill" type="button" data-i18n="paste">MML 붙여넣기</button>
+        <button id="playlistClear" class="pill pill-quiet" type="button" data-i18n="clearAll">모두 지우기</button>
+      </footer>
+    </aside>
+
+    <dialog id="pasteDialog" class="paste-dialog">
+      <form method="dialog" class="paste-card">
+        <h3 data-i18n="pasteTitle">MML 붙여넣기</h3>
+        <textarea id="pasteText" spellcheck="false" placeholder="MML@t120l8cdefgab>c,l4ceg;"></textarea>
+        <div class="paste-actions">
+          <button class="pill" value="cancel" type="submit" data-i18n="cancel">취소</button>
+          <button id="pasteApply" class="pill primary" value="apply" type="submit" data-i18n="load">불러오기</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="recordDialog" class="paste-dialog record-dialog">
+      <form method="dialog" class="paste-card">
+        <h3 data-i18n="recordTitle">MP4 영상 만들기</h3>
+        <p id="recSong" class="rec-song"></p>
+        <div id="recOptions" class="rec-options">
+          <label class="menu-row"><span class="menu-label" data-i18n="resolution">해상도</span><select id="recRes" class="menu-input"></select></label>
+          <label class="menu-row"><span class="menu-label" data-i18n="aspectRatio">화면 비율</span><select id="recRatio" class="menu-input"></select></label>
+          <label class="menu-row"><span class="menu-label" data-i18n="frameRate">프레임</span><select id="recFps" class="menu-input"></select></label>
+          <label class="menu-row"><span class="menu-label" data-i18n="compression">압축률</span><select id="recQuality" class="menu-input"></select></label>
+          <label class="menu-row"><span class="menu-label" data-i18n="audio">오디오</span><select id="recAudio" class="menu-input"></select></label>
+          <label class="menu-row"><span class="menu-label" data-i18n="intro">인트로</span><select id="recIntro" class="menu-input"></select></label>
+          <div id="recIntroBox" class="rec-intro" hidden>
+            <div class="rec-intro-row">
+              <button id="recCoverBtn" class="rec-cover" type="button"><img id="recCoverImg" alt="" hidden><span id="recCoverLabel" data-i18n="introCover">커버 이미지</span></button>
+              <div class="rec-intro-fields">
+                <input id="recIntroTitle" class="menu-input" type="text" maxlength="80" data-i18n-placeholder="introTitle" placeholder="제목">
+                <textarea id="recIntroDesc" class="menu-input" rows="2" maxlength="200" data-i18n-placeholder="introDesc" placeholder="설명 (선택)"></textarea>
+                <button id="recCoverClear" class="rec-link" type="button" data-i18n="removeCover" hidden>이미지 빼기</button>
+              </div>
+            </div>
+            <div class="rec-bg-row"><span class="rec-bg-label" data-i18n="blurBg">블러 배경색</span><span id="recBlurBg" class="rec-swatches" role="radiogroup"></span></div>
+            <div class="rec-preview-box rec-intro-preview"><canvas id="recIntroPreview" width="384" height="216"></canvas></div>
+            <input id="recCoverInput" type="file" accept="image/*" hidden>
+          </div>
+          <p id="recEstimate" class="rec-note"></p>
+          <p class="rec-note" data-i18n="recNote">곡 처음부터 끝까지(시작·끝 공백 포함) 화면을 영상으로 만듭니다. 3D 공간 사운드가 켜져 있으면 그대로 담깁니다.</p>
+        </div>
+        <div id="recProgress" class="rec-progress" hidden>
+          <div class="rec-preview-box"><canvas id="recPreview" width="384" height="216"></canvas></div>
+          <progress id="recBar" max="1" value="0"></progress>
+          <p id="recStatus" class="rec-status"></p>
+        </div>
+        <div class="paste-actions">
+          <button id="recCancel" class="pill" type="button" data-i18n="cancel">취소</button>
+          <button id="recStart" class="pill primary" type="button" data-i18n="recStart">만들기</button>
+        </div>
+      </form>
+    </dialog>
+    <input id="fileInput" type="file" multiple hidden>
+  </main>
+
+  <script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261130-ovl2"></script>
+  <script src="../plugins/common/note-timing.js?v=1.0.0&amp;rev=20261130-ovl2"></script>
+  <script src="../plugins/common/mml-parser.js?v=5.1.4&amp;rev=20261130-mmlrule"></script>
+  <script src="../plugins/formats/vendor/pako_inflate.min.js?v=2.1.0"></script>
+  <script src="../plugins/formats/midi/midi-parser.js?v=5.1.1&amp;rev=20261129-slur4"></script>
+  <script src="../plugins/formats/music-format-core.js?v=5.1.1&amp;rev=20261129-slur4"></script>
+  <script src="../plugins/formats/xsf/format-xsf.js?v=5.1.0&amp;rev=20260823-final20"></script>
+  <script src="../plugins/formats/midi/format-midi.js?v=5.1.0&amp;rev=20260819-194500"></script>
+  <script src="../plugins/formats/editor-project/format-editor-project.js?v=6.0.0&amp;rev=20261118-editor-project2"></script>
+  <script src="../plugins/formats/playstation/format-playstation.js?v=5.1.0&amp;rev=20260820-003400"></script>
+  <script src="../plugins/formats/nintendo/format-nintendo.js?v=5.1.0&amp;rev=20260820-003400"></script>
+  <script src="../plugins/formats/legacy-pc/format-legacy-pc.js?v=5.1.0&amp;rev=20260824-final44"></script>
+  <script src="../plugins/formats/tracker/format-tracker.js?v=5.1.0&amp;rev=20260824-final44"></script>
+  <script src="../plugins/formats/sega/format-sega.js?v=5.1.0&amp;rev=20261129-slur4"></script>
+  <script src="../plugins/formats/musicxml/format-musicxml.js?v=5.1.0&amp;rev=20260819-194500"></script>
+  <script src="../plugins/formats/finale/format-finale.js?v=5.1.0&amp;rev=20260819-194500"></script>
+  <script src="../plugins/formats/mnx/format-mnx.js?v=5.1.0&amp;rev=20260819-194500"></script>
+  <script src="../plugins/formats/musescore/format-musescore.js?v=5.1.0&amp;rev=20260819-194500"></script>
+  <script src="../plugins/formats/guitarpro/format-guitarpro.js?v=5.1.0&amp;rev=20260819-194500"></script>
+  <script src="../plugins/formats/vocal/format-vocal.js?v=5.1.0"></script>
+  <script src="../plugins/common/default-instrument-map.js?v=1.0.0&amp;rev=20261127-mobibard15"></script>
+  <script src="../plugins/formats/soundbank/soundbank.js?v=5.1.0&amp;rev=20261130-range1"></script>
+  <script src="../plugins/common/spatial-audio.js?v=1.2.0&amp;rev=20261201-sp14"></script>
+  <script src="../plugins/common/spatial-room.js?v=1.10.0&amp;rev=20261201-sp23"></script>
+  <script src="js/mp4-mux.js?v=1.0.0&amp;rev=20261130-th12"></script>
+  <script src="js/recorder.js?v=1.0.0&amp;rev=20261130-th12"></script>
+  <script src="js/stage.js?v=1.0.0&amp;rev=20261130-th12"></script>
+  <script src="js/renderer.js?v=1.0.0&amp;rev=20261130-th12"></script>
+  <script src="js/theater.js?v=1.0.0&amp;rev=20261130-th12"></script>
+</body>
+</html>

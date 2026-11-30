@@ -26,7 +26,7 @@
         ['editor', '에디터', 'MML / MIDI 편집', '✎', 'MML·MIDI를 피아노롤에서 편집하고 채널, 템포, 참조 오디오를 프로젝트로 관리합니다.'],
         ['rollscriptor', '롤 스크립터', '영상 → MIDI', '▥', '피아노 롤 영상을 분석해 건반의 Note On/Off를 MIDI로 복원합니다.'],
         ['veloscriptor', '벨로 스크립터', '오디오 → Velocity', '↟', 'MIDI와 동일 연주의 오디오를 비교해 각 노트의 Velocity를 다시 계산합니다.'],
-        ['mobibeats', '모비비츠', '리듬 게임', '◆', 'MML 또는 MIDI에서 4·5·6키 리듬 차트를 만들고 바로 플레이합니다.']
+        ['mobitheater', '모비시어터', '연주 시각화', '▶', 'MML·MIDI 노트를 건반, 3D 롤, 오케스트라 무대로 연주하듯 보여 주고 MP4 영상으로 만듭니다.']
       ]
     },
     ja: {
@@ -42,7 +42,7 @@
         ['editor', 'エディター', 'MML / MIDI編集', '✎', 'MML・MIDIをピアノロールで編集し、チャンネル、テンポ、参照音源をプロジェクトとして管理します。'],
         ['rollscriptor', 'ロールスクリプター', '動画 → MIDI', '▥', 'ピアノロール動画を解析し、鍵盤のNote On/OffをMIDIとして復元します。'],
         ['veloscriptor', 'ヴェロスクリプター', '音源 → Velocity', '↟', 'MIDIと同じ演奏の音源を比較し、各ノートのVelocityを再計算します。'],
-        ['mobibeats', 'モビビーツ', 'リズムゲーム', '◆', 'MMLまたはMIDIから4・5・6キーのリズム譜面を作成してすぐにプレイできます。']
+        ['mobitheater', 'モビシアター', '演奏ビジュアライザー', '▶', 'MML・MIDIのノートを鍵盤、3Dロール、オーケストラステージで演奏するように表示し、MP4動画にできます。']
       ]
     },
     en: {
@@ -58,7 +58,7 @@
         ['editor', 'Editor', 'MML / MIDI editor', '✎', 'Edit MML and MIDI on a piano roll and manage channels, tempo, and reference audio as a project.'],
         ['rollscriptor', 'RollScriptor', 'Video → MIDI', '▥', 'Analyze piano-roll videos and reconstruct keyboard Note On/Off events as MIDI.'],
         ['veloscriptor', 'VeloScriptor', 'Audio → Velocity', '↟', 'Compare MIDI with matching audio and recalculate the velocity of each note.'],
-        ['mobibeats', 'MobiBeats', 'Rhythm game', '◆', 'Create 4-, 5-, or 6-key rhythm charts from MML or MIDI and play them instantly.']
+        ['mobitheater', 'MobiTheater', 'Performance visualizer', '▶', 'Shows MML and MIDI notes as a performance on keys, a 3D roll, or an orchestra stage, and renders MP4 videos.']
       ]
     },
     'zh-CN': {
@@ -74,7 +74,7 @@
         ['editor', '编辑器', 'MML / MIDI编辑', '✎', '在钢琴卷帘中编辑MML与MIDI，并以项目方式管理声道、速度和参考音频。'],
         ['rollscriptor', 'RollScriptor', '视频 → MIDI', '▥', '分析钢琴卷帘视频，并将琴键的Note On/Off还原为MIDI。'],
         ['veloscriptor', 'VeloScriptor', '音频 → Velocity', '↟', '比较MIDI与相同演奏的音频，重新计算每个音符的Velocity。'],
-        ['mobibeats', 'MobiBeats', '节奏游戏', '◆', '从MML或MIDI生成4、5、6键节奏谱面并立即游玩。']
+        ['mobitheater', 'MobiTheater', '演奏可视化', '▶', '将MML、MIDI音符以键盘、3D卷帘或管弦乐舞台的形式演奏呈现，并可生成MP4视频。']
       ]
     },
     'zh-TW': {
@@ -90,7 +90,7 @@
         ['editor', '編輯器', 'MML / MIDI編輯', '✎', '在鋼琴捲軸中編輯MML與MIDI，並以專案管理頻道、速度與參考音訊。'],
         ['rollscriptor', 'RollScriptor', '影片 → MIDI', '▥', '分析鋼琴捲軸影片，並將琴鍵的Note On/Off還原為MIDI。'],
         ['veloscriptor', 'VeloScriptor', '音訊 → Velocity', '↟', '比較MIDI與相同演奏的音訊，重新計算每個音符的Velocity。'],
-        ['mobibeats', 'MobiBeats', '節奏遊戲', '◆', '從MML或MIDI建立4、5、6鍵節奏譜面並立即遊玩。']
+        ['mobitheater', 'MobiTheater', '演奏視覺化', '▶', '將MML、MIDI音符以鍵盤、3D捲簾或管弦樂舞台的形式演奏呈現，並可製作MP4影片。']
       ]
     }
   };
@@ -101,7 +101,8 @@
     rollscriptor: 'rollscriptor/index.html',
     veloscriptor: 'veloscriptor/index.html',
     editor: 'editor/index.html',
-    mobibeats: 'mobibeats/index.html'
+    mobibeats: 'mobibeats/index.html',
+    mobitheater: 'mobitheater/index.html'
   };
 
   const select = document.getElementById('languageSelect');
@@ -197,7 +198,7 @@
           <span class="product-icon" aria-hidden="true">${icon}</span>
           <span class="product-kind">${kind}</span>
         </div>
-        <h2 class="product-name">${name}${id === 'editor' ? '<span class="beta-badge">Gamma</span>' : ''}</h2>
+        <h2 class="product-name">${name}${id === 'editor' ? '<span class="beta-badge">Gamma</span>' : id === 'mobitheater' ? '<span class="beta-badge">Alpha</span>' : ''}</h2>
         <p class="product-description">${description}</p>
         <span class="product-open">${text.open}</span>`;
       grid.append(link);

@@ -4914,6 +4914,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   const pianoRollToggleLabel = $("pianoRollToggleLabel");
   const playInfo = $("playInfo");
   const copyBtn = $("copyBtn");
+  const theaterBtn = $("theaterBtn");
   const audioSaveBtn = $("audioSaveBtn");
   const midiSaveBtn = $("midiSaveBtn");
   const pasteBtn = $("pasteBtn");
@@ -5403,6 +5404,25 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     copyBtn.addEventListener("click", async () => {
       if (!(await runPlayerUiBeforeAction("copy"))) return;
       void copyVisibleMml();
+    });
+    // 지금 MML과 채널 악기를 모비시어터 새 창으로 넘긴다(팝업 차단을 피하려고 클릭 안에서 바로 연다).
+    theaterBtn?.addEventListener("click", () => {
+      let payload;
+      try {
+        payload = buildRhythmGamePayload();
+      } catch (err) {
+        showToast(shortError(err), "error");
+        return;
+      }
+      const fallbackTitle = i18nText("mml.title");
+      const win = window.MobibardTheaterLink?.open({
+        kind: "mml",
+        title: payload.title === fallbackTitle ? "" : payload.title,
+        mml: payload.mml,
+        instruments: payload.instruments
+      });
+      if (!win) { showToast(i18nText("ui.popup_blocked"), "error"); return; }
+      stopPlayback(true);
     });
     pasteBtn.addEventListener("click", () => void openPasteMmlDialog());
     pasteMmlCancel?.addEventListener("click", () => pasteMmlDialog?.close());

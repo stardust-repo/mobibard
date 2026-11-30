@@ -1329,6 +1329,14 @@
     selectFile,
     loadPastedMml,
     getCurrentMml: () => currentMml,
+    // 모비시어터로 넘길 채널별 기본 사운드폰트 프리셋 번호(0~14)
+    getPartPresets: () => Array.from({ length: 6 }, (_, part) => {
+      const targets = window.MobibardDefaultInstrumentMap?.targets || [];
+      const instId = currentPartInstIds[part] || "piano";
+      const id = ARRANGER_TO_SOUNDFONT_ID[instId] || instId;
+      const target = targets.find(item => item.id === id);
+      return Number(target?.preset) || 0;
+    }),
     getSuggestedName: currentSuggestedName,
     exportCurrentAudio,
     rewindPlayback,
