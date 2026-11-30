@@ -239,3 +239,10 @@ select.menu-input { min-width: 108px; cursor: pointer; }
 .menu-pill { height: 30px; padding: 0 12px; font-size: 12.5px; }
 .theater.roll3d .stage { cursor: grab; }
 .theater.roll3d .stage.dragging { cursor: grabbing; }
+/* 설정 메뉴: 오른쪽 조작부는 모두 같은 폭, 넘치는 글자는 … 로 자른다 */
+#settingsMenu { width: min(320px, calc(100vw - 24px)); z-index: 6; }
+#settingsMenu .menu-label { min-width: 0; flex: 1 1 auto; }
+#settingsMenu select.menu-input, #settingsMenu .menu-num, #settingsMenu .menu-pill { flex: none; width: 150px; min-width: 0; box-sizing: border-box; }
+#settingsMenu select.menu-input { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+#settingsMenu .menu-num .menu-input { flex: 1 1 auto; width: auto; min-width: 0; box-sizing: border-box; }
+#settingsMenu .menu-pill { height: 32px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-align: center; }

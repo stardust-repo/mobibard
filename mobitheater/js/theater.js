@@ -1124,6 +1124,16 @@
     saveSettings(); applyStyle();
   });
   document.getElementById("soundfontBtn")?.addEventListener("click", () => { closeSettings(); window.MobibardSoundStack?.openDialog?.(); });
+  // 버튼에는 Editor처럼 지금 가장 위에 있는(우선 적용되는) 사운드폰트 이름을 보여 준다.
+  function updateSoundfontLabel() {
+    const btn = document.getElementById("soundfontBtn"); if (!btn) return;
+    const stack = window.MobibardSoundStack;
+    const main = stack?.loaded ? stack.mainFont?.() : null;
+    const name = main?.name || t("soundfontOpen");
+    btn.textContent = name; btn.title = name;
+  }
+  window.MobibardSoundStack?.onChange?.(updateSoundfontLabel);
+  window.MobibardSoundStack?.ready?.().then(updateSoundfontLabel, () => {});
   els.viewReset.addEventListener("click", () => { renderer?.resetView(); settings.orbit = null; saveSettings(); });
   for (const [v, key] of [["auto", "keyAuto"], ["full", "keyFull"]]) {
     const o = document.createElement("option"); o.value = v; o.textContent = t(key); els.setKeyRange.appendChild(o);
@@ -1136,7 +1146,7 @@
   els.settingsBtn.addEventListener("click", () => {
     const open = els.settingsMenu.hidden;
     els.settingsMenu.hidden = !open; els.settingsBtn.setAttribute("aria-expanded", String(open));
-    if (open) syncSettingsInputs();
+    if (open) { syncSettingsInputs(); if (!els.plPanel.hidden) togglePlaylist(false); }
     poke();
   });
   document.addEventListener("pointerdown", e => {
@@ -1362,6 +1372,18 @@
   els.record.addEventListener("click", openRecord);
   els.recStart.addEventListener("click", startRecord);
   els.recCancel.addEventListener("click", () => { if (recording) recording.cancelled = true; else els.recDialog.close(); });
+  // 팝업 바깥(어두운 배경)을 누르면 닫는다. 영상을 만드는 중에는 실수로 취소되지 않게 그대로 둔다.
+  let recDownOutside = false;
+  const outsideRec = e => {
+    if (e.target !== els.recDialog) return false;
+    const r = els.recDialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  els.recDialog.addEventListener("pointerdown", e => { recDownOutside = outsideRec(e); });
+  els.recDialog.addEventListener("click", e => {
+    const ok = recDownOutside && outsideRec(e); recDownOutside = false;
+    if (ok && !recording) els.recDialog.close();
+  });
   els.recDialog.addEventListener("cancel", e => { if (recording) { e.preventDefault(); recording.cancelled = true; } });
   els.recDialog.addEventListener("close", () => { lastVideo = null; previewGl?.r?.dispose?.(); previewGl = null; poke(); });
 
