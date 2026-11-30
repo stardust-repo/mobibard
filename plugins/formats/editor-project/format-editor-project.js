@@ -141,6 +141,9 @@
     });
   }
 
+  // 모비시어터처럼 MIDI를 거치지 않고 프로젝트를 직접 읽는 곳에서 쓴다.
+  window.MabiEditorProject = Object.freeze({ decode: decodeJson, isProjectName: name => /\.mmlproj(\.json)?$/i.test(String(name || "")) });
+
   core.registerFormat({
     id: "mobibard-editor-project",
     label: "MobiBard Editor Project",

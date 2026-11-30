@@ -243,6 +243,68 @@
     };
   }
 
+  // Editor 세이브 파일(.mmlproj.json)을 직접 읽는다: Editor에서 "모비시어터로 열기"를 한 것과 같은 결과가 되도록
+  // 음소거·단독, 채널 악기, 템포, 페이드를 그대로 따른다.
+  function songFromProject(project, fallbackTitle) {
+    const tempos = (Array.isArray(project.tempos) ? project.tempos : [])
+      .map(x => ({ beat: Math.max(0, Number(x?.beat) || 0), bpm: Math.max(1, Math.min(999, Number(x?.bpm) || 120)) }))
+      .sort((a, b) => a.beat - b.beat);
+    const toSec = beat => {
+      let sec = 0, at = 0, bpm = 120;
+      for (const tp of tempos) {
+        if (tp.beat <= at + 1e-9) { bpm = tp.bpm; continue; }
+        if (tp.beat >= beat) break;
+        sec += (tp.beat - at) * 60 / bpm; at = tp.beat; bpm = tp.bpm;
+      }
+      return sec + (beat - at) * 60 / bpm;
+    };
+    const fades = (Array.isArray(project.timelineFades) ? project.timelineFades : [])
+      .filter(f => f && (f.type === "in" || f.type === "out"))
+      .map(f => ({ type: f.type, startBeat: Math.max(0, Number(f.startBeat) || 0), dur: Math.max(0.1, Number(f.durationSeconds) || 0) }))
+      .sort((a, b) => a.startBeat - b.startBeat);
+    const fadeAt = beat => {
+      let active = null;
+      for (const f of fades) { if (f.startBeat > beat + 1e-7) break; active = f; }
+      if (!active) return 1;
+      const p = Math.max(0, Math.min(1, (toSec(beat) - toSec(active.startBeat)) / active.dur));
+      return active.type === "in" ? p : 1 - p;
+    };
+    const st = project.channelState || {};
+    const soloCh = new Set((st.soloChannelIds || []).map(String));
+    const soloGr = new Set((st.soloGroupIds || []).map(String));
+    const hasSolo = soloCh.size > 0 || soloGr.size > 0 || (st.soloAudioClipIds || []).length > 0;
+    const groups = new Map((Array.isArray(project.channelGroups) ? project.channelGroups : []).map(g => [String(g.id), g]));
+    const audible = ch => {
+      const g = ch.groupId == null ? null : groups.get(String(ch.groupId));
+      if (hasSolo) return soloCh.has(String(ch.id)) || (g && soloGr.has(String(g.id)) && !ch.muted);
+      return !(ch.muted || g?.muted);
+    };
+    const channels = [], notes = [];
+    for (const ch of project.channels || []) {
+      const list = Array.isArray(ch?.notes) ? ch.notes : [];
+      if (!list.length || !audible(ch)) continue;
+      const part = channels.length;
+      const bankNo = Number.isFinite(Number(ch.instrumentBank)) ? Math.round(Number(ch.instrumentBank)) : 0;
+      const program = Number.isFinite(Number(ch.instrumentProgram)) ? Math.round(Number(ch.instrumentProgram)) : 0;
+      const userFont = typeof ch.instrumentExactPreset === "string" && ch.instrumentExactPreset;
+      channels.push({ name: String(ch.name || ""), preset: `${userFont ? "user:" : ""}${bankNo}:${program}` });
+      for (const n of list) {
+        const startBeat = Number(n?.startBeat) || 0, durBeat = Number(n?.durationBeat) || 0;
+        if (!(durBeat > 0)) continue;
+        const base = Number.isFinite(Number(n.volume)) ? Math.max(0, Math.min(15, Math.round(Number(n.volume))))
+          : Number.isFinite(Number(n.velocity)) ? Math.max(0, Math.min(15, Math.round(Number(n.velocity) / 127 * 15))) : 15;
+        const volume = Math.max(0, Math.min(15, Math.round(base * fadeAt(startBeat))));
+        if (volume <= 0) continue;
+        const start = toSec(startBeat), end = toSec(startBeat + durBeat);
+        notes.push([Number(n.pitch) || 60, start, end - start, part, volume]);
+      }
+    }
+    return songFromData({
+      title: String(project.projectName || "").trim() || fallbackTitle, sourceLabel: "Editor",
+      bpm: tempos[0]?.bpm || 120, channels, notes,
+    });
+  }
+
   // MIDI 틱 → 초
   function tempoSeconds(tempos, ppq) {
     const list = (window.MabiMidiParser?.normalizeTempoEvents ? window.MabiMidiParser.normalizeTempoEvents(tempos) : tempos.slice().sort((a, b) => a.tick - b.tick));
@@ -307,6 +369,10 @@
     else {
       const bytes = new Uint8Array(item.data);
       if (["mml", "txt"].includes(ext)) parsed = songFromMml(new TextDecoder().decode(bytes), baseName(name));
+      else if (window.MabiEditorProject?.isProjectName(name)) parsed = songFromProject(window.MabiEditorProject.decode(bytes), baseName(name));
+      else if (ext === "json" && window.MabiEditorProject && (() => { try { item.__project = window.MabiEditorProject.decode(bytes); return true; } catch (_) { return false; } })()) {
+        parsed = songFromProject(item.__project, baseName(name)); delete item.__project;
+      }
       else {
         const core = window.MabiMusicFormats;
         if (!core?.isSupported?.(name, item.type || "")) {
