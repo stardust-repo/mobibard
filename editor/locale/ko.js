@@ -608,7 +608,7 @@ window.__MOBIBARD_LOCALES__["ko"] = {
     "selection.clear": "모두 선택 해제",
     "ui.show_all": "모두 표시",
     "ui.clear_all": "모두 해제",
-    "app.title": "모비바드 v6.0",
+    "app.title": "모비바드",
     "nav.mobibeats": "모비비츠",
     "ui.loop": "반복",
     "ui.speed": "배속",

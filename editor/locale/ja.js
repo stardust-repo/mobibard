@@ -608,7 +608,7 @@ window.__MOBIBARD_LOCALES__["ja"] = {
     "selection.clear": "選択をすべて解除",
     "ui.show_all": "すべて表示",
     "ui.clear_all": "すべて解除",
-    "app.title": "モビバード v6.0",
+    "app.title": "モビバード",
     "nav.mobibeats": "モビビーツ",
     "ui.loop": "リピート",
     "ui.speed": "速度",

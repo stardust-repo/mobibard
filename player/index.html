@@ -5,7 +5,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1" name="viewport"/>
-<title data-i18n="ui.mobibard_version">모비바드 v6.0 - MML 생성기(상세)</title>
+<title data-i18n="ui.mobibard_version">모비바드 - MML 생성기(상세)</title>
 <script src="../plugins/common/seo-title.js" data-suffix=" - MML 생성기(상세)"></script>
 <meta name="description" content="6채널 배정, 세부 옵션, 피아노롤과 미리듣기를 갖춘 상세 MML 생성기입니다.">
 <link rel="canonical" href="https://stardust-repo.github.io/mobibard/player/">
@@ -74,7 +74,7 @@
   document.documentElement.dataset.i18nPending = "true";
   const localeUrl = new URL(`locale/${files[language]}`, document.baseURI);
   if (localeUrl.protocol !== "file:") localeUrl.searchParams.set("v", "5.2.1");
-  if (localeUrl.protocol !== "file:") localeUrl.searchParams.set("rev", "20261130-th1");
+  if (localeUrl.protocol !== "file:") localeUrl.searchParams.set("rev", "20261130-title1");
   document.write(`<script src="${localeUrl.href.replace(/&/g, "&amp;")}"><\/script>`);
   window.setTimeout(() => document.documentElement.removeAttribute("data-i18n-pending"), 3000);
 })();
@@ -528,7 +528,7 @@
 </div>
 </form>
 </dialog>
-<script src="../plugins/common/site-navigation.js?v=20261129-site1"></script><script src="../plugins/common/mml-midi.js?v=1.0.0"></script>
+<script src="../plugins/common/site-navigation.js?v=20261130-site3"></script><script src="../plugins/common/mml-midi.js?v=1.0.0"></script>
 <script src="../plugins/common/spatial-audio.js?v=1.2.0&amp;rev=20261201-sp14"></script><script src="../plugins/common/spatial-room.js?v=1.10.0&amp;rev=20261201-sp23"></script>
 <script src="../plugins/common/save-menu.js?v=1.0.1"></script>
 <script src="js/app.js?v=6.0.0&amp;rev=20261130-th1"></script>

@@ -608,7 +608,7 @@ window.__MOBIBARD_LOCALES__["en"] = {
     "selection.clear": "Clear selection",
     "ui.show_all": "Show all",
     "ui.clear_all": "Clear all",
-    "app.title": "Mobibard v6.0",
+    "app.title": "Mobibard",
     "nav.mobibeats": "MobiBeats",
     "ui.loop": "Loop",
     "ui.speed": "Speed",

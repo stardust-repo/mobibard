@@ -1,12 +1,12 @@
 <!-- 모비시어터 | モビシアター | MobiTheater -->
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#05060c">
   <meta name="color-scheme" content="dark">
-  <title>모비시어터 | MobiTheater - MML 연주 시어터</title>
+  <title>모비바드 - MML 시어터</title>
   <meta name="description" content="MML, MIDI, MobiBard Editor 프로젝트를 떨어지는 노트와 3D 피아노 건반으로 연주하듯 보여 주는 MML 연주 시어터입니다.">
   <link rel="canonical" href="https://stardust-repo.github.io/mobibard/mobitheater/">
   <meta property="og:type" content="website">
@@ -16,7 +16,8 @@
   <meta property="og:url" content="https://stardust-repo.github.io/mobibard/mobitheater/">
   <meta property="og:image" content="https://stardust-repo.github.io/mobibard/assets/icons/mobibard-mark-64.png">
   <link rel="icon" href="../assets/favicon.ico">
-  <link rel="stylesheet" href="theater.css?v=1.0.0&amp;rev=20261130-th13">
+  <link rel="stylesheet" href="../plugins/common/soundbank-stack.css?v=20261120-12">
+  <link rel="stylesheet" href="theater.css?v=1.0.0&amp;rev=20261130-th15">
 </head>
 <body>
   <main id="theater" class="theater" aria-label="모비시어터">
@@ -112,6 +113,7 @@
         <label class="menu-row"><span class="menu-label" data-i18n="noteSpeed">노트 속도</span><select id="setNoteSpeed" class="menu-input"></select></label>
         <label class="menu-row"><span class="menu-label"><span data-i18n="leadIn">시작 공백</span><small data-i18n="leadHint">첫 노트 앞</small></span><span class="menu-num"><input id="setLead" class="menu-input" type="number" min="0" max="30" step="0.5" inputmode="decimal"><em data-i18n="seconds">초</em></span></label>
         <label class="menu-row"><span class="menu-label"><span data-i18n="tailOut">끝 공백</span><small data-i18n="tailHint">마지막 노트 뒤</small></span><span class="menu-num"><input id="setTail" class="menu-input" type="number" min="0" max="30" step="0.5" inputmode="decimal"><em data-i18n="seconds">초</em></span></label>
+        <div class="menu-row"><span class="menu-label" data-i18n="soundfont">사운드폰트</span><button id="soundfontBtn" class="pill menu-pill" type="button" data-i18n="soundfontOpen">설정</button></div>
         <label class="menu-row"><span class="menu-label" data-i18n="language">언어</span><select id="setLanguage" class="menu-input"></select></label>
       </div>
     </footer>
@@ -208,12 +210,13 @@
   <script src="../plugins/formats/vocal/format-vocal.js?v=5.1.0"></script>
   <script src="../plugins/common/default-instrument-map.js?v=1.0.0&amp;rev=20261127-mobibard15"></script>
   <script src="../plugins/formats/soundbank/soundbank.js?v=5.1.0&amp;rev=20261130-range1"></script>
+  <script src="../plugins/common/soundbank-stack.js?v=20261127-13"></script>
   <script src="../plugins/common/spatial-audio.js?v=1.2.0&amp;rev=20261201-sp14"></script>
   <script src="../plugins/common/spatial-room.js?v=1.10.0&amp;rev=20261201-sp23"></script>
-  <script src="js/mp4-mux.js?v=1.0.0&amp;rev=20261130-th13"></script>
-  <script src="js/recorder.js?v=1.0.0&amp;rev=20261130-th13"></script>
-  <script src="js/stage.js?v=1.0.0&amp;rev=20261130-th13"></script>
-  <script src="js/renderer.js?v=1.0.0&amp;rev=20261130-th13"></script>
-  <script src="js/theater.js?v=1.0.0&amp;rev=20261130-th13"></script>
+  <script src="js/mp4-mux.js?v=1.0.0&amp;rev=20261130-th15"></script>
+  <script src="js/recorder.js?v=1.0.0&amp;rev=20261130-th15"></script>
+  <script src="js/stage.js?v=1.0.0&amp;rev=20261130-th15"></script>
+  <script src="js/renderer.js?v=1.0.0&amp;rev=20261130-th15"></script>
+  <script src="js/theater.js?v=1.0.0&amp;rev=20261130-th15"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@ window.__MOBIBARD_SIMPLE_LOCALES__["en"] = {
   "strings": {
     "title": "MML Simple Generator",
     "brand": "Mobibard",
-    "browserTitle": "Mobibard v6.0",
+    "browserTitle": "Mobibard",
     "subtitle": "Load a file and convert it directly to 1–6 channel MML.",
     "stepSourceTitle": "Load source",
     "stepSourceDescription": "Choose a MIDI or score file, or paste MML to load the source you want to convert.",

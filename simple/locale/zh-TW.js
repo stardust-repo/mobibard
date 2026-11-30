@@ -6,7 +6,7 @@ window.__MOBIBARD_SIMPLE_LOCALES__["zh-TW"] = {
   "strings": {
     "title": "MML 簡易產生器",
     "brand": "Mobibard",
-    "browserTitle": "Mobibard v6.0",
+    "browserTitle": "Mobibard",
     "subtitle": "載入檔案後，即可快速轉換為 1–6 聲道 MML。",
     "stepSourceTitle": "載入檔案",
     "stepSourceDescription": "選擇 MIDI 或樂譜檔案，或貼上 MML，載入要轉換的原始內容。",

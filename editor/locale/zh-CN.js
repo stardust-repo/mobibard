@@ -608,7 +608,7 @@ window.__MOBIBARD_LOCALES__["zh-CN"] = {
     "selection.clear": "取消全选",
     "ui.show_all": "全部显示",
     "ui.clear_all": "全部取消",
-    "app.title": "Mobibard v6.0",
+    "app.title": "Mobibard",
     "nav.mobibeats": "MobiBeats",
     "ui.loop": "循环",
     "ui.speed": "速度",
