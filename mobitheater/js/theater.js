@@ -15,6 +15,7 @@
 
   const TEXT = {
     ko: {
+      language: "언어",
       aspectRatio: "화면 비율", landscape: "가로형", portrait: "세로형", estimate2: "{0} · 예상 크기 약 {1} · 길이 {2}", intro: "인트로", introNone: "없음", introSec: "{0}초 동안 보여 주기", introCover: "커버 이미지", introTitle: "제목", introDesc: "설명 (선택)", removeCover: "이미지 빼기", blurBg: "블러 배경색", bgBlack: "검정", bgNavy: "미드나잇 블루", bgPurple: "딥 퍼플", bgTeal: "딥 틸", record: "MP4 영상 만들기", recordTitle: "MP4 영상 만들기", resolution: "해상도", frameRate: "프레임", compression: "압축률", audio: "오디오", qualityHigh: "고화질 (파일 큼)", qualityStandard: "표준 (권장)", qualitySmall: "작은 파일", audioStandard: "포함 (192kbps)", audioHigh: "고음질 (320kbps)", audioNone: "없음", estimate: "예상 크기 약 {0} · 길이 {1}", recNote: "곡 처음부터 끝까지(시작·끝 공백 포함) 화면을 영상으로 만듭니다. 3D 공간 사운드가 켜져 있으면 그대로 담깁니다.", recStart: "만들기", recAudioStage: "오디오를 준비하는 중…", recVideoStage: "영상을 만드는 중… {0}% · 남은 시간 약 {1}", recDone: "완료했습니다. {0} ({1}) 파일을 저장했습니다.", recSaveAgain: "다시 저장", recCancelled: "영상 만들기를 취소했습니다.", recUnsupported: "이 브라우저에서는 MP4 만들기를 지원하지 않습니다. 최신 Chrome이나 Edge에서 열어 주세요.", recNoCodec: "이 기기에서는 이 해상도·프레임의 H.264 영상을 만들 수 없습니다. 더 낮은 해상도나 30fps를 골라 주세요.", recOpus: "이 브라우저는 AAC 오디오를 만들 수 없어 Opus로 담았습니다.", recNoAudio: "이 브라우저는 오디오 인코딩을 지원하지 않아 소리 없이 만들었습니다.", recFailed: "영상을 만들지 못했습니다: {0}", noSong: "먼저 곡을 불러와 주세요.",
       playStyle: "플레이 방식", styleKeys: "피아노 건반", styleStage: "오케스트라 스테이지", styleRoll: "3D 롤 (위→아래)", styleRollSide: "3D 롤 (오른쪽→왼쪽)", view3d: "3D 시점", view3dHint: "끌어서 회전 · 휠로 확대", viewReset: "시점 초기화", keyRange: "건반 범위", keyAuto: "자동 (곡에 맞춤)", keyFull: "전체 (88건반)", settings: "설정", noteSpeed: "노트 속도", normal: "보통", leadIn: "시작 공백", tailOut: "끝 공백", seconds: "초", leadHint: "첫 노트 앞", tailHint: "마지막 노트 뒤", playlist: "재생목록", modeOnce: "1회 순차", modeShuffle: "셔플 반복", modeLoop: "루프 반복", modeOnceTip: "1회 순차 재생", modeShuffleTip: "셔플 반복 재생", modeLoopTip: "루프 반복 재생", addFiles: "파일 추가", clearAll: "모두 지우기", remove: "삭제", prev: "이전 곡 (Shift+P)", next: "다음 곡 (Shift+N)", playlistEmpty: "재생목록이 비어 있습니다.", countSongs: "{0}곡", added: "재생목록에 {0}곡을 추가했습니다.", close: "닫기",
       appName: "모비시어터", home: "MobiBard 홈", emptyTitle: "연주할 곡을 불러오세요",
@@ -28,6 +29,7 @@
       metaChannels: "{0}채널", metaNotes: "노트 {0}개", channel: "채널 {0}", pasted: "붙여넣은 MML",
     },
     en: {
+      language: "Language",
       aspectRatio: "Aspect ratio", landscape: "Landscape", portrait: "Portrait", estimate2: "{0} · about {1} · {2} long", intro: "Intro", introNone: "None", introSec: "Show for {0}s", introCover: "Cover image", introTitle: "Title", introDesc: "Description (optional)", removeCover: "Remove image", blurBg: "Blur color", bgBlack: "Black", bgNavy: "Midnight blue", bgPurple: "Deep purple", bgTeal: "Deep teal", record: "Make MP4 video", recordTitle: "Make an MP4 video", resolution: "Resolution", frameRate: "Frame rate", compression: "Compression", audio: "Audio", qualityHigh: "High quality (larger file)", qualityStandard: "Standard (recommended)", qualitySmall: "Smaller file", audioStandard: "Include (192 kbps)", audioHigh: "High quality (320 kbps)", audioNone: "None", estimate: "About {0} · {1} long", recNote: "Renders the whole song (including lead-in and tail) as a video. 3D spatial sound is included when it is on.", recStart: "Make video", recAudioStage: "Preparing audio…", recVideoStage: "Making the video… {0}% · about {1} left", recDone: "Done. Saved {0} ({1}).", recSaveAgain: "Save again", recCancelled: "Video making was cancelled.", recUnsupported: "This browser can't make MP4 videos. Please use a recent Chrome or Edge.", recNoCodec: "This device can't encode H.264 at this resolution and frame rate. Try a lower resolution or 30fps.", recOpus: "This browser can't encode AAC, so the audio was saved as Opus.", recNoAudio: "This browser can't encode audio, so the video has no sound.", recFailed: "Couldn't make the video: {0}", noSong: "Load a song first.",
       playStyle: "Play style", styleKeys: "Piano keys", styleStage: "Orchestra stage", styleRoll: "3D roll (top → bottom)", styleRollSide: "3D roll (right → left)", view3d: "3D view", view3dHint: "Drag to rotate · wheel to zoom", viewReset: "Reset view", keyRange: "Keyboard range", keyAuto: "Auto (fit the song)", keyFull: "Full (88 keys)", settings: "Settings", noteSpeed: "Note speed", normal: "Normal", leadIn: "Lead-in", tailOut: "Tail", seconds: "s", leadHint: "Before the first note", tailHint: "After the last note", playlist: "Playlist", modeOnce: "Once", modeShuffle: "Shuffle", modeLoop: "Loop", modeOnceTip: "Play once in order", modeShuffleTip: "Shuffle and repeat", modeLoopTip: "Loop the playlist", addFiles: "Add files", clearAll: "Clear all", remove: "Remove", prev: "Previous (Shift+P)", next: "Next (Shift+N)", playlistEmpty: "The playlist is empty.", countSongs: "{0} songs", added: "Added {0} song(s) to the playlist.", close: "Close",
       appName: "MobiTheater", home: "MobiBard home", emptyTitle: "Load a song to play",
@@ -41,6 +43,7 @@
       metaChannels: "{0} ch", metaNotes: "{0} notes", channel: "Channel {0}", pasted: "Pasted MML",
     },
     ja: {
+      language: "言語",
       aspectRatio: "画面比率", landscape: "横長", portrait: "縦長", estimate2: "{0} · 予想サイズ 約{1} · 長さ {2}", intro: "イントロ", introNone: "なし", introSec: "{0}秒間表示", introCover: "カバー画像", introTitle: "タイトル", introDesc: "説明 (任意)", removeCover: "画像を外す", blurBg: "ぼかし背景色", bgBlack: "ブラック", bgNavy: "ミッドナイトブルー", bgPurple: "ディープパープル", bgTeal: "ディープティール", record: "MP4 動画を作成", recordTitle: "MP4 動画を作成", resolution: "解像度", frameRate: "フレームレート", compression: "圧縮率", audio: "オーディオ", qualityHigh: "高画質 (ファイル大)", qualityStandard: "標準 (おすすめ)", qualitySmall: "小さいファイル", audioStandard: "含める (192kbps)", audioHigh: "高音質 (320kbps)", audioNone: "なし", estimate: "予想サイズ 約{0} · 長さ {1}", recNote: "曲の最初から最後まで(開始・終わりの空白を含む)画面を動画にします。3D 空間サウンドがオンならそのまま入ります。", recStart: "作成", recAudioStage: "オーディオを準備中…", recVideoStage: "動画を作成中… {0}% · 残り約 {1}", recDone: "完了しました。{0} ({1}) を保存しました。", recSaveAgain: "もう一度保存", recCancelled: "動画の作成をキャンセルしました。", recUnsupported: "このブラウザは MP4 作成に対応していません。最新の Chrome か Edge で開いてください。", recNoCodec: "この端末ではこの解像度・フレームレートの H.264 動画を作れません。低い解像度か 30fps を選んでください。", recOpus: "このブラウザは AAC を作れないため、オーディオを Opus で保存しました。", recNoAudio: "このブラウザはオーディオのエンコードに対応していないため、音なしで作成しました。", recFailed: "動画を作成できませんでした: {0}", noSong: "先に曲を読み込んでください。",
       playStyle: "プレイ方式", styleKeys: "ピアノ鍵盤", styleStage: "オーケストラステージ", styleRoll: "3D ロール (上→下)", styleRollSide: "3D ロール (右→左)", view3d: "3D 視点", view3dHint: "ドラッグで回転・ホイールで拡大", viewReset: "視点をリセット", keyRange: "鍵盤の範囲", keyAuto: "自動 (曲に合わせる)", keyFull: "全体 (88鍵)", settings: "設定", noteSpeed: "ノート速度", normal: "標準", leadIn: "開始の空白", tailOut: "終わりの空白", seconds: "秒", leadHint: "最初のノートの前", tailHint: "最後のノートの後", playlist: "再生リスト", modeOnce: "1回順番", modeShuffle: "シャッフル", modeLoop: "ループ", modeOnceTip: "1回順番に再生", modeShuffleTip: "シャッフル繰り返し再生", modeLoopTip: "ループ繰り返し再生", addFiles: "ファイルを追加", clearAll: "すべて削除", remove: "削除", prev: "前の曲 (Shift+P)", next: "次の曲 (Shift+N)", playlistEmpty: "再生リストは空です。", countSongs: "{0}曲", added: "再生リストに{0}曲を追加しました。", close: "閉じる",
       appName: "モビシアター", home: "MobiBard ホーム", emptyTitle: "演奏する曲を読み込んでください",
@@ -54,6 +57,7 @@
       metaChannels: "{0}チャンネル", metaNotes: "ノート {0}個", channel: "チャンネル {0}", pasted: "貼り付けた MML",
     },
     "zh-CN": {
+      language: "语言",
       aspectRatio: "画面比例", landscape: "横屏", portrait: "竖屏", estimate2: "{0} · 预计约 {1} · 时长 {2}", intro: "片头", introNone: "无", introSec: "显示 {0} 秒", introCover: "封面图片", introTitle: "标题", introDesc: "说明 (可选)", removeCover: "移除图片", blurBg: "模糊背景色", bgBlack: "黑色", bgNavy: "午夜蓝", bgPurple: "深紫", bgTeal: "深青", record: "制作 MP4 视频", recordTitle: "制作 MP4 视频", resolution: "分辨率", frameRate: "帧率", compression: "压缩率", audio: "音频", qualityHigh: "高画质 (文件大)", qualityStandard: "标准 (推荐)", qualitySmall: "小文件", audioStandard: "包含 (192kbps)", audioHigh: "高音质 (320kbps)", audioNone: "无", estimate: "预计约 {0} · 时长 {1}", recNote: "将乐曲从头到尾(含开头和结尾留白)的画面制作成视频。开启 3D 空间音效时会一并录入。", recStart: "制作", recAudioStage: "正在准备音频…", recVideoStage: "正在制作视频… {0}% · 剩余约 {1}", recDone: "完成。已保存 {0} ({1})。", recSaveAgain: "再次保存", recCancelled: "已取消制作视频。", recUnsupported: "此浏览器不支持制作 MP4。请使用最新的 Chrome 或 Edge。", recNoCodec: "此设备无法以该分辨率和帧率编码 H.264。请选择更低的分辨率或 30fps。", recOpus: "此浏览器无法编码 AAC，音频已保存为 Opus。", recNoAudio: "此浏览器不支持音频编码，视频没有声音。", recFailed: "无法制作视频：{0}", noSong: "请先载入乐曲。",
       playStyle: "演奏方式", styleKeys: "钢琴键盘", styleStage: "管弦乐舞台", styleRoll: "3D 卷帘 (上→下)", styleRollSide: "3D 卷帘 (右→左)", view3d: "3D 视角", view3dHint: "拖动旋转 · 滚轮缩放", viewReset: "重置视角", keyRange: "琴键范围", keyAuto: "自动 (适应乐曲)", keyFull: "全部 (88键)", settings: "设置", noteSpeed: "音符速度", normal: "正常", leadIn: "开头留白", tailOut: "结尾留白", seconds: "秒", leadHint: "第一个音符前", tailHint: "最后一个音符后", playlist: "播放列表", modeOnce: "顺序一次", modeShuffle: "随机循环", modeLoop: "列表循环", modeOnceTip: "按顺序播放一次", modeShuffleTip: "随机循环播放", modeLoopTip: "列表循环播放", addFiles: "添加文件", clearAll: "全部清除", remove: "删除", prev: "上一首 (Shift+P)", next: "下一首 (Shift+N)", playlistEmpty: "播放列表为空。", countSongs: "{0} 首", added: "已将 {0} 首添加到播放列表。", close: "关闭",
       appName: "MobiTheater", home: "MobiBard 主页", emptyTitle: "请载入要演奏的乐曲",
@@ -67,6 +71,7 @@
       metaChannels: "{0} 声道", metaNotes: "{0} 个音符", channel: "声道 {0}", pasted: "粘贴的 MML",
     },
     "zh-TW": {
+      language: "語言",
       aspectRatio: "畫面比例", landscape: "橫向", portrait: "直向", estimate2: "{0} · 預計約 {1} · 長度 {2}", intro: "片頭", introNone: "無", introSec: "顯示 {0} 秒", introCover: "封面圖片", introTitle: "標題", introDesc: "說明 (選填)", removeCover: "移除圖片", blurBg: "模糊背景色", bgBlack: "黑色", bgNavy: "午夜藍", bgPurple: "深紫", bgTeal: "深青", record: "製作 MP4 影片", recordTitle: "製作 MP4 影片", resolution: "解析度", frameRate: "影格率", compression: "壓縮率", audio: "音訊", qualityHigh: "高畫質 (檔案大)", qualityStandard: "標準 (建議)", qualitySmall: "小檔案", audioStandard: "包含 (192kbps)", audioHigh: "高音質 (320kbps)", audioNone: "無", estimate: "預計約 {0} · 長度 {1}", recNote: "將樂曲從頭到尾(含開頭與結尾留白)的畫面製作成影片。開啟 3D 空間音效時會一併錄入。", recStart: "製作", recAudioStage: "正在準備音訊…", recVideoStage: "正在製作影片… {0}% · 剩餘約 {1}", recDone: "完成。已儲存 {0} ({1})。", recSaveAgain: "再次儲存", recCancelled: "已取消製作影片。", recUnsupported: "此瀏覽器不支援製作 MP4。請使用最新的 Chrome 或 Edge。", recNoCodec: "此裝置無法以此解析度與影格率編碼 H.264。請選擇較低的解析度或 30fps。", recOpus: "此瀏覽器無法編碼 AAC，音訊已儲存為 Opus。", recNoAudio: "此瀏覽器不支援音訊編碼，影片沒有聲音。", recFailed: "無法製作影片：{0}", noSong: "請先載入樂曲。",
       playStyle: "演奏方式", styleKeys: "鋼琴鍵盤", styleStage: "管弦樂舞台", styleRoll: "3D 捲簾 (上→下)", styleRollSide: "3D 捲簾 (右→左)", view3d: "3D 視角", view3dHint: "拖曳旋轉 · 滾輪縮放", viewReset: "重設視角", keyRange: "琴鍵範圍", keyAuto: "自動 (配合樂曲)", keyFull: "全部 (88鍵)", settings: "設定", noteSpeed: "音符速度", normal: "正常", leadIn: "開頭留白", tailOut: "結尾留白", seconds: "秒", leadHint: "第一個音符前", tailHint: "最後一個音符後", playlist: "播放清單", modeOnce: "順序一次", modeShuffle: "隨機循環", modeLoop: "清單循環", modeOnceTip: "依序播放一次", modeShuffleTip: "隨機循環播放", modeLoopTip: "清單循環播放", addFiles: "新增檔案", clearAll: "全部清除", remove: "刪除", prev: "上一首 (Shift+P)", next: "下一首 (Shift+N)", playlistEmpty: "播放清單是空的。", countSongs: "{0} 首", added: "已將 {0} 首加入播放清單。", close: "關閉",
       appName: "MobiTheater", home: "MobiBard 首頁", emptyTitle: "請載入要演奏的樂曲",
@@ -83,7 +88,10 @@
 
   const lang = (() => {
     let raw = "";
-    try { raw = localStorage.getItem(LANG_KEY) || ""; } catch (_) {}
+    // 홈에서 ?lang= 으로 들어오면 그 언어를 저장해 다른 도구와 맞춘다.
+    const query = new URLSearchParams(location.search).get("lang");
+    if (query && (TEXT[query] || /^(ko|ja|en|zh)/i.test(query))) { raw = query; try { localStorage.setItem(LANG_KEY, query); } catch (_) {} }
+    if (!raw) try { raw = localStorage.getItem(LANG_KEY) || ""; } catch (_) {}
     if (!raw) raw = navigator.language || "ko";
     if (TEXT[raw]) return raw;
     const low = raw.toLowerCase();
@@ -108,7 +116,7 @@
     recIntroDesc: $("recIntroDesc"), recIntroPreview: $("recIntroPreview"), recQuality: $("recQuality"), recAudio: $("recAudio"), recEstimate: $("recEstimate"), recProgress: $("recProgress"), recPreview: $("recPreview"),
     recBar: $("recBar"), recStatus: $("recStatus"), recCancel: $("recCancel"), recStart: $("recStart"),
     prev: $("prevBtn"), next: $("nextBtn"), playlistBtn: $("playlistBtn"), settingsBtn: $("settingsBtn"), settingsMenu: $("settingsMenu"),
-    setStyle: $("setStyle"), viewRow: $("viewRow"), viewReset: $("viewReset"), setKeyRange: $("setKeyRange"), setNoteSpeed: $("setNoteSpeed"), setLead: $("setLead"), setTail: $("setTail"),
+    setStyle: $("setStyle"), viewRow: $("viewRow"), viewReset: $("viewReset"), setKeyRange: $("setKeyRange"), setNoteSpeed: $("setNoteSpeed"), setLead: $("setLead"), setTail: $("setTail"), setLanguage: $("setLanguage"),
     plPanel: $("playlistPanel"), plList: $("playlistList"), plEmpty: $("playlistEmpty"), plCount: $("playlistCount"), plClose: $("playlistClose"),
     plAdd: $("playlistAdd"), plPaste: $("playlistPaste"), plClear: $("playlistClear"),
     play: $("playBtn"), mute: $("muteBtn"), volume: $("volume"), now: $("timeNow"), total: $("timeTotal"),
@@ -1056,6 +1064,19 @@
     els.setLead.value = String(settings.lead);
     els.setTail.value = String(settings.tail);
   }
+  // 언어: 고르면 저장하고 다시 불러온다(재생목록·설정은 그대로 남는다).
+  [["ko", "한국어"], ["ja", "日本語"], ["en", "English"], ["zh-CN", "简体中文"], ["zh-TW", "繁體中文"]].forEach(([v, label]) => {
+    const o = document.createElement("option"); o.value = v; o.textContent = label; els.setLanguage.appendChild(o);
+  });
+  els.setLanguage.value = lang;
+  els.setLanguage.addEventListener("change", () => {
+    const next = els.setLanguage.value;
+    if (next === lang) return;
+    try { localStorage.setItem(LANG_KEY, next); } catch (_) {}
+    stop(false);
+    const url = new URL(location.href); url.searchParams.delete("lang"); url.hash = "";
+    location.replace(url.href);
+  });
   NOTE_SPEEDS.forEach(v => {
     const o = document.createElement("option");
     o.value = String(v); o.textContent = v === 1 ? `1× (${t("normal")})` : `${v}×`;
