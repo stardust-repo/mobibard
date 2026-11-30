@@ -1860,5 +1860,5 @@
     };
   }
 
-  window.MabiMidi = Object.freeze({ version: "5.1.0", midiToMml, arrangeMidiToMml, analyzeMidi, buildMidiInstrumentPreview, buildMidiFilePreview, parseMidiFile, assignNotesToVoices, recommendInstrumentAssignment, applySmartAutoToGridNotes });
+  window.MabiMidi = Object.freeze({ version: "5.1.0", instrumentGroupOf: getInstrumentGroupInfo, midiToMml, arrangeMidiToMml, analyzeMidi, buildMidiInstrumentPreview, buildMidiFilePreview, parseMidiFile, assignNotesToVoices, recommendInstrumentAssignment, applySmartAutoToGridNotes });
 })();

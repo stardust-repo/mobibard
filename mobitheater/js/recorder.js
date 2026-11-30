@@ -175,6 +175,54 @@
   const supported = () => typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined";
   const tick = () => new Promise(r => setTimeout(r, 0));
 
+  // 오디오를 구간(CHUNK_SEC)마다 따로 렌더해 더한다.
+  // 곡 전체 노트를 한 OfflineAudioContext에 한꺼번에 걸면 아직 울리지 않은 노드까지 매 블록 처리해서
+  // 긴 곡에서는 거의 멈춘 것처럼 느려진다. 구간마다 그 구간에서 시작하는 노트만 걸고, 울림이 남는 꼬리까지 렌더해 겹쳐 더한다.
+  // 소리 합성과 공간 사운드는 선형이라 나눠 렌더해 더해도 결과가 같다.
+  const CHUNK_SEC = 12, TAIL_SEC = 4, PREROLL = 0.02;
+  async function renderAudio(opts, duration, pad, check) {
+    const total = Math.ceil(duration * SAMPLE_RATE);
+    const L = new Float32Array(total), R = new Float32Array(total);
+    const shared = { scheduledIds: new Set() };
+    // 노트 준비(사운드폰트 샘플 연결)는 한 번만 한다. 샘플 버퍼는 컨텍스트와 관계없이 다시 쓸 수 있다.
+    const probe = opts.buildAudioGraph(new OfflineAudioContext(2, 1, SAMPLE_RATE), null);
+    const prepared = probe.prepared, gainScale = probe.gainScale;
+    const chunks = Math.max(1, Math.ceil(duration / CHUNK_SEC));
+    let index = 0;
+    for (let c = 0; c < chunks; c++) {
+      check();
+      const A = c * CHUNK_SEC, B = Math.min(duration, A + CHUNK_SEC);
+      const startSong = A - pad, endSong = B - pad;
+      // 이 구간에서 시작하는 노트 중 가장 늦게 끝나는 곳까지(슬러로 이어진 음 포함) 렌더한다.
+      while (index < prepared.length && prepared[index].start < startSong) index++;
+      let reach = B;
+      {
+        for (let i = index; i < prepared.length && prepared[i].start < endSong; i++) {
+          let n = prepared[i], end = n.noteEnd;
+          for (let k = n.slurNext; k; k = k.slurNext) end = Math.max(end, k.noteEnd);
+          reach = Math.max(reach, end + pad);
+        }
+      }
+      const from = Math.max(0, A - PREROLL);
+      const len = Math.max(1, Math.ceil((Math.min(duration + TAIL_SEC, reach + TAIL_SEC) - from) * SAMPLE_RATE));
+      const off = new OfflineAudioContext(2, len, SAMPLE_RATE);
+      const graph = opts.buildAudioGraph(off, { prepared, gainScale });
+      window.MabiSoundBank.schedulePreparedNotes(off, prepared, {
+        baseTime: pad - from, fromSec: 0, playbackSpeed: 1, windowStart: 0, windowEnd: c === chunks - 1 ? Infinity : endSong, startIndex: index,
+        destination: graph.destination, destinationsByPart: graph.destinationsByPart,
+        activeSources: null, scheduledIds: shared.scheduledIds, minLeadTime: 0.005, gainScale,
+      });
+      const buf = await off.startRendering();
+      const at = Math.round(from * SAMPLE_RATE);
+      const bl = buf.getChannelData(0), br = buf.numberOfChannels > 1 ? buf.getChannelData(1) : bl;
+      const n = Math.min(bl.length, total - at);
+      for (let i = 0; i < n; i++) { L[at + i] += bl[i]; R[at + i] += br[i]; }
+      opts.onProgress?.({ stage: "audio", frac: (c + 1) / chunks });
+      await tick();
+    }
+    return { numberOfChannels: 2, length: total, getChannelData: ch => (ch ? R : L) };
+  }
+
   // opts: { song, res, fps, quality, audio, lookahead, buildAudioGraph(ctx), onProgress({stage, frac, frame, frames}), onPreview(canvas), signal:{cancelled} }
   async function record(opts) {
     const [W, H] = dimensions(opts.res, opts.ratio);
@@ -200,14 +248,7 @@
     // ---- 오디오: 오프라인 렌더 → 인코딩 ----
     if (acfg) {
       opts.onProgress?.({ stage: "audio", frac: 0 });
-      const off = new OfflineAudioContext(2, Math.ceil(duration * SAMPLE_RATE), SAMPLE_RATE);
-      const graph = opts.buildAudioGraph(off);
-      window.MabiSoundBank.schedulePreparedNotes(off, graph.prepared, {
-        baseTime: pad, fromSec: 0, playbackSpeed: 1, windowStart: 0, windowEnd: opts.song.duration, startIndex: 0,
-        destination: graph.destination, destinationsByPart: graph.destinationsByPart,
-        activeSources: [], scheduledIds: new Set(), minLeadTime: 0, gainScale: graph.gainScale,
-      });
-      const buffer = await off.startRendering();
+      const buffer = await renderAudio(opts, duration, pad, check);
       check();
       const aenc = new AudioEncoder({
         output: (chunk, meta) => {
