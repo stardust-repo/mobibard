@@ -189,7 +189,7 @@ select.menu-input { min-width: 108px; cursor: pointer; }
   .controls .time { padding: 0 4px; font-size: 12px; }
   .control-row { gap: 4px; }
   .controls .ico { width: 22px; height: 22px; }
-  .controls .volume, #openBtn { display: none; }
+  .controls .volume { display: none; }
   .control-group { gap: 0; }
 }
 
@@ -246,3 +246,14 @@ select.menu-input { min-width: 108px; cursor: pointer; }
 #settingsMenu select.menu-input { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 #settingsMenu .menu-num .menu-input { flex: 1 1 auto; width: auto; min-width: 0; box-sizing: border-box; }
 #settingsMenu .menu-pill { height: 32px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-align: center; }
+
+/* 이퀄라이저 */
+.eq-dialog { width: min(520px, calc(100vw - 28px)); }
+.eq-preset-row { padding: 4px 2px; min-height: 42px; }
+.eq-preset-row:hover { background: transparent; }
+.eq-preset-row select.menu-input { min-width: 190px; }
+.eq-bands { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; margin: 10px 0 2px; padding: 12px 4px 8px; border-radius: 12px; background: rgba(255, 255, 255, .04); }
+.eq-band { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.eq-band input[type="range"] { writing-mode: vertical-lr; direction: rtl; -webkit-appearance: slider-vertical; appearance: slider-vertical; width: 22px; height: 150px; margin: 0; accent-color: #f4f6ff; cursor: pointer; }
+.eq-band output { min-height: 15px; font-size: 11px; color: var(--text); font-variant-numeric: tabular-nums; }
+.eq-band span { font-size: 11px; color: var(--muted); }

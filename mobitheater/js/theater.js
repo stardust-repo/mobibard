@@ -17,6 +17,7 @@
     ko: {
       language: "언어",
       soundfont: "사운드폰트", soundfontOpen: "설정",
+      eq: "이퀄라이저", eqTitle: "이퀄라이저", eqPreset: "프리셋", eqOff: "기본", eqCustom: "사용자 정의", eqReset: "초기화", eqBass: "저음 강조", eqTreble: "고음 강조", eqVocal: "중음 강조", eqWarm: "부드럽게", eqClear: "선명하게", eqLoud: "라우드니스", eqNote: "재생과 MP4 영상 오디오에 함께 적용됩니다. 높이는 대역이 있으면 소리가 깨지지 않도록 전체 볼륨이 자동으로 조금 낮아집니다.", eqBand: "{0} 대역",
       aspectRatio: "화면 비율", landscape: "가로형", portrait: "세로형", estimate2: "{0} · 예상 크기 약 {1} · 길이 {2}", intro: "인트로", introNone: "없음", introSec: "{0}초 동안 보여 주기", introCover: "커버 이미지", introTitle: "제목", introDesc: "설명 (선택)", removeCover: "이미지 빼기", blurBg: "블러 배경색", bgBlack: "검정", bgNavy: "미드나잇 블루", bgPurple: "딥 퍼플", bgTeal: "딥 틸", record: "MP4 영상 만들기", recordTitle: "MP4 영상 만들기", resolution: "해상도", frameRate: "프레임", compression: "압축률", audio: "오디오", qualityHigh: "고화질 (파일 큼)", qualityStandard: "표준 (권장)", qualitySmall: "작은 파일", audioStandard: "포함 (192kbps)", audioHigh: "고음질 (320kbps)", audioNone: "없음", estimate: "예상 크기 약 {0} · 길이 {1}", recNote: "곡 처음부터 끝까지(시작·끝 공백 포함) 화면을 영상으로 만듭니다. 3D 공간 사운드가 켜져 있으면 그대로 담깁니다.", recStart: "만들기", recAudioStage: "오디오를 준비하는 중…", recAudioStage2: "오디오를 준비하는 중… {0}%", recVideoStage: "영상을 만드는 중… {0}% · 남은 시간 약 {1}", recDone: "완료했습니다. {0} ({1}) 파일을 저장했습니다.", recSaveAgain: "다시 저장", recCancelled: "영상 만들기를 취소했습니다.", recUnsupported: "이 브라우저에서는 MP4 만들기를 지원하지 않습니다. 최신 Chrome이나 Edge에서 열어 주세요.", recNoCodec: "이 기기에서는 이 해상도·프레임의 H.264 영상을 만들 수 없습니다. 더 낮은 해상도나 30fps를 골라 주세요.", recOpus: "이 브라우저는 AAC 오디오를 만들 수 없어 Opus로 담았습니다.", recNoAudio: "이 브라우저는 오디오 인코딩을 지원하지 않아 소리 없이 만들었습니다.", recFailed: "영상을 만들지 못했습니다: {0}", noSong: "먼저 곡을 불러와 주세요.",
       playStyle: "플레이 방식", styleKeys: "피아노 건반", styleStage: "오케스트라 스테이지", styleRoll: "3D 롤 (위→아래)", styleRollSide: "3D 롤 (오른쪽→왼쪽)", view3d: "3D 시점", view3dHint: "끌어서 회전 · 휠로 확대", viewReset: "시점 초기화", keyRange: "건반 범위", keyAuto: "자동 (곡에 맞춤)", keyFull: "전체 (88건반)", settings: "설정", noteSpeed: "노트 속도", normal: "보통", leadIn: "시작 공백", tailOut: "끝 공백", seconds: "초", leadHint: "첫 노트 앞", tailHint: "마지막 노트 뒤", playlist: "재생목록", modeOnce: "1회 순차", modeShuffle: "셔플 반복", modeLoop: "루프 반복", modeOnceTip: "1회 순차 재생", modeShuffleTip: "셔플 반복 재생", modeLoopTip: "루프 반복 재생", addFiles: "파일 추가", clearAll: "모두 지우기", remove: "삭제", prev: "이전 곡 (Shift+P)", next: "다음 곡 (Shift+N)", playlistEmpty: "재생목록이 비어 있습니다.", countSongs: "{0}곡", added: "재생목록에 {0}곡을 추가했습니다.", close: "닫기",
       appName: "모비시어터", home: "MobiBard 홈", pageTitle: "모비바드 - MML 시어터", emptyTitle: "연주할 곡을 불러오세요",
@@ -32,6 +33,7 @@
     en: {
       language: "Language",
       soundfont: "SoundFont", soundfontOpen: "Manage",
+      eq: "Equalizer", eqTitle: "Equalizer", eqPreset: "Preset", eqOff: "Flat", eqCustom: "Custom", eqReset: "Reset", eqBass: "Bass boost", eqTreble: "Treble boost", eqVocal: "Mid boost", eqWarm: "Warm", eqClear: "Clear", eqLoud: "Loudness", eqNote: "Applies to playback and to the audio of MP4 videos. When a band is boosted, the overall volume is lowered a little automatically to avoid distortion.", eqBand: "{0} band",
       aspectRatio: "Aspect ratio", landscape: "Landscape", portrait: "Portrait", estimate2: "{0} · about {1} · {2} long", intro: "Intro", introNone: "None", introSec: "Show for {0}s", introCover: "Cover image", introTitle: "Title", introDesc: "Description (optional)", removeCover: "Remove image", blurBg: "Blur color", bgBlack: "Black", bgNavy: "Midnight blue", bgPurple: "Deep purple", bgTeal: "Deep teal", record: "Make MP4 video", recordTitle: "Make an MP4 video", resolution: "Resolution", frameRate: "Frame rate", compression: "Compression", audio: "Audio", qualityHigh: "High quality (larger file)", qualityStandard: "Standard (recommended)", qualitySmall: "Smaller file", audioStandard: "Include (192 kbps)", audioHigh: "High quality (320 kbps)", audioNone: "None", estimate: "About {0} · {1} long", recNote: "Renders the whole song (including lead-in and tail) as a video. 3D spatial sound is included when it is on.", recStart: "Make video", recAudioStage: "Preparing audio…", recAudioStage2: "Preparing audio… {0}%", recVideoStage: "Making the video… {0}% · about {1} left", recDone: "Done. Saved {0} ({1}).", recSaveAgain: "Save again", recCancelled: "Video making was cancelled.", recUnsupported: "This browser can't make MP4 videos. Please use a recent Chrome or Edge.", recNoCodec: "This device can't encode H.264 at this resolution and frame rate. Try a lower resolution or 30fps.", recOpus: "This browser can't encode AAC, so the audio was saved as Opus.", recNoAudio: "This browser can't encode audio, so the video has no sound.", recFailed: "Couldn't make the video: {0}", noSong: "Load a song first.",
       playStyle: "Play style", styleKeys: "Piano keys", styleStage: "Orchestra stage", styleRoll: "3D roll (top → bottom)", styleRollSide: "3D roll (right → left)", view3d: "3D view", view3dHint: "Drag to rotate · wheel to zoom", viewReset: "Reset view", keyRange: "Keyboard range", keyAuto: "Auto (fit the song)", keyFull: "Full (88 keys)", settings: "Settings", noteSpeed: "Note speed", normal: "Normal", leadIn: "Lead-in", tailOut: "Tail", seconds: "s", leadHint: "Before the first note", tailHint: "After the last note", playlist: "Playlist", modeOnce: "Once", modeShuffle: "Shuffle", modeLoop: "Loop", modeOnceTip: "Play once in order", modeShuffleTip: "Shuffle and repeat", modeLoopTip: "Loop the playlist", addFiles: "Add files", clearAll: "Clear all", remove: "Remove", prev: "Previous (Shift+P)", next: "Next (Shift+N)", playlistEmpty: "The playlist is empty.", countSongs: "{0} songs", added: "Added {0} song(s) to the playlist.", close: "Close",
       appName: "MobiTheater", home: "MobiBard home", pageTitle: "Mobibard - MML Theater", emptyTitle: "Load a song to play",
@@ -47,6 +49,7 @@
     ja: {
       language: "言語",
       soundfont: "サウンドフォント", soundfontOpen: "設定",
+      eq: "イコライザー", eqTitle: "イコライザー", eqPreset: "プリセット", eqOff: "フラット", eqCustom: "ユーザー設定", eqReset: "リセット", eqBass: "低音強調", eqTreble: "高音強調", eqVocal: "中音強調", eqWarm: "やわらかく", eqClear: "くっきり", eqLoud: "ラウドネス", eqNote: "再生と MP4 動画のオーディオの両方に適用されます。上げた帯域がある場合、音割れしないよう全体の音量が自動で少し下がります。", eqBand: "{0} 帯域",
       aspectRatio: "画面比率", landscape: "横長", portrait: "縦長", estimate2: "{0} · 予想サイズ 約{1} · 長さ {2}", intro: "イントロ", introNone: "なし", introSec: "{0}秒間表示", introCover: "カバー画像", introTitle: "タイトル", introDesc: "説明 (任意)", removeCover: "画像を外す", blurBg: "ぼかし背景色", bgBlack: "ブラック", bgNavy: "ミッドナイトブルー", bgPurple: "ディープパープル", bgTeal: "ディープティール", record: "MP4 動画を作成", recordTitle: "MP4 動画を作成", resolution: "解像度", frameRate: "フレームレート", compression: "圧縮率", audio: "オーディオ", qualityHigh: "高画質 (ファイル大)", qualityStandard: "標準 (おすすめ)", qualitySmall: "小さいファイル", audioStandard: "含める (192kbps)", audioHigh: "高音質 (320kbps)", audioNone: "なし", estimate: "予想サイズ 約{0} · 長さ {1}", recNote: "曲の最初から最後まで(開始・終わりの空白を含む)画面を動画にします。3D 空間サウンドがオンならそのまま入ります。", recStart: "作成", recAudioStage: "オーディオを準備中…", recAudioStage2: "オーディオを準備中… {0}%", recVideoStage: "動画を作成中… {0}% · 残り約 {1}", recDone: "完了しました。{0} ({1}) を保存しました。", recSaveAgain: "もう一度保存", recCancelled: "動画の作成をキャンセルしました。", recUnsupported: "このブラウザは MP4 作成に対応していません。最新の Chrome か Edge で開いてください。", recNoCodec: "この端末ではこの解像度・フレームレートの H.264 動画を作れません。低い解像度か 30fps を選んでください。", recOpus: "このブラウザは AAC を作れないため、オーディオを Opus で保存しました。", recNoAudio: "このブラウザはオーディオのエンコードに対応していないため、音なしで作成しました。", recFailed: "動画を作成できませんでした: {0}", noSong: "先に曲を読み込んでください。",
       playStyle: "プレイ方式", styleKeys: "ピアノ鍵盤", styleStage: "オーケストラステージ", styleRoll: "3D ロール (上→下)", styleRollSide: "3D ロール (右→左)", view3d: "3D 視点", view3dHint: "ドラッグで回転・ホイールで拡大", viewReset: "視点をリセット", keyRange: "鍵盤の範囲", keyAuto: "自動 (曲に合わせる)", keyFull: "全体 (88鍵)", settings: "設定", noteSpeed: "ノート速度", normal: "標準", leadIn: "開始の空白", tailOut: "終わりの空白", seconds: "秒", leadHint: "最初のノートの前", tailHint: "最後のノートの後", playlist: "再生リスト", modeOnce: "1回順番", modeShuffle: "シャッフル", modeLoop: "ループ", modeOnceTip: "1回順番に再生", modeShuffleTip: "シャッフル繰り返し再生", modeLoopTip: "ループ繰り返し再生", addFiles: "ファイルを追加", clearAll: "すべて削除", remove: "削除", prev: "前の曲 (Shift+P)", next: "次の曲 (Shift+N)", playlistEmpty: "再生リストは空です。", countSongs: "{0}曲", added: "再生リストに{0}曲を追加しました。", close: "閉じる",
       appName: "モビシアター", home: "MobiBard ホーム", pageTitle: "モビバード - MMLシアター", emptyTitle: "演奏する曲を読み込んでください",
@@ -62,6 +65,7 @@
     "zh-CN": {
       language: "语言",
       soundfont: "音色库", soundfontOpen: "设置",
+      eq: "均衡器", eqTitle: "均衡器", eqPreset: "预设", eqOff: "平坦", eqCustom: "自定义", eqReset: "重置", eqBass: "低音增强", eqTreble: "高音增强", eqVocal: "中音增强", eqWarm: "柔和", eqClear: "清晰", eqLoud: "响度", eqNote: "同时应用于播放和 MP4 视频的音频。提升某个频段时，整体音量会自动略微降低以避免失真。", eqBand: "{0} 频段",
       aspectRatio: "画面比例", landscape: "横屏", portrait: "竖屏", estimate2: "{0} · 预计约 {1} · 时长 {2}", intro: "片头", introNone: "无", introSec: "显示 {0} 秒", introCover: "封面图片", introTitle: "标题", introDesc: "说明 (可选)", removeCover: "移除图片", blurBg: "模糊背景色", bgBlack: "黑色", bgNavy: "午夜蓝", bgPurple: "深紫", bgTeal: "深青", record: "制作 MP4 视频", recordTitle: "制作 MP4 视频", resolution: "分辨率", frameRate: "帧率", compression: "压缩率", audio: "音频", qualityHigh: "高画质 (文件大)", qualityStandard: "标准 (推荐)", qualitySmall: "小文件", audioStandard: "包含 (192kbps)", audioHigh: "高音质 (320kbps)", audioNone: "无", estimate: "预计约 {0} · 时长 {1}", recNote: "将乐曲从头到尾(含开头和结尾留白)的画面制作成视频。开启 3D 空间音效时会一并录入。", recStart: "制作", recAudioStage: "正在准备音频…", recAudioStage2: "正在准备音频… {0}%", recVideoStage: "正在制作视频… {0}% · 剩余约 {1}", recDone: "完成。已保存 {0} ({1})。", recSaveAgain: "再次保存", recCancelled: "已取消制作视频。", recUnsupported: "此浏览器不支持制作 MP4。请使用最新的 Chrome 或 Edge。", recNoCodec: "此设备无法以该分辨率和帧率编码 H.264。请选择更低的分辨率或 30fps。", recOpus: "此浏览器无法编码 AAC，音频已保存为 Opus。", recNoAudio: "此浏览器不支持音频编码，视频没有声音。", recFailed: "无法制作视频：{0}", noSong: "请先载入乐曲。",
       playStyle: "演奏方式", styleKeys: "钢琴键盘", styleStage: "管弦乐舞台", styleRoll: "3D 卷帘 (上→下)", styleRollSide: "3D 卷帘 (右→左)", view3d: "3D 视角", view3dHint: "拖动旋转 · 滚轮缩放", viewReset: "重置视角", keyRange: "琴键范围", keyAuto: "自动 (适应乐曲)", keyFull: "全部 (88键)", settings: "设置", noteSpeed: "音符速度", normal: "正常", leadIn: "开头留白", tailOut: "结尾留白", seconds: "秒", leadHint: "第一个音符前", tailHint: "最后一个音符后", playlist: "播放列表", modeOnce: "顺序一次", modeShuffle: "随机循环", modeLoop: "列表循环", modeOnceTip: "按顺序播放一次", modeShuffleTip: "随机循环播放", modeLoopTip: "列表循环播放", addFiles: "添加文件", clearAll: "全部清除", remove: "删除", prev: "上一首 (Shift+P)", next: "下一首 (Shift+N)", playlistEmpty: "播放列表为空。", countSongs: "{0} 首", added: "已将 {0} 首添加到播放列表。", close: "关闭",
       appName: "MobiTheater", home: "MobiBard 主页", pageTitle: "Mobibard - MML 剧场", emptyTitle: "请载入要演奏的乐曲",
@@ -77,6 +81,7 @@
     "zh-TW": {
       language: "語言",
       soundfont: "音色庫", soundfontOpen: "設定",
+      eq: "等化器", eqTitle: "等化器", eqPreset: "預設", eqOff: "平坦", eqCustom: "自訂", eqReset: "重設", eqBass: "低音增強", eqTreble: "高音增強", eqVocal: "中音增強", eqWarm: "柔和", eqClear: "清晰", eqLoud: "響度", eqNote: "同時套用於播放與 MP4 影片的音訊。提升某個頻段時，整體音量會自動略微降低以避免失真。", eqBand: "{0} 頻段",
       aspectRatio: "畫面比例", landscape: "橫向", portrait: "直向", estimate2: "{0} · 預計約 {1} · 長度 {2}", intro: "片頭", introNone: "無", introSec: "顯示 {0} 秒", introCover: "封面圖片", introTitle: "標題", introDesc: "說明 (選填)", removeCover: "移除圖片", blurBg: "模糊背景色", bgBlack: "黑色", bgNavy: "午夜藍", bgPurple: "深紫", bgTeal: "深青", record: "製作 MP4 影片", recordTitle: "製作 MP4 影片", resolution: "解析度", frameRate: "影格率", compression: "壓縮率", audio: "音訊", qualityHigh: "高畫質 (檔案大)", qualityStandard: "標準 (建議)", qualitySmall: "小檔案", audioStandard: "包含 (192kbps)", audioHigh: "高音質 (320kbps)", audioNone: "無", estimate: "預計約 {0} · 長度 {1}", recNote: "將樂曲從頭到尾(含開頭與結尾留白)的畫面製作成影片。開啟 3D 空間音效時會一併錄入。", recStart: "製作", recAudioStage: "正在準備音訊…", recAudioStage2: "正在準備音訊… {0}%", recVideoStage: "正在製作影片… {0}% · 剩餘約 {1}", recDone: "完成。已儲存 {0} ({1})。", recSaveAgain: "再次儲存", recCancelled: "已取消製作影片。", recUnsupported: "此瀏覽器不支援製作 MP4。請使用最新的 Chrome 或 Edge。", recNoCodec: "此裝置無法以此解析度與影格率編碼 H.264。請選擇較低的解析度或 30fps。", recOpus: "此瀏覽器無法編碼 AAC，音訊已儲存為 Opus。", recNoAudio: "此瀏覽器不支援音訊編碼，影片沒有聲音。", recFailed: "無法製作影片：{0}", noSong: "請先載入樂曲。",
       playStyle: "演奏方式", styleKeys: "鋼琴鍵盤", styleStage: "管弦樂舞台", styleRoll: "3D 捲簾 (上→下)", styleRollSide: "3D 捲簾 (右→左)", view3d: "3D 視角", view3dHint: "拖曳旋轉 · 滾輪縮放", viewReset: "重設視角", keyRange: "琴鍵範圍", keyAuto: "自動 (配合樂曲)", keyFull: "全部 (88鍵)", settings: "設定", noteSpeed: "音符速度", normal: "正常", leadIn: "開頭留白", tailOut: "結尾留白", seconds: "秒", leadHint: "第一個音符前", tailHint: "最後一個音符後", playlist: "播放清單", modeOnce: "順序一次", modeShuffle: "隨機循環", modeLoop: "清單循環", modeOnceTip: "依序播放一次", modeShuffleTip: "隨機循環播放", modeLoopTip: "清單循環播放", addFiles: "新增檔案", clearAll: "全部清除", remove: "刪除", prev: "上一首 (Shift+P)", next: "下一首 (Shift+N)", playlistEmpty: "播放清單是空的。", countSongs: "{0} 首", added: "已將 {0} 首加入播放清單。", close: "關閉",
       appName: "MobiTheater", home: "MobiBard 首頁", pageTitle: "Mobibard - MML 劇場", emptyTitle: "請載入要演奏的樂曲",
@@ -125,7 +130,8 @@
     plPanel: $("playlistPanel"), plList: $("playlistList"), plEmpty: $("playlistEmpty"), plCount: $("playlistCount"), plClose: $("playlistClose"),
     plAdd: $("playlistAdd"), plPaste: $("playlistPaste"), plClear: $("playlistClear"),
     play: $("playBtn"), mute: $("muteBtn"), volume: $("volume"), now: $("timeNow"), total: $("timeTotal"),
-    spatial: $("spatialBtn"), open: $("openBtn"), full: $("fullBtn"), file: $("fileInput"),
+    spatial: $("spatialBtn"), full: $("fullBtn"), file: $("fileInput"),
+    eqBtn: $("eqBtn"), eqDialog: $("eqDialog"), eqPreset: $("eqPreset"), eqBands: $("eqBands"), eqReset: $("eqReset"),
     pasteDialog: $("pasteDialog"), pasteText: $("pasteText"), emptyOpen: $("emptyOpen"), emptyPaste: $("emptyPaste"),
   };
 
@@ -511,6 +517,54 @@
   let playing = false, ctxStart = 0, offsetStart = 0, offset = 0, speed = 1, loop = false;
   let timer = 0, activeSources = [], scheduledIds = new Set(), cursor = 0;
   let volume = 80, muted = false;
+
+  // ---- 이퀄라이저(10밴드) ----
+  const EQ_KEY = "mobibard.theater.eq";
+  const EQ_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+  const EQ_MAX = 12;
+  const EQ_PRESETS = {
+    off:    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    bass:   [6, 5, 4, 2, 0, 0, 0, 0, 0, 0],
+    treble: [0, 0, 0, 0, 0, 1, 2, 4, 5, 6],
+    vocal:  [-2, -1, 0, 1, 3, 4, 3, 1, 0, -1],
+    warm:   [2, 2, 1, 0, 0, -1, -2, -3, -4, -5],
+    clear:  [-1, 0, 0, 0, 1, 2, 3, 4, 4, 3],
+    loud:   [5, 4, 2, 0, -1, -1, 0, 2, 4, 5],
+  };
+  const EQ_LABEL = { off: "eqOff", bass: "eqBass", treble: "eqTreble", vocal: "eqVocal", warm: "eqWarm", clear: "eqClear", loud: "eqLoud", custom: "eqCustom" };
+  const eqState = { gains: EQ_PRESETS.off.slice() };
+  try {
+    const saved = JSON.parse(localStorage.getItem(EQ_KEY) || "null");
+    if (saved && Array.isArray(saved.gains) && saved.gains.length === EQ_FREQS.length) {
+      eqState.gains = saved.gains.map(v => Math.max(-EQ_MAX, Math.min(EQ_MAX, Math.round(Number(v) || 0))));
+    }
+  } catch (_) {}
+  const eqSave = () => { try { localStorage.setItem(EQ_KEY, JSON.stringify({ v: 1, gains: eqState.gains })); } catch (_) {} };
+  const eqPresetOf = gains => Object.keys(EQ_PRESETS).find(k => EQ_PRESETS[k].every((v, i) => v === gains[i])) || "custom";
+  let eqLive = null;
+
+  // 입력 → (여유 볼륨) → 10개 필터 → 출력. 올리는 대역이 있으면 소리가 깨지지 않게 전체를 그만큼 낮춘다.
+  function createEq(context, destination) {
+    const pre = context.createGain();
+    let prev = pre;
+    const filters = EQ_FREQS.map((f, i) => {
+      const node = context.createBiquadFilter();
+      node.type = i === 0 ? "lowshelf" : i === EQ_FREQS.length - 1 ? "highshelf" : "peaking";
+      node.frequency.value = f; node.Q.value = 1.41;
+      prev.connect(node); prev = node; return node;
+    });
+    prev.connect(destination);
+    return {
+      input: pre,
+      apply(gains, smooth) {
+        const peak = Math.max(0, ...gains), now = context.currentTime;
+        const set = (param, v) => { if (smooth) param.setTargetAtTime(v, now, 0.02); else param.value = v; };
+        set(pre.gain, Math.pow(10, -peak / 20));
+        filters.forEach((node, i) => set(node.gain, gains[i]));
+      },
+      dispose() { try { pre.disconnect(); filters.forEach(n => n.disconnect()); } catch (_) {} },
+    };
+  }
   try { const v = Number(localStorage.getItem(VOLUME_KEY)); if (Number.isFinite(v) && localStorage.getItem(VOLUME_KEY) !== null) volume = Math.max(0, Math.min(100, v)); } catch (_) {}
 
   function loadBank() {
@@ -529,7 +583,9 @@
       try { if (navigator.audioSession && navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; } catch (_) {}
       ctx = new AC({ latencyHint: "interactive" });
       master = ctx.createGain();
-      master.connect(ctx.destination);
+      eqLive = createEq(ctx, ctx.destination);
+      eqLive.apply(eqState.gains, false);
+      master.connect(eqLive.input);
       partGains = []; prepared = null; preparedFor = null;
       applyVolume();
     }
@@ -621,7 +677,8 @@
 
   // 영상 만들기용 오프라인 오디오 연결(3D가 켜져 있으면 공간 엔진을 거친다).
   function buildOfflineGraph(off, reuse) {
-    const out = off.createGain(); out.gain.value = 1; out.connect(off.destination);
+    const out = off.createGain(); out.gain.value = 1;
+    const eq = createEq(off, off.destination); eq.apply(eqState.gains, false); out.connect(eq.input);
     const gains = Array.from({ length: Math.max(1, song.parts.length) }, () => { const g = off.createGain(); g.connect(out); return g; });
     const SA = window.MobibardSpatialAudio, config = spatialRoom?.getConfig?.();
     if (SA && config?.enabled) {
@@ -823,10 +880,8 @@
 
   // 파일 열기 · 붙여넣기 · 끌어다 놓기
   const openFile = () => { els.file.value = ""; els.file.click(); };
-  els.open.addEventListener("click", openFile);
   els.emptyOpen.addEventListener("click", openFile);
   els.file.addEventListener("change", () => addFiles(Array.from(els.file.files || [])));
-  els.open.setAttribute("aria-label", t("open")); els.open.title = t("open");
   const openPaste = () => { els.pasteText.value = ""; els.pasteDialog.showModal(); setTimeout(() => els.pasteText.focus(), 30); };
   els.emptyPaste.addEventListener("click", openPaste);
   els.pasteDialog.addEventListener("close", () => {
@@ -900,7 +955,7 @@
 
   // 키보드
   window.addEventListener("keydown", e => {
-    if (e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLInputElement && e.target.type !== "range") || els.pasteDialog.open || els.recDialog.open) return;
+    if (e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLInputElement && e.target.type !== "range") || els.pasteDialog.open || els.recDialog.open || els.eqDialog.open) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     let handled = true;
@@ -924,7 +979,7 @@
   // ---- 조작부 자동 숨김 ----
   let idleTimer = 0, overControls = false;
   function canHide() {
-    return Boolean(song) && !scrubbing && !overControls && !els.pasteDialog.open && !els.recDialog.open && els.settingsMenu.hidden && els.plPanel.hidden && els.volume.parentElement.classList.contains("dragging") === false
+    return Boolean(song) && !scrubbing && !overControls && !els.pasteDialog.open && !els.recDialog.open && !els.eqDialog.open && els.settingsMenu.hidden && els.plPanel.hidden && els.volume.parentElement.classList.contains("dragging") === false
       && !(document.activeElement && els.controls.contains(document.activeElement) && document.activeElement.matches(":focus-visible"));
   }
   function poke() {
@@ -1264,6 +1319,52 @@
   }
   window.MobibardSoundStack?.onChange?.(updateSoundfontLabel);
   window.MobibardSoundStack?.ready?.().then(updateSoundfontLabel, () => {});
+  // ---- 이퀄라이저 화면 ----
+  const eqSliders = [];
+  const eqFreqLabel = f => (f >= 1000 ? `${f / 1000}k` : String(f));
+  for (const key of Object.keys(EQ_LABEL)) {
+    if (key === "custom") continue;
+    const o = document.createElement("option"); o.value = key; o.textContent = t(EQ_LABEL[key]); els.eqPreset.appendChild(o);
+  }
+  { const o = document.createElement("option"); o.value = "custom"; o.textContent = t("eqCustom"); o.hidden = true; els.eqPreset.appendChild(o); }
+  EQ_FREQS.forEach((f, i) => {
+    const wrap = document.createElement("div"); wrap.className = "eq-band";
+    const out = document.createElement("output");
+    const input = document.createElement("input");
+    input.type = "range"; input.min = String(-EQ_MAX); input.max = String(EQ_MAX); input.step = "1"; input.value = "0";
+    input.setAttribute("aria-label", t("eqBand", eqFreqLabel(f) + "Hz"));
+    const label = document.createElement("span"); label.textContent = eqFreqLabel(f);
+    input.addEventListener("input", () => { eqState.gains[i] = Number(input.value); eqApply(); });
+    input.addEventListener("dblclick", () => { eqState.gains[i] = 0; eqApply(); });
+    wrap.append(out, input, label); els.eqBands.appendChild(wrap); eqSliders.push({ input, out });
+  });
+  function eqSyncUi() {
+    eqState.gains.forEach((v, i) => { eqSliders[i].input.value = String(v); eqSliders[i].out.textContent = v > 0 ? `+${v}` : String(v); });
+    const preset = eqPresetOf(eqState.gains);
+    els.eqPreset.value = preset;
+    els.eqBtn.title = `${t("eq")} · ${t(EQ_LABEL[preset])}`; els.eqBtn.setAttribute("aria-label", els.eqBtn.title);
+    els.eqBtn.setAttribute("aria-pressed", String(preset !== "off"));
+  }
+  function eqApply() {
+    eqSyncUi(); eqSave();
+    if (eqLive) eqLive.apply(eqState.gains, true);
+  }
+  els.eqPreset.addEventListener("change", () => {
+    const p = EQ_PRESETS[els.eqPreset.value]; if (p) eqState.gains = p.slice();
+    eqApply();
+  });
+  els.eqReset.addEventListener("click", () => { eqState.gains = EQ_PRESETS.off.slice(); eqApply(); });
+  els.eqBtn.addEventListener("click", () => { closeSettings(); eqSyncUi(); els.eqDialog.showModal(); poke(); });
+  let eqDownOutside = false;
+  const outsideEq = e => {
+    if (e.target !== els.eqDialog) return false;
+    const r = els.eqDialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  els.eqDialog.addEventListener("pointerdown", e => { eqDownOutside = outsideEq(e); });
+  els.eqDialog.addEventListener("click", e => { const ok = eqDownOutside && outsideEq(e); eqDownOutside = false; if (ok) els.eqDialog.close(); });
+  els.eqDialog.addEventListener("close", () => poke());
+  eqSyncUi();
   els.viewReset.addEventListener("click", () => { renderer?.resetView(); settings.orbit = null; saveSettings(); });
   for (const [v, key] of [["auto", "keyAuto"], ["full", "keyFull"]]) {
     const o = document.createElement("option"); o.value = v; o.textContent = t(key); els.setKeyRange.appendChild(o);
