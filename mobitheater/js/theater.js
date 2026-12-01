@@ -280,18 +280,31 @@
     return songFromMml(text, title);
   }
 
-  // Editor가 넘겨준 곡: { title, bpm, channels:[{name,preset}], notes:[[midi,start,dur,part,volume],...] }
+  // Editor가 넘겨준 곡: { title, bpm, channels:[{name,preset}], notes:[[midi,start,dur,part,volume,slur],...] }  (slur: 1이면 슬러 표시)
   function songFromData(data) {
     const channels = Array.isArray(data?.channels) ? data.channels : [];
     const notes = [];
     for (const row of Array.isArray(data?.notes) ? data.notes : []) {
-      const [midi, start, dur, part, vol] = row;
+      const [midi, start, dur, part, vol, slurMark] = row;
       const ch = channels[part | 0];
       if (!ch || !(dur > 0) || !Number.isFinite(start)) continue;
       notes.push({ midi: Math.max(0, Math.min(127, Math.round(midi))), start: Math.max(0, start), durationSec: dur, part: part | 0,
-        volume: Math.max(1, Math.min(15, Math.round(Number(vol) || 8))), preset: presetFromKey(ch.preset) });
+        volume: Math.max(1, Math.min(15, Math.round(Number(vol) || 8))), preset: presetFromKey(ch.preset), ...(slurMark ? { slurMark: true } : {}) });
     }
     notes.sort((a, b) => a.start - b.start || a.part - b.part || a.midi - b.midi);
+    // 슬러(Editor와 같은 규칙): 같은 파트에서 바로 앞 음과 맞닿고 음높이가 다르며, 첫 음 기준 창 안일 때만 이어 친다.
+    {
+      const canSlur = window.MabiUtils?.canSlurMidi || (() => true);
+      const lastOf = new Map(), chainOf = new Map();
+      for (const n of notes) {
+        const prev = lastOf.get(n.part);
+        if (n.slurMark && prev && prev.midi !== n.midi && Math.abs(prev.start + prev.durationSec - n.start) < 0.004
+          && canSlur(chainOf.has(n.part) ? chainOf.get(n.part) : prev.midi, n.midi)) n.slur = true;
+        else chainOf.set(n.part, n.midi);
+        delete n.slurMark;
+        lastOf.set(n.part, n);
+      }
+    }
     const duration = notes.reduce((m, n) => Math.max(m, n.start + n.durationSec), 0);
     return {
       title: String(data?.title || "").trim() || t("appName"), sourceLabel: String(data?.sourceLabel || "Editor"), notes, duration,
@@ -353,7 +366,7 @@
         const volume = Math.max(0, Math.min(15, Math.round(base * fadeAt(startBeat))));
         if (volume <= 0) continue;
         const start = toSec(startBeat), end = toSec(startBeat + durBeat);
-        notes.push([Number(n.pitch) || 60, start, end - start, part, volume]);
+        notes.push([Number(n.pitch) || 60, start, end - start, part, volume, n.slur ? 1 : 0]);
       }
     }
     return songFromData({

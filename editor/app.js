@@ -32948,6 +32948,7 @@
   }
 
   // 지금 들리는 채널(음소거·단독 반영)의 노트를 초 단위로 바꿔 모비시어터 새 창으로 넘긴다.
+  // 노트 끝의 6번째 값은 슬러 표시(1)다. 이어 칠지는 모비시어터가 Editor와 같은 규칙으로 다시 따진다.
   // 악기는 기본 사운드폰트면 프리셋 번호 그대로, 사용자 사운드폰트면 bank:program 으로 보내 모비시어터가 가까운 악기로 바꾼다.
   function buildTheaterSong() {
     const channels = [];
@@ -32966,7 +32967,7 @@
         const end = beatToSeconds(note.startBeat + note.durationBeat);
         const volume = getTimelineFadedNoteVolume(note);
         if (!(end > start) || !(Number(volume) > 0)) continue;
-        notes.push([note.pitch, Math.round(start * 10000) / 10000, Math.round((end - start) * 10000) / 10000, part, volume]);
+        notes.push([note.pitch, Math.round(start * 10000) / 10000, Math.round((end - start) * 10000) / 10000, part, volume, note.slur ? 1 : 0]);
       }
     }
     const firstTempo = getSortedTempos()[0];
