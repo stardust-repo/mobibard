@@ -17,7 +17,7 @@
   <meta property="og:image" content="https://stardust-repo.github.io/mobibard/assets/icons/mobibard-mark-64.png">
   <link rel="icon" href="../assets/favicon.ico">
   <link rel="stylesheet" href="../plugins/common/soundbank-stack.css?v=20261120-12">
-  <link rel="stylesheet" href="theater.css?v=1.0.0&amp;rev=20261202-th24">
+  <link rel="stylesheet" href="theater.css?v=1.0.0&amp;rev=20261202-th25">
 </head>
 <body>
   <main id="theater" class="theater" aria-label="모비시어터">
@@ -188,6 +188,11 @@
         <h3 data-i18n="eqTitle">이퀄라이저</h3>
         <label class="menu-row eq-preset-row"><span class="menu-label" data-i18n="eqPreset">프리셋</span><select id="eqPreset" class="menu-input"></select></label>
         <div id="eqBands" class="eq-bands"></div>
+        <div class="eq-save-row">
+          <input id="eqName" class="menu-input" type="text" maxlength="20" autocomplete="off" data-i18n-placeholder="eqName" placeholder="프리셋 이름">
+          <button id="eqSave" class="pill" type="button" data-i18n="eqSave" disabled>저장</button>
+          <button id="eqDelete" class="pill pill-quiet" type="button" data-i18n="eqDelete" hidden>삭제</button>
+        </div>
         <p class="rec-note" data-i18n="eqNote">재생과 MP4 영상 오디오에 함께 적용됩니다.</p>
         <div class="paste-actions">
           <button id="eqReset" class="pill" type="button" data-i18n="eqReset">초기화</button>
@@ -225,11 +230,11 @@
   <script src="../plugins/common/soundbank-stack.js?v=20261127-13"></script>
   <script src="../plugins/common/spatial-audio.js?v=1.2.0&amp;rev=20261201-sp14"></script>
   <script src="../plugins/common/spatial-room.js?v=1.10.0&amp;rev=20261201-sp23"></script>
-  <script src="js/sources.js?v=1.0.0&amp;rev=20261202-th24"></script>
-  <script src="js/mp4-mux.js?v=1.0.0&amp;rev=20261202-th24"></script>
-  <script src="js/recorder.js?v=1.0.0&amp;rev=20261202-th24"></script>
-  <script src="js/stage.js?v=1.0.0&amp;rev=20261202-th24"></script>
-  <script src="js/renderer.js?v=1.0.0&amp;rev=20261202-th24"></script>
-  <script src="js/theater.js?v=1.0.0&amp;rev=20261202-th24"></script>
+  <script src="js/sources.js?v=1.0.0&amp;rev=20261202-th25"></script>
+  <script src="js/mp4-mux.js?v=1.0.0&amp;rev=20261202-th25"></script>
+  <script src="js/recorder.js?v=1.0.0&amp;rev=20261202-th25"></script>
+  <script src="js/stage.js?v=1.0.0&amp;rev=20261202-th25"></script>
+  <script src="js/renderer.js?v=1.0.0&amp;rev=20261202-th25"></script>
+  <script src="js/theater.js?v=1.0.0&amp;rev=20261202-th25"></script>
 </body>
 </html>

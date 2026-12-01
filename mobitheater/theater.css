@@ -257,3 +257,9 @@ select.menu-input { min-width: 108px; cursor: pointer; }
 .eq-band input[type="range"] { writing-mode: vertical-lr; direction: rtl; -webkit-appearance: slider-vertical; appearance: slider-vertical; width: 22px; height: 150px; margin: 0; accent-color: #f4f6ff; cursor: pointer; }
 .eq-band output { min-height: 15px; font-size: 11px; color: var(--text); font-variant-numeric: tabular-nums; }
 .eq-band span { font-size: 11px; color: var(--muted); }
+.eq-save-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.eq-save-row .menu-input { flex: 1 1 auto; min-width: 0; height: 36px; font-size: 14px; }
+.eq-save-row .pill { height: 36px; padding: 0 16px; flex: none; }
+.eq-save-row .pill-quiet { margin-left: 0; }
+.eq-save-row .pill:disabled { opacity: .4; cursor: default; }
+.eq-save-row [hidden] { display: none; }
