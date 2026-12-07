@@ -10942,15 +10942,10 @@ a[class*="button"]:hover {
   background: var(--wb4-accent);
   box-shadow: 0 0 0 2px var(--wb4-surface);
 }
-/* 자르기 입력: 시작 | (리셋 폭 여백) | 종료 | 리셋 — 좌우 대칭 */
-.player-ui .wb16-trim-fields { display: grid !important; grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr) 76px; gap: 8px 12px; }
-.player-ui .wb16-trim-reset { width: 76px; padding: 0 !important; }
-.player-ui .wb16-trim-spacer { display: block; }
-@media (max-width: 640px) {
-  .player-ui .wb16-trim-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .player-ui .wb16-trim-spacer { display: none; }
-  .player-ui .wb16-trim-reset { grid-column: 1 / -1; width: 100%; }
-}
+/* 자르기 입력: 리셋 | 시작 | 종료 — 화면 폭과 관계없이 한 줄 */
+.player-ui .wb16-trim-fields { display: grid !important; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; }
+.player-ui .wb16-trim-reset { width: auto; min-width: 64px; padding: 0 12px !important; }
+.player-ui .wb16-trim-field { gap: 6px; }
 /* 슬러: 전부 선택 / 전부 해제 */
 .player-ui .wb16-slur-bulk { display: flex; gap: 6px; }
 .player-ui .wb16-slur-bulk-button { min-height: 28px; padding: 0 12px; border: 1px solid var(--wb4-line); border-radius: 999px; background: var(--wb4-surface); color: var(--wb4-text); font-size: 12px; font-weight: 750; cursor: pointer; }

@@ -102,6 +102,8 @@
     restoringSession: false,
     sessionHasUserEdit: false,
     activeOptionFeature: "rest",
+    // 상위 탭마다 마지막으로 고른 하위 탭(노트·소리·볼륨)
+    activeFeatureByTab: {},
     panelState: new WeakMap(),
     openPanels: [],
     activeChannel: 0,
@@ -406,7 +408,8 @@
     state.tempoOverrides = [];
     state.manualEdited = false;
     state.activeWorkspaceTab = "note";
-    state.activeOptionFeature = "rest";
+    state.activeOptionFeature = "track";
+    state.activeFeatureByTab = { ...state.activeFeatureByTab, note: "track" };
     state.activeChannel = 0;
     state.activeChannelView = 0;
     state.copyDirty = true;
@@ -1079,6 +1082,7 @@
       tempoOverrides: normalizeTempoOverrides(state.tempoOverrides),
       activeWorkspaceTab: state.activeWorkspaceTab || "note",
       activeOptionFeature: state.activeOptionFeature || "rest",
+      activeFeatureByTab: { ...state.activeFeatureByTab },
       activeChannelView: Number(state.activeChannelView),
       midiQuantizeDivision: Number(state.midiQuantizeDivision) === 32 ? 32 : 64,
       midiChannelQuantize: state.midiChannelQuantize.slice(0, 6),
@@ -1191,6 +1195,11 @@
       setInstrumentDirty(Boolean(snapshot.instrumentDirty));
       state.activeOptionFeature = Object.values(OPTION_FEATURE_GROUPS).flat().includes(snapshot.activeOptionFeature) ? snapshot.activeOptionFeature : "rest";
       activateChannelView(Number.isFinite(Number(snapshot.activeChannelView)) ? Number(snapshot.activeChannelView) : 0);
+      if (snapshot.activeFeatureByTab && typeof snapshot.activeFeatureByTab === "object") {
+        state.activeFeatureByTab = Object.fromEntries(Object.entries(OPTION_FEATURE_GROUPS)
+          .filter(([tabName, features]) => features.includes(snapshot.activeFeatureByTab[tabName]))
+          .map(([tabName]) => [tabName, snapshot.activeFeatureByTab[tabName]]));
+      }
       activateWorkspaceTab(normalizeWorkspaceTabName(snapshot.activeWorkspaceTab));
       if (isChannelWorkspaceTab()) activateOptionFeature(state.activeOptionFeature);
       if (state.ui.manualBadge) state.ui.manualBadge.hidden = !state.manualEdited;
@@ -3501,7 +3510,7 @@
     );
     if (state.ui.tutorialImage) {
       state.ui.tutorialImage.hidden = false;
-      state.ui.tutorialImage.src = `assets/tutorial/${folder}/${step.image}?rev=20261208-tutorial-tabs`;
+      state.ui.tutorialImage.src = `assets/tutorial/${folder}/${step.image}?rev=20261208-tutorial-tabs2`;
       state.ui.tutorialImage.alt = tutorialFormat("tutorial.image_alt", [title], `${title} screen example`);
     }
     if (state.ui.tutorialImageFallback) state.ui.tutorialImageFallback.hidden = true;
@@ -3522,7 +3531,7 @@
     const next = TUTORIAL_STEPS[tutorialStepIndex + 1];
     if (next) {
       const preload = new Image();
-      preload.src = `assets/tutorial/${folder}/${next.image}?rev=20261208-tutorial-tabs`;
+      preload.src = `assets/tutorial/${folder}/${next.image}?rev=20261208-tutorial-tabs2`;
     }
   }
 
@@ -3649,8 +3658,9 @@
       panel.hidden = false;
       panel.setAttribute("aria-hidden", "false");
       if (panel.id === "midiConvertDialog") {
+        // 파일을 열면 노트 > 트랙을 기본으로 보여 준다.
         if (panel.dataset.keepTab === "1") delete panel.dataset.keepTab;
-        else activateWorkspaceTab("instrument");
+        else showNoteTrackTab();
         state.ui.assignmentEmpty.hidden = true;
         const leftHead = panel.querySelector(".midi-left-panel .dialog-section-head strong");
         if (leftHead) {
@@ -3726,8 +3736,7 @@
       else setInstrumentDirty(false);
       clearPendingPlaybackPreview();
       scheduleSessionPersist();
-      // 양자화 재계산만으로 악기 선택 탭으로 강제 이동하지 않는다.
-      if (!quantizeOnly) activateWorkspaceTab("instrument");
+      // 변환이 끝나도 지금 보고 있는 탭을 유지한다(파일을 열 때의 기본 탭은 노트 > 트랙).
       scheduleChannelCountsUpdate();
       renderCopyRows();
     });
@@ -4436,6 +4445,9 @@
     const group = OPTION_FEATURE_GROUPS[state.activeWorkspaceTab] || OPTION_FEATURE_GROUPS.note;
     const next = group.includes(name) ? name : group[0];
     state.activeOptionFeature = next;
+    if (OPTION_FEATURE_GROUPS[state.activeWorkspaceTab]) {
+      state.activeFeatureByTab = { ...state.activeFeatureByTab, [state.activeWorkspaceTab]: next };
+    }
     if (next === "track") scheduleTrimRender();
     if (state.ui.workspacePanels && state.activeWorkspaceTab !== "code") {
       state.ui.workspacePanels.instrument.hidden = next !== "instrument";
@@ -4745,7 +4757,6 @@
       queueApply();
     }, "wb9-fade-segments");
     state.ui.fadeInControl = fadeInSegments;
-    common.append(optionRow("trim", buildTrimControl(), "", "wb16-common-trim"));
     common.append(optionRow("fadeInSeconds", fadeInSegments, "", "wb9-common-fade-in"));
 
     const fadeOutSegments = segmented(fadeSecondsDefs, String(normalizeFadeSeconds(state.options.fade?.outSeconds)), value => {
@@ -4754,6 +4765,7 @@
     }, "wb9-fade-segments");
     state.ui.fadeOutControl = fadeOutSegments;
     common.append(optionRow("fadeOutSeconds", fadeOutSegments, "", "wb9-common-fade-out"));
+    common.append(optionRow("trim", buildTrimControl(), "", "wb16-common-trim"));
     return { track: common };
   }
 
@@ -4883,7 +4895,7 @@
     const endField = field("trimEnd");
     const reset = el("button", "wb16-trim-reset", { type: "button", "data-wb4-text": "trimReset", text: t("trimReset") });
     const fields = el("div", "wb16-trim-fields");
-    fields.append(startField.label, el("span", "wb16-trim-spacer", { "aria-hidden": "true" }), endField.label, reset);
+    fields.append(reset, startField.label, endField.label);
     wrap.append(stage, fields);
     state.ui.trim = { wrap, stage, canvas, shadeLeft, shadeRight, handleLeft, handleRight, startInput: startField.input, endInput: endField.input };
 
@@ -5070,14 +5082,22 @@
     }, 0);
   }
 
+  function showNoteTrackTab() {
+    state.activeFeatureByTab = { ...state.activeFeatureByTab, note: "track" };
+    state.activeOptionFeature = "track";
+    activateWorkspaceTab("note");
+  }
+
   function activateWorkspaceTab(name) {
     const next = normalizeWorkspaceTabName(name);
     state.activeWorkspaceTab = next;
-    if (name === "instrument") state.activeOptionFeature = "instrument";
     if (state.ui.featureTabBar) state.ui.featureTabBar.hidden = !isChannelWorkspaceTab(next);
     if (isChannelWorkspaceTab(next)) {
       const group = OPTION_FEATURE_GROUPS[next];
-      if (!group.includes(state.activeOptionFeature)) state.activeOptionFeature = group[0];
+      const remembered = state.activeFeatureByTab?.[next];
+      if (name === "instrument") state.activeOptionFeature = "instrument";
+      else if (group.includes(remembered)) state.activeOptionFeature = remembered;
+      else if (!group.includes(state.activeOptionFeature)) state.activeOptionFeature = group[0];
     }
     state.ui.workspaceTabs?.forEach(button => {
       const active = button.dataset.workspaceTab === next;
@@ -5160,8 +5180,7 @@
     applyFromSource({ force: true });
     if (startsNewSource) {
       activateChannelView(0);
-      activateOptionFeature("rest");
-      activateWorkspaceTab("copy");
+      showNoteTrackTab();
     }
     scheduleChannelCountsUpdate();
     scheduleOptionMetricsUpdate();
