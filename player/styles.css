@@ -5051,7 +5051,7 @@ textarea.wb4-question-input { min-height: 110px; resize: vertical; }
 }
 .wb6-workspace-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   min-width: 0;
   border-bottom: 1px solid var(--wb4-line);
 }
@@ -10786,3 +10786,172 @@ a[class*="button"]:hover {
 /* Code help: keep every table row visible (rows were clipped by the constrained grid). */
 #codeHelpDialog .code-help-popup-body { grid-auto-rows: max-content; align-content: start; }
 #codeHelpDialog .code-help-table { min-height: max-content; }
+
+/* 작업 탭 5개(효과·악기·볼륨·노트·MML), 묶음별 기능 탭은 보이는 개수만큼 균등 분할 */
+.player-ui .wb6-workspace-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+.player-ui .wb8-feature-tabs { grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.player-ui .wb8-feature-tabs > [hidden] { display: none !important; }
+
+/* 전체 탭: 템포 · 템포 배율 / 페이드 인 · 페이드 아웃 / 시작 공백 (모든 줄 이름 위, 2열) */
+.player-ui .wb6-global-panel .wb9-common-options.wb4-common-options { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.player-ui .wb6-global-panel .wb9-common-options .wb4-option-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-column: auto !important;
+  align-content: start;
+  gap: 8px !important;
+  border: 0 !important;
+  padding: 11px 9px !important;
+}
+.player-ui .wb6-global-panel .wb9-common-options .wb9-common-fade-in .wb4-option-control,
+.player-ui .wb6-global-panel .wb9-common-options .wb9-common-fade-out .wb4-option-control { width: 100%; }
+.player-ui .wb6-global-panel .wb9-common-options .wb9-fade-segments { height: 38px; }
+.player-ui .wb6-global-panel .wb9-common-options .wb9-fade-segments .wb4-segment { min-height: 36px; height: 36px; }
+
+/* 노트 > 양자화, 볼륨 > 간소화: 채널별 선택 버튼 */
+.player-ui .wb16-quantize-segments,
+.player-ui .wb16-simplify-segments { display: grid; grid-template-columns: repeat(var(--wb16-seg-count, 3), minmax(0, 1fr)); width: 100%; max-width: none; }
+.player-ui .wb16-simplify-segments { --wb16-seg-count: 2; }
+.player-ui .wb16-quantize-segments .wb4-segment,
+.player-ui .wb16-simplify-segments .wb4-segment { min-width: 0; min-height: 34px; white-space: nowrap; }
+.player-ui .wb16-volume-simplify-feature .wb9-option-count.is-muted { opacity: .5; }
+
+/* 노트 > 슬러: 채널별 유형 복수 선택 */
+.player-ui .wb16-slur-chips { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.player-ui .wb16-slur-chips .wb4-segment.wb16-slur-chip { flex: 0 0 auto; min-height: 30px; padding: 3px 10px; border: 1px solid var(--wb4-line); border-radius: 8px; white-space: nowrap; }
+.player-ui .wb16-slur-chips .wb16-slur-chip.is-mixed { border-style: dashed; border-color: var(--wb4-accent); color: var(--wb4-accent); }
+.player-ui .wb16-slur-feature .wb9-option-count.is-muted { opacity: .5; }
+.player-ui .wb16-slur-feature .wb9-option-list-row,
+.player-ui .wb16-quantize-feature .wb9-option-list-row { grid-template-columns: minmax(124px, 162px) minmax(0, 1fr); }
+
+/* 하위 탭 막대는 작업 탭 바로 아래(패널 밖)에 둔다. 양자화·간소화·슬러 줄은 오른쪽 여백 없이 꽉 채운다. */
+.player-ui .wb6-overview-block > .wb16-subtabs[hidden] { display: none !important; }
+.player-ui .wb16-volume-simplify-feature .wb9-option-list-row { grid-template-columns: minmax(124px, 162px) minmax(0, 1fr) !important; }
+.player-ui .wb16-volume-simplify-feature .wb9-option-list-row > .wb9-option-list-control { width: 100%; }
+.player-ui .wb16-quantize-feature .wb9-option-list-control,
+.player-ui .wb16-volume-simplify-feature .wb9-option-list-control { width: 100%; min-width: 0; }
+.player-ui .wb16-common-feature { padding: 0; }
+
+/* 노트 > 트랙: 내부 구분선 없음, 정보 칸 */
+.player-ui .wb16-track-options { border: 0 !important; }
+.player-ui .wb6-global-panel .wb16-track-options.wb9-common-options > .wb4-option-row.wb4-option-row { border: 0 !important; }
+.player-ui .wb16-track-info {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  color: var(--wb4-text);
+  font-weight: 700;
+  font-size: 14px;
+}
+/* 소리 > 슬러: 7개 버튼을 같은 폭으로 가로 꽉 채움 */
+.player-ui .wb16-slur-chips { display: grid !important; grid-template-columns: repeat(7, minmax(0, 1fr)); width: 100%; }
+.player-ui .wb16-slur-chips .wb4-segment.wb16-slur-chip { width: 100%; min-width: 0; padding: 3px 4px; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px) {
+  .player-ui .wb16-slur-chips { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* 하위 메뉴 줄 사이 가로 구분선 제거(MML 탭 채널 목록처럼) */
+.player-ui .wb9-feature-panel .wb9-option-list-row,
+.player-ui .wb9-feature-panel .wb9-option-list-row:not(:last-child) { border-bottom: 0 !important; border-top: 0 !important; }
+/* 하위 탭 버튼 사이 세로 구분선 제거 */
+.player-ui .wb16-subtabs .wb8-feature-tab { border-right: 0 !important; border-left: 0 !important; }
+
+/* 노트 > 트랙: 템포 간소화 버튼 글자 크기 통일 */
+.player-ui .wb16-track-options .wb9-tempo-clean-button { flex-direction: row !important; align-items: center; justify-content: center; gap: 0 !important; }
+.player-ui .wb16-track-options .wb9-tempo-clean-button .wb9-simplify-title,
+.player-ui .wb16-track-options .wb9-tempo-clean-button .wb9-simplify-status { font-size: 13px !important; font-weight: 800 !important; opacity: 1 !important; }
+.player-ui .wb16-track-options .wb9-tempo-clean-button .wb9-simplify-status { margin-left: .35em; }
+
+/* 노트 > 트랙 > 자르기 */
+.player-ui .wb6-global-panel .wb16-track-options.wb9-common-options > .wb4-option-row.wb16-common-trim { grid-column: 1 / -1 !important; }
+.player-ui .wb16-trim { display: grid; gap: 8px; width: 100%; min-width: 0; }
+.player-ui .wb16-trim-stage {
+  position: relative;
+  height: 88px;
+  border: 1px solid var(--wb4-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--wb4-text) 4%, var(--wb4-surface));
+  overflow: hidden;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+.player-ui .wb16-trim-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.player-ui .wb16-trim-shade { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: color-mix(in srgb, var(--wb4-text) 42%, transparent); pointer-events: none; }
+.player-ui .wb16-trim-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  margin-left: -6px;
+  cursor: ew-resize;
+}
+.player-ui .wb16-trim-handle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  background: var(--wb4-accent);
+}
+.player-ui .wb16-trim-handle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 1px;
+  width: 10px;
+  height: 26px;
+  margin-top: -13px;
+  border-radius: 4px;
+  background: var(--wb4-accent);
+}
+.player-ui .wb16-trim-handle:focus-visible { outline: 2px solid var(--wb4-accent); outline-offset: 1px; }
+.player-ui .wb16-trim-fields { display: flex; align-items: center; gap: 8px 16px; width: 100%; }
+.player-ui .wb16-trim-field { display: flex; flex: 1 1 0; min-width: 0; align-items: center; gap: 8px; font-size: 12px; font-weight: 750; color: var(--wb4-muted); white-space: nowrap; }
+.player-ui .wb16-trim-input { flex: 1 1 auto; min-width: 0; width: auto; height: 34px; padding: 0 8px; border: 1px solid var(--wb4-line); border-radius: 8px; background: var(--wb4-surface); color: var(--wb4-text); font-weight: 700; text-align: right; }
+.player-ui .wb16-trim-reset { flex: none; min-height: 34px; padding: 0 16px; border: 1px solid var(--wb4-line); border-radius: 8px; background: var(--wb4-surface); color: var(--wb4-text); font-weight: 750; cursor: pointer; }
+
+/* 소리 > 슬러 도움말 */
+.player-ui .wb16-slur-help-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px 0; }
+.player-ui .wb16-slur-help-button { min-height: 28px; padding: 0 12px; border: 1px solid var(--wb4-line); border-radius: 999px; background: var(--wb4-surface); color: var(--wb4-accent); font-size: 12px; font-weight: 800; cursor: pointer; }
+.player-ui .wb16-slur-help-button::before { content: "?"; display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 6px; border-radius: 50%; background: var(--wb4-accent); color: #fff; font-size: 11px; }
+.wb16-slur-help-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 16px; background: rgba(15, 18, 30, .5); }
+.wb16-slur-help { width: min(820px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; border-radius: 14px; background: var(--wb4-surface, #fff); color: var(--wb4-text, #1f2330); box-shadow: 0 18px 50px rgba(0, 0, 0, .3); }
+.wb16-slur-help-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; font-size: 16px; }
+.wb16-slur-help-close { min-height: 32px; padding: 0 14px; border: 1px solid var(--wb4-line, #d9dce6); border-radius: 8px; background: transparent; color: inherit; font-weight: 750; cursor: pointer; }
+.wb16-slur-help-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.wb16-slur-help-card { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--wb4-line, #d9dce6); border-radius: 10px; }
+.wb16-slur-help-name { font-size: 13px; color: var(--wb4-accent, #5146e5); }
+.wb16-slur-help-svg { width: 100%; height: auto; border-radius: 6px; background: color-mix(in srgb, var(--wb4-text, #1f2330) 4%, transparent); }
+.wb16-slur-help-beat { stroke: color-mix(in srgb, var(--wb4-text, #1f2330) 14%, transparent); stroke-width: 1; }
+.wb16-slur-help-note { fill: var(--part0, #e5484d); }
+.wb16-slur-help-arc { fill: none; stroke: #ff9f1a; stroke-width: 2; stroke-linecap: round; }
+.wb16-slur-help-text { margin: 0; font-size: 12px; line-height: 1.5; color: var(--wb4-muted, #5c6170); }
+.wb16-slur-help-rule { margin: 12px 0 0; font-size: 12px; line-height: 1.55; color: var(--wb4-muted, #5c6170); }
+/* 하위 탭 적용 안 한 변경 점 */
+.player-ui .wb16-subtabs .wb8-feature-tab { position: relative; }
+.player-ui .wb16-subtabs .wb8-feature-tab.has-pending { color: var(--wb4-accent); }
+.player-ui .wb16-subtabs .wb8-feature-tab.has-pending::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wb4-accent);
+  box-shadow: 0 0 0 2px var(--wb4-surface);
+}
+/* 자르기 입력: 시작 | (리셋 폭 여백) | 종료 | 리셋 — 좌우 대칭 */
+.player-ui .wb16-trim-fields { display: grid !important; grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr) 76px; gap: 8px 12px; }
+.player-ui .wb16-trim-reset { width: 76px; padding: 0 !important; }
+.player-ui .wb16-trim-spacer { display: block; }
+@media (max-width: 640px) {
+  .player-ui .wb16-trim-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .player-ui .wb16-trim-spacer { display: none; }
+  .player-ui .wb16-trim-reset { grid-column: 1 / -1; width: 100%; }
+}
+/* 슬러: 전부 선택 / 전부 해제 */
+.player-ui .wb16-slur-bulk { display: flex; gap: 6px; }
+.player-ui .wb16-slur-bulk-button { min-height: 28px; padding: 0 12px; border: 1px solid var(--wb4-line); border-radius: 999px; background: var(--wb4-surface); color: var(--wb4-text); font-size: 12px; font-weight: 750; cursor: pointer; }
+.player-ui .wb16-slur-bulk-button:hover { border-color: var(--wb4-accent); color: var(--wb4-accent); }

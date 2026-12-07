@@ -109,13 +109,20 @@
     originalPreviewAvailable: false,
     midiQuantizeAvailable: false,
     midiQuantizeDivision: 64,
+    midiChannelQuantize: [64, 64, 64, 64, 64, 64],
+    midiChannelSlur: [[], [], [], [], [], []],
+    midiSlurLinked: [],
+    trackInfo: null,
+    volumeSimplifyByPart: [],
     ui: {},
     options: {
       channels: Array.from({ length: 6 }, (_, index) => makeChannelOptions(index)),
       leading: { beats: 4 },
       fade: { inSeconds: 0, outSeconds: 0 },
+      trim: { startSeconds: 0, endSeconds: null },
       tempo: { scale: 100, simplify: true },
-      volumeSimplify: false,
+      volumeSimplify: true,
+      volumeSimplifyChannels: [true, true, true, true, true, true],
       dynamics: { genre: "" },
       split: { maxChars: 2400, searchPercent: 50 }
     }
@@ -172,11 +179,50 @@
     return state.ui.workspaceTabs?.find?.(button => button.dataset.workspaceTab === name) || null;
   }
 
-  function setWorkspacePending(name, pending) {
-    const tab = workspaceTab(name);
-    if (!tab) return;
-    tab.classList.toggle("has-pending", Boolean(pending));
-    tab.setAttribute("data-pending", pending ? "true" : "false");
+  // 작업 탭: 노트 / 소리 / 볼륨 / MML. 각 탭은 공용 하위 탭 막대로 기능을 나눠 보여 준다.
+  // 하위 탭 "instrument"는 악기 패널을, 나머지는 채널 옵션 패널 안의 기능 패널을 보여 준다.
+  const WORKSPACE_TAB_NAMES = ["note", "sound", "volume", "code"];
+  const OPTION_FEATURE_GROUPS = {
+    note: ["track", "quantize", "rest"],
+    sound: ["instrument", "slur", "octave"],
+    volume: ["simplify", "volume", "dynamics"]
+  };
+  function normalizeWorkspaceTabName(name) {
+    if (name === "instrument") return "sound";
+    return WORKSPACE_TAB_NAMES.includes(name) ? name : "note";
+  }
+  function isChannelWorkspaceTab(name = state.activeWorkspaceTab) {
+    return Boolean(OPTION_FEATURE_GROUPS[name]);
+  }
+
+  // 적용 안 한 변경 표시: 하위 탭마다 초안과 적용값을 비교해 점을 찍고, 상위 탭은 그 하위 탭 중 하나라도 있으면 점을 찍는다.
+  function pendingFeatureMap() {
+    const pending = {};
+    if (state.channelOptionsDirty && state.channelDraft) {
+      const draft = normalizedChannelOptionSnapshot(state.channelDraft.channels, state.channelDraft.dynamics);
+      const applied = normalizedChannelOptionSnapshot(state.options.channels, state.options.dynamics);
+      const differs = fields => draft.channels.some((channel, index) => fields.some(field => channel[field] !== applied.channels[index]?.[field]));
+      pending.rest = differs(["restMode"]);
+      pending.octave = differs(["octaveDelta"]);
+      pending.volume = differs(["volumeDelta", "volumeFixed"]);
+      pending.dynamics = differs(["dynamicsStrength"]) || JSON.stringify(draft.dynamics) !== JSON.stringify(applied.dynamics);
+      pending.slur = JSON.stringify(getSlurDraft()) !== JSON.stringify(normalizeSlurList(state.midiChannelSlur));
+      pending.quantize = getQuantizeDraft().join() !== state.midiChannelQuantize.map(normalizeQuantizeChoice).join();
+      pending.simplify = getSimplifyDraft().join() !== state.options.volumeSimplifyChannels.map(Boolean).join();
+    }
+    pending.instrument = Boolean(state.instrumentDirty);
+    return pending;
+  }
+
+  function setWorkspacePending() {
+    const pending = pendingFeatureMap();
+    const mark = (node, on) => {
+      if (!node) return;
+      node.classList.toggle("has-pending", Boolean(on));
+      node.setAttribute("data-pending", on ? "true" : "false");
+    };
+    state.ui.featureTabs?.forEach(button => mark(button, pending[button.dataset.optionFeature]));
+    Object.entries(OPTION_FEATURE_GROUPS).forEach(([tabName, features]) => mark(workspaceTab(tabName), features.some(feature => pending[feature])));
   }
 
   function setInstrumentDirty(dirty = true) {
@@ -215,7 +261,7 @@
       state.ui.channelApplyBar.classList.toggle("is-idle", !state.channelOptionsDirty);
       state.ui.channelApplyBar.querySelectorAll("button").forEach(btn => { btn.tabIndex = state.channelOptionsDirty ? 0 : -1; });
       if (state.ui.channelApplyText) {
-        const idleKey = { rest: "idleRest", volume: "idleVolume", dynamics: "idleDynamics", octave: "idleOctave" }[state.activeOptionFeature] || "idleRest";
+        const idleKey = { rest: "idleRest", volume: "idleVolume", dynamics: "idleDynamics", octave: "idleOctave", slur: "idleSlur", quantize: "idleQuantize", simplify: "idleSimplify" }[state.activeOptionFeature] || "idleRest";
         const key = state.channelOptionsDirty ? "channelPending" : idleKey;
         state.ui.channelApplyText.dataset.wb4Text = key;
         state.ui.channelApplyText.textContent = t(key);
@@ -241,6 +287,12 @@
     const draft = ensureChannelDraft();
     const pending = normalizedChannelOptionSnapshot(draft.channels, draft.dynamics);
     const applied = normalizedChannelOptionSnapshot(state.options.channels, state.options.dynamics);
+    pending.slur = getSlurDraft();
+    applied.slur = normalizeSlurList(state.midiChannelSlur);
+    pending.quantize = getQuantizeDraft();
+    applied.quantize = state.midiChannelQuantize.map(normalizeQuantizeChoice);
+    pending.simplify = getSimplifyDraft();
+    applied.simplify = state.options.volumeSimplifyChannels.map(Boolean);
     return JSON.stringify(pending) === JSON.stringify(applied);
   }
 
@@ -264,6 +316,9 @@
     });
     syncVolumeModeControls();
     syncDynamicsFeatureControls();
+    syncSlurControls();
+    syncMidiQuantizeControl();
+    syncVolumeSimplifyControls();
     scheduleOptionMetricsUpdate();
   }
 
@@ -284,6 +339,20 @@
     }
     state.options.channels = cloneChannelOptions(draft.channels);
     state.options.dynamics = cloneDynamicsOption(draft.dynamics);
+    // 슬러 초안은 MIDI 재변환으로 적용한다(변경이 있을 때만).
+    const slurDraft = getSlurDraft();
+    const slurChanged = JSON.stringify(slurDraft) !== JSON.stringify(normalizeSlurList(state.midiChannelSlur));
+    if (slurChanged) {
+      state.midiChannelSlur = normalizeSlurList(slurDraft);
+      dispatchChannelSlur();
+    }
+    const quantizeDraft = getQuantizeDraft();
+    if (quantizeDraft.join() !== state.midiChannelQuantize.map(normalizeQuantizeChoice).join()) {
+      state.midiChannelQuantize = quantizeDraft;
+      dispatchChannelQuantize();
+    }
+    state.options.volumeSimplifyChannels = getSimplifyDraft();
+    state.options.volumeSimplify = state.options.volumeSimplifyChannels.some(Boolean);
     setChannelOptionsDirty(false);
 
     // Draft controls are intentionally separate from the applied options.  When the
@@ -307,6 +376,9 @@
     if (state.channelOptionsDirty && !force) return;
     const channels = cloneChannelOptions(state.options.channels);
     const dynamics = cloneDynamicsOption(state.options.dynamics);
+    state.slurDraft = normalizeSlurList(state.midiChannelSlur);
+    state.quantizeDraft = state.midiChannelQuantize.map(normalizeQuantizeChoice);
+    state.simplifyDraft = state.options.volumeSimplifyChannels.map(Boolean);
     if (!state.channelDraft) {
       state.channelDraft = { channels, dynamics };
       return;
@@ -330,9 +402,10 @@
     state.options.channels = Array.from({ length: 6 }, (_, index) => makeChannelOptions(index));
     state.options.dynamics = { genre: "" };
     state.options.split = { maxChars: 2400, searchPercent: 50 };
+    state.options.trim = { startSeconds: 0, endSeconds: null };
     state.tempoOverrides = [];
     state.manualEdited = false;
-    state.activeWorkspaceTab = "global";
+    state.activeWorkspaceTab = "note";
     state.activeOptionFeature = "rest";
     state.activeChannel = 0;
     state.activeChannelView = 0;
@@ -834,8 +907,10 @@
       channels: state.options.channels,
       leading: state.options.leading,
       fade: state.options.fade,
+      trim: state.options.trim,
       tempo: state.options.tempo,
       volumeSimplify: state.options.volumeSimplify,
+      volumeSimplifyChannels: state.options.volumeSimplifyChannels,
       tempoOverrides: state.tempoOverrides,
       dynamics: state.options.dynamics
     };
@@ -945,11 +1020,13 @@
         inSeconds: normalizeFadeSeconds(saved.fade?.inSeconds),
         outSeconds: normalizeFadeSeconds(saved.fade?.outSeconds)
       },
+      trim: normalizeTrimOption(saved.trim),
       tempo: {
         scale: Math.max(50, Math.min(200, Math.round(Number(saved.tempo?.scale) || 100))),
         simplify: saved.tempo?.simplify !== false
       },
-      volumeSimplify: saved.volumeSimplify === true,
+      volumeSimplify: Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels.slice(0, 6).some(Boolean) : saved.volumeSimplify === true,
+      volumeSimplifyChannels: Array.from({ length: 6 }, (_, index) => Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels[index] === true : saved.volumeSimplify === true),
       dynamics: cloneDynamicsOption(saved.dynamics),
       split: {
         maxChars: Math.max(200, Math.min(5000, Math.round(Number(saved.split?.maxChars) || 2400))),
@@ -965,7 +1042,8 @@
     state.ui.fadeOutControl?.setValue?.(String(normalizeFadeSeconds(state.options.fade?.outSeconds)));
     updateTempoCleanButton();
     state.ui.leadingControl?.setSuffix?.(t("seconds"));
-    state.ui.quantizeControl?.setValue?.(String(Number(state.midiQuantizeDivision) === 32 ? 32 : 64));
+    syncMidiQuantizeControl();
+    syncVolumeSimplifyControls();
   }
 
   function markPlayerEdited() {
@@ -999,10 +1077,13 @@
       instrumentDirty: Boolean(state.instrumentDirty),
       manualEdited: Boolean(state.manualEdited),
       tempoOverrides: normalizeTempoOverrides(state.tempoOverrides),
-      activeWorkspaceTab: state.activeWorkspaceTab || "global",
+      activeWorkspaceTab: state.activeWorkspaceTab || "note",
       activeOptionFeature: state.activeOptionFeature || "rest",
       activeChannelView: Number(state.activeChannelView),
       midiQuantizeDivision: Number(state.midiQuantizeDivision) === 32 ? 32 : 64,
+      midiChannelQuantize: state.midiChannelQuantize.slice(0, 6),
+      midiChannelSlur: normalizeSlurList(state.midiChannelSlur),
+      trackInfo: state.trackInfo,
       midiState
     };
     await writePlayerSession(snapshot);
@@ -1080,6 +1161,8 @@
       state.manualEdited = Boolean(snapshot.manualEdited);
       state.tempoOverrides = normalizeTempoOverrides(snapshot.tempoOverrides);
       state.midiQuantizeDivision = Number(snapshot.midiQuantizeDivision) === 32 ? 32 : 64;
+      if (Array.isArray(snapshot.midiChannelQuantize)) state.midiChannelQuantize = snapshot.midiChannelQuantize.slice(0, 6).map(normalizeQuantizeChoice);
+      if (Array.isArray(snapshot.midiChannelSlur)) state.midiChannelSlur = normalizeSlurList(snapshot.midiChannelSlur);
       resetPipelineCache();
       state.metricsCache = { sourceVersion: -1, restInput: "", rest: new Map(), volumeSource: "", volume: [], noteStatsSource: "", noteStats: [], tempoInput: "", tempoResult: null };
 
@@ -1098,15 +1181,18 @@
       if (snapshot.midiState) {
         try { window.MobibardMidiEditor?.restoreSessionState?.(snapshot.midiState); } catch (_) {}
       }
+      // 정보: 저장된 원본 MIDI 분석에서 다시 구하고, 없으면 저장해 둔 값을 쓴다.
+      state.trackInfo = trackInfoFromGroups(snapshot.midiState?.pendingMidiImport?.overview?.instrumentGroups) || snapshot.trackInfo || null;
+      updateTrackInfo();
       setSourceName(state.sourceMeta.name || snapshot.name);
       syncCommonOptionControls();
       syncChannelDraftControls();
       setChannelOptionsDirty(Boolean(snapshot.channelOptionsDirty));
       setInstrumentDirty(Boolean(snapshot.instrumentDirty));
-      state.activeOptionFeature = ["rest", "volume", "dynamics", "octave"].includes(snapshot.activeOptionFeature) ? snapshot.activeOptionFeature : "rest";
+      state.activeOptionFeature = Object.values(OPTION_FEATURE_GROUPS).flat().includes(snapshot.activeOptionFeature) ? snapshot.activeOptionFeature : "rest";
       activateChannelView(Number.isFinite(Number(snapshot.activeChannelView)) ? Number(snapshot.activeChannelView) : 0);
-      activateWorkspaceTab(["global", "instrument", "channel", "code"].includes(snapshot.activeWorkspaceTab) ? snapshot.activeWorkspaceTab : "global");
-      if (state.activeWorkspaceTab === "channel") activateOptionFeature(state.activeOptionFeature);
+      activateWorkspaceTab(normalizeWorkspaceTabName(snapshot.activeWorkspaceTab));
+      if (isChannelWorkspaceTab()) activateOptionFeature(state.activeOptionFeature);
       if (state.ui.manualBadge) state.ui.manualBadge.hidden = !state.manualEdited;
 
       // A saved result string can be slightly older than the saved option state
@@ -1420,15 +1506,19 @@
     return { output, key };
   }
 
-  function getVolumeSimplifyAnalysis(input) {
+  // mask: 채널별 간소화 여부(6칸). null이면 모든 채널을 계산한다(채널별 삭제 개수 표시용).
+  function getVolumeSimplifyAnalysis(input, mask = state.options.volumeSimplifyChannels) {
     const source = String(input || "");
-    if (state.metricsCache.volSimpInput === source && state.metricsCache.volSimpResult) return state.metricsCache.volSimpResult;
+    const key = mask ? mask.map(v => (v ? 1 : 0)).join("") : "all";
+    const cache = state.metricsCache.volSimp instanceof Map ? state.metricsCache.volSimp : (state.metricsCache.volSimp = new Map());
+    const hit = cache.get(key);
+    if (hit && hit.source === source) return hit.result;
     let result = { mml: source, removedChanges: 0 };
     try {
-      result = window.MabiOptimizer?.simplifyVolumesMml?.(source, { partCount: 6, maxDelta: 1 }) || result;
+      result = window.MabiOptimizer?.simplifyVolumesMml?.(source, { partCount: 6, maxDelta: 1, parts: mask || undefined }) || result;
     } catch (_) {}
-    state.metricsCache.volSimpInput = source;
-    state.metricsCache.volSimpResult = result;
+    cache.set(key, { source, result });
+    if (cache.size > 4) cache.delete(cache.keys().next().value);
     return result;
   }
 
@@ -1459,10 +1549,17 @@
     return groups;
   }
 
+  function applyTrimStage(input, optimizer) {
+    const trim = normalizeTrimOption(state.options.trim);
+    if ((trim.startSeconds <= 0 && trim.endSeconds == null) || !optimizer?.trimTimeRangeMml) return input;
+    return resultMml(optimizer.trimTimeRangeMml(input, { partCount: 6, startSeconds: trim.startSeconds, endSeconds: trim.endSeconds }), input);
+  }
+
   function transformPreviewSource(sourceMml, channelOptions, dynamicsOption) {
     const optimizer = window.MabiOptimizer;
     let out = String(sourceMml || "");
     if (!optimizer || !out) return out;
+    out = applyTrimStage(out, optimizer);
     const channels = cloneChannelOptions(channelOptions);
     const dynamics = cloneDynamicsOption(dynamicsOption);
 
@@ -1522,7 +1619,7 @@
       }), out);
     }
     if (state.options.volumeSimplify && optimizer.simplifyVolumesMml) {
-      out = resultMml(optimizer.simplifyVolumesMml(out, { partCount: 6, maxDelta: 1 }), out);
+      out = resultMml(optimizer.simplifyVolumesMml(out, { partCount: 6, maxDelta: 1, parts: state.options.volumeSimplifyChannels }), out);
     }
     if (Number(state.options.tempo.scale) !== 100) out = scaleTempoCommands(out, state.options.tempo.scale);
     const fadeInSeconds = normalizeFadeSeconds(state.options.fade?.inSeconds);
@@ -1630,10 +1727,14 @@
     let previousKey = `source:${state.sourceVersion}`;
     let stageIndex = 0;
     try {
+      // 자르기는 원본에 가장 먼저 적용한다(시작 공백·페이드는 잘린 결과 기준).
+      let stage = pipelineStage(stageIndex++, previousKey, "trim", normalizeTrimOption(state.options.trim), out, input => applyTrimStage(input, optimizer), diagnostics);
+      out = stage.output;
+      previousKey = stage.key;
 
       const dynamics = state.options.dynamics;
       const dynamicsStrengths = state.options.channels.map(channel => normalizeDynamicsStrength(channel.dynamicsStrength));
-      let stage = pipelineStage(stageIndex++, previousKey, "dynamics", {
+      stage = pipelineStage(stageIndex++, previousKey, "dynamics", {
         genre: dynamics.genre,
         strengths: dynamicsStrengths
       }, out, input => {
@@ -1731,6 +1832,7 @@
 
       const volSimpAnalysis = getVolumeSimplifyAnalysis(out);
       state.volumeSimplifyCount = Math.max(0, Number(volSimpAnalysis?.removedChanges) || 0);
+      state.volumeSimplifyByPart = getVolumeSimplifyAnalysis(out, null)?.removedByPart || [];
       updateTempoCleanButton();
       stage = pipelineStage(stageIndex++, previousKey, "volumeSimplify", state.options.volumeSimplify, out, input => {
         if (!state.options.volumeSimplify) return input;
@@ -2255,6 +2357,11 @@
     updateRevertButton();
     document.querySelectorAll(".wb6-channel-count-name").forEach((node, index) => { node.textContent = channelLabel(index); });
     document.querySelectorAll(".wb9-option-count").forEach(node => setCountBadge(node, node.dataset.count));
+    // 채널별 양자화·간소화·슬러와 트랙 정보는 자체 문구를 쓰므로 공용 개수 표시 뒤에 다시 그린다.
+    syncMidiQuantizeControl();
+    syncVolumeSimplifyControls();
+    syncSlurControls();
+    updateTrackInfo();
     document.querySelectorAll(".wb13-octave-range").forEach(node => {
       if (!/^O\d/.test(node.textContent)) node.textContent = t("noNotes");
     });
@@ -2437,17 +2544,331 @@
     return { value: values[0], mixed: values.some(value => String(value) !== String(values[0])) };
   }
 
-  function syncMidiQuantizeControl() {
-    const control = state.ui.quantizeControl;
-    if (!control) return;
-    control.setValue(String(state.midiQuantizeDivision), { silent: true });
-    control.querySelectorAll("button").forEach(button => {
-      button.disabled = false;
-      setUnavailableReason(button, !state.midiQuantizeAvailable, "unavailableQuantize");
-      button.title = state.midiQuantizeAvailable ? "" : t("unavailableQuantize");
+  function normalizeQuantizeChoice(value) {
+    const n = Number(value);
+    return n === 16 || n === 32 ? n : 64;
+  }
+
+  function quantizeDefs() {
+    return [["64", t("quantize64")], ["32", t("quantize32")], ["16", t("quantize16")]];
+  }
+
+  // 언어를 바꾸면 updateLocalText가 data-wb4-text로 버튼 글자를 다시 쓴다.
+  function tagSegmentKeys(control, keys) {
+    control.querySelectorAll("[data-value]").forEach(button => {
+      const key = keys[button.dataset.value];
+      if (key) button.dataset.wb4Text = key;
     });
-    control.classList.toggle("is-disabled", !state.midiQuantizeAvailable);
-    control.setAttribute("aria-disabled", state.midiQuantizeAvailable ? "false" : "true");
+    return control;
+  }
+  const QUANTIZE_SEGMENT_KEYS = { 64: "quantize64", 32: "quantize32", 16: "quantize16" };
+  const SIMPLIFY_SEGMENT_KEYS = { off: "simplifyOff", on: "simplifyOn" };
+
+  // 노트 탭 > 양자화: 채널마다 64/32/16. 즉시 다시 변환한다(적용 버튼 없음).
+  function getQuantizeDraft() {
+    if (!Array.isArray(state.quantizeDraft)) state.quantizeDraft = state.midiChannelQuantize.map(normalizeQuantizeChoice);
+    return Array.from({ length: 6 }, (_, index) => normalizeQuantizeChoice(state.quantizeDraft[index]));
+  }
+
+  function getSimplifyDraft() {
+    if (!Array.isArray(state.simplifyDraft)) state.simplifyDraft = state.options.volumeSimplifyChannels.map(Boolean);
+    return Array.from({ length: 6 }, (_, index) => state.simplifyDraft[index] === true);
+  }
+
+  function dispatchChannelQuantize() {
+    const channels = state.midiChannelQuantize.map(normalizeQuantizeChoice);
+    state.midiQuantizeDivision = channels.includes(64) ? 64 : 32;
+    try { window.dispatchEvent(new CustomEvent("mobibard:set-midi-quantize", { detail: { division: state.midiQuantizeDivision, channels } })); } catch (_) {}
+  }
+
+  function buildQuantizeFeaturePanel() {
+    const panel = el("section", "wb8-feature-panel wb9-feature-panel wb16-quantize-feature", { role: "tabpanel", hidden: true, "data-option-feature-panel": "quantize" });
+    const controls = { batch: null, channels: [] };
+    state.ui.quantizeControls = controls;
+    controls.batch = segmented(quantizeDefs(), String(normalizeQuantizeChoice(state.midiChannelQuantize[0])), value => {
+      state.quantizeDraft = Array(6).fill(normalizeQuantizeChoice(value));
+      syncMidiQuantizeControl();
+      markChannelOptionsDirty();
+    }, "wb16-quantize-segments");
+    tagSegmentKeys(controls.batch, QUANTIZE_SEGMENT_KEYS);
+    panel.append(wb9OptionListRow({ index: -1, control: controls.batch }));
+    for (let index = 0; index < 6; index += 1) {
+      const control = segmented(quantizeDefs(), String(normalizeQuantizeChoice(state.midiChannelQuantize[index])), value => {
+        const list = getQuantizeDraft();
+        list[index] = normalizeQuantizeChoice(value);
+        state.quantizeDraft = list;
+        syncMidiQuantizeControl();
+        markChannelOptionsDirty();
+      }, "wb16-quantize-segments");
+      tagSegmentKeys(control, QUANTIZE_SEGMENT_KEYS);
+      controls.channels.push(control);
+      panel.append(wb9OptionListRow({ index, control }));
+    }
+    syncMidiQuantizeControl();
+    return panel;
+  }
+
+  // 볼륨 탭 > 간소화: 채널마다 켬/끔. 즉시 적용한다.
+  function buildVolumeSimplifyFeaturePanel() {
+    const panel = el("section", "wb8-feature-panel wb9-feature-panel wb16-volume-simplify-feature", { role: "tabpanel", hidden: true, "data-option-feature-panel": "simplify" });
+    const defs = () => [["off", t("simplifyOff")], ["on", t("simplifyOn")]];
+    const controls = { batch: null, channels: [], badges: [], batchBadge: null };
+    state.ui.volumeSimplifyControls = controls;
+    const commit = () => {
+      syncVolumeSimplifyControls();
+      markChannelOptionsDirty();
+    };
+    controls.batch = segmented(defs(), "off", value => {
+      state.simplifyDraft = Array(6).fill(value === "on");
+      commit();
+    }, "wb16-simplify-segments");
+    tagSegmentKeys(controls.batch, SIMPLIFY_SEGMENT_KEYS);
+    controls.batchBadge = el("span", "wb9-option-count", { text: t("itemCount", [0]) });
+    panel.append(wb9OptionListRow({ index: -1, control: controls.batch, metric: { badge: controls.batchBadge } }));
+    for (let index = 0; index < 6; index += 1) {
+      const control = segmented(defs(), state.options.volumeSimplifyChannels[index] ? "on" : "off", value => {
+        const list = getSimplifyDraft();
+        list[index] = value === "on";
+        state.simplifyDraft = list;
+        commit();
+      }, "wb16-simplify-segments");
+      tagSegmentKeys(control, SIMPLIFY_SEGMENT_KEYS);
+      const badge = el("span", "wb9-option-count", { text: t("itemCount", [0]) });
+      controls.channels.push(control);
+      controls.badges.push(badge);
+      panel.append(wb9OptionListRow({ index, control, metric: { badge } }));
+    }
+    syncVolumeSimplifyControls();
+    return panel;
+  }
+
+  function syncVolumeSimplifyControls() {
+    const controls = state.ui.volumeSimplifyControls;
+    if (!controls) return;
+    const values = getSimplifyDraft();
+    const same = values.every(value => value === values[0]);
+    controls.batch?.setValue(values[0] ? "on" : "off", { silent: true, mixed: !same });
+    controls.channels.forEach((control, index) => control.setValue(values[index] ? "on" : "off", { silent: true }));
+    const byPart = Array.isArray(state.volumeSimplifyByPart) ? state.volumeSimplifyByPart : [];
+    const locale = document.documentElement.lang || undefined;
+    const label = count => t("volumeSimplifyEnabledCount", [Math.max(0, Number(count) || 0).toLocaleString(locale)]);
+    controls.badges.forEach((badge, index) => {
+      badge.textContent = label(byPart[index]);
+      badge.classList.toggle("is-muted", !values[index]);
+    });
+    if (controls.batchBadge) controls.batchBadge.textContent = label(byPart.reduce((sum, count, index) => sum + (values[index] ? Number(count) || 0 : 0), 0));
+  }
+
+  const SLUR_TYPE_IDS = ["phrase", "bow", "run", "resolve", "ornament", "arpeggio", "motif"];
+  function normalizeSlurList(list) {
+    const source = Array.isArray(list) ? list : [];
+    return Array.from({ length: 6 }, (_, index) => SLUR_TYPE_IDS.filter(id => Array.isArray(source[index]) && source[index].includes(id)));
+  }
+
+  // 소리 탭 > 슬러: 채널마다 자동 슬러 유형을 여러 개 고른다. 초안을 고친 뒤 상단 적용 막대로 적용한다.
+  function getSlurDraft() {
+    if (!Array.isArray(state.slurDraft)) state.slurDraft = normalizeSlurList(state.midiChannelSlur);
+    return normalizeSlurList(state.slurDraft);
+  }
+
+  function dispatchChannelSlur() {
+    try { window.dispatchEvent(new CustomEvent("mobibard:set-midi-slur", { detail: { channels: normalizeSlurList(state.midiChannelSlur) } })); } catch (_) {}
+  }
+
+  function slurChips(onToggle) {
+    const wrap = el("div", "wb16-slur-chips", { role: "group" });
+    wrap.buttons = SLUR_TYPE_IDS.map(id => {
+      const button = el("button", "wb4-segment wb16-slur-chip", { type: "button", text: t(`slur_${id}`), title: t(`slur_${id}_tip`), "aria-pressed": "false" });
+      button.dataset.slurType = id;
+      button.dataset.wb4Text = `slur_${id}`;
+      button.addEventListener("click", () => {
+        if (button.getAttribute("aria-disabled") === "true") return;
+        onToggle(id);
+      });
+      wrap.append(button);
+      return button;
+    });
+    return wrap;
+  }
+
+  // 소리 > 슬러 도움말: 유형마다 대표적인 음 배치와 이어지는 곳을 작은 그림으로 보여 준다.
+  // 음: [시작, 길이, 음높이(반음)] — 시작·길이는 16분음표 단위. links: 이어지는 음 번호 쌍.
+  const SLUR_HELP_PATTERNS = {
+    phrase: { notes: [[0, 2, 0], [2, 2, 2], [4, 2, 4], [6, 2, 5], [8, 2, 4], [10, 2, 2], [12, 4, 0]], links: [[0, 1], [1, 2], [3, 4], [4, 5], [5, 6]] },
+    bow: { notes: [[0, 1, 0], [1, 1, 4], [2, 1, 2], [3, 1, 5], [4, 1, 4], [5, 1, 7], [6, 1, 5], [7, 1, 9]], links: [[0, 1], [1, 2], [2, 3], [4, 5], [5, 6], [6, 7]] },
+    run: { notes: [[0, 1, 0], [1, 1, 2], [2, 1, 4], [3, 1, 5], [4, 1, 7], [5, 1, 9], [6, 1, 11], [7, 1, 12]], links: [[0, 1], [1, 2], [2, 3], [4, 5], [5, 6], [6, 7]] },
+    resolve: { notes: [[0, 4, 5], [4, 2, 4], [8, 4, 2], [12, 2, 0]], links: [[0, 1], [2, 3]] },
+    ornament: { notes: [[0, 0.5, 2], [0.5, 3.5, 0], [6, 0.5, 7], [6.5, 0.5, 5], [7, 1, 7], [8, 1, 5], [9, 1, 7], [10, 2, 5]], links: [[0, 1], [3, 4], [4, 5], [5, 6], [6, 7]] },
+    arpeggio: { notes: [[0, 1, 0], [1, 1, 4], [2, 1, 7], [3, 1, 12], [4, 1, 7], [5, 1, 4], [6, 1, 0]], links: [[0, 1], [1, 2], [4, 5], [5, 6]] },
+    motif: { notes: [[0, 2, 4], [2, 1, 2], [3, 1, 0], [6, 2, 7], [8, 1, 5], [9, 1, 4]], links: [[0, 1], [1, 2], [3, 4], [4, 5]] }
+  };
+
+  function slurHelpSvg(pattern) {
+    const width = 236;
+    const height = 76;
+    const pad = 8;
+    const totalGrid = Math.max(...pattern.notes.map(([start, length]) => start + length));
+    const pitches = pattern.notes.map(note => note[2]);
+    const minPitch = Math.min(...pitches);
+    const span = Math.max(6, Math.max(...pitches) - minPitch);
+    const unit = (width - pad * 2) / totalGrid;
+    const rowY = pitch => pad + 10 + (1 - (pitch - minPitch) / span) * (height - pad * 2 - 18);
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.setAttribute("class", "wb16-slur-help-svg");
+    svg.setAttribute("aria-hidden", "true");
+    for (let beat = 0; beat <= totalGrid; beat += 4) {
+      const line = document.createElementNS(ns, "line");
+      const x = pad + beat * unit;
+      line.setAttribute("x1", x); line.setAttribute("x2", x); line.setAttribute("y1", 2); line.setAttribute("y2", height - 2);
+      line.setAttribute("class", "wb16-slur-help-beat");
+      svg.append(line);
+    }
+    const rects = pattern.notes.map(([start, length, pitch]) => {
+      const rect = document.createElementNS(ns, "rect");
+      const x = pad + start * unit + 1;
+      const y = rowY(pitch) - 4;
+      const w = Math.max(3, length * unit - 2);
+      rect.setAttribute("x", x); rect.setAttribute("y", y); rect.setAttribute("width", w); rect.setAttribute("height", 8); rect.setAttribute("rx", 2);
+      rect.setAttribute("class", "wb16-slur-help-note");
+      svg.append(rect);
+      return { x, y, w };
+    });
+    pattern.links.forEach(([from, to]) => {
+      const a = rects[from];
+      const b = rects[to];
+      const x1 = a.x + a.w * 0.5;
+      const x2 = b.x + b.w * 0.5;
+      const top = Math.min(a.y, b.y) - 7;
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", `M ${x1} ${a.y - 1} Q ${(x1 + x2) / 2} ${top} ${x2} ${b.y - 1}`);
+      path.setAttribute("class", "wb16-slur-help-arc");
+      svg.append(path);
+    });
+    return svg;
+  }
+
+  function openSlurHelp() {
+    closeSlurHelp();
+    const overlay = el("div", "wb16-slur-help-overlay", { role: "presentation" });
+    const dialog = el("div", "wb16-slur-help", { role: "dialog", "aria-modal": "true", "aria-label": t("slurHelpTitle") });
+    const head = el("div", "wb16-slur-help-head");
+    const close = el("button", "wb16-slur-help-close", { type: "button", text: t("close") });
+    head.append(el("strong", "", { text: t("slurHelpTitle") }), close);
+    const grid = el("div", "wb16-slur-help-grid");
+    SLUR_TYPE_IDS.forEach(id => {
+      const card = el("div", "wb16-slur-help-card");
+      card.append(el("strong", "wb16-slur-help-name", { text: t(`slur_${id}`) }), slurHelpSvg(SLUR_HELP_PATTERNS[id]), el("p", "wb16-slur-help-text", { text: t(`slur_${id}_tip`) }));
+      grid.append(card);
+    });
+    const note = el("p", "wb16-slur-help-rule", { text: t("slurHelpRule") });
+    dialog.append(head, grid, note);
+    overlay.append(dialog);
+    overlay.addEventListener("click", event => { if (event.target === overlay) closeSlurHelp(); });
+    close.addEventListener("click", closeSlurHelp);
+    state.slurHelpKeydown = event => { if (event.key === "Escape") closeSlurHelp(); };
+    document.addEventListener("keydown", state.slurHelpKeydown);
+    document.body.append(overlay);
+    state.ui.slurHelpOverlay = overlay;
+    close.focus();
+  }
+
+  function closeSlurHelp() {
+    state.ui.slurHelpOverlay?.remove();
+    state.ui.slurHelpOverlay = null;
+    if (state.slurHelpKeydown) document.removeEventListener("keydown", state.slurHelpKeydown);
+    state.slurHelpKeydown = null;
+  }
+
+  function buildSlurFeaturePanel() {
+    const panel = el("section", "wb8-feature-panel wb9-feature-panel wb16-slur-feature", { role: "tabpanel", hidden: true, "data-option-feature-panel": "slur" });
+    const helpRow = el("div", "wb16-slur-help-row");
+    const bulk = el("div", "wb16-slur-bulk");
+    [["slurSelectAll", true], ["slurClearAll", false]].forEach(([key, on]) => {
+      const button = el("button", "wb16-slur-bulk-button", { type: "button", "data-wb4-text": key, text: t(key) });
+      button.addEventListener("click", () => {
+        state.slurDraft = Array.from({ length: 6 }, () => (on ? SLUR_TYPE_IDS.slice() : []));
+        syncSlurControls();
+        markChannelOptionsDirty();
+      });
+      bulk.append(button);
+    });
+    const helpButton = el("button", "wb16-slur-help-button", { type: "button", "data-wb4-text": "slurHelp", text: t("slurHelp") });
+    helpButton.addEventListener("click", openSlurHelp);
+    helpRow.append(bulk, helpButton);
+    panel.append(helpRow);
+    const controls = { batch: null, channels: [], badges: [] };
+    state.ui.slurControls = controls;
+    const commit = () => {
+      syncSlurControls();
+      markChannelOptionsDirty();
+    };
+    controls.batch = slurChips(id => {
+      const list = getSlurDraft();
+      const allOn = list.every(types => types.includes(id));
+      state.slurDraft = list.map(types => (allOn ? types.filter(type => type !== id) : [...new Set([...types, id])]));
+      commit();
+    });
+    panel.append(wb9OptionListRow({ index: -1, control: controls.batch }));
+    for (let index = 0; index < 6; index += 1) {
+      const control = slurChips(id => {
+        const list = getSlurDraft();
+        list[index] = list[index].includes(id) ? list[index].filter(type => type !== id) : [...list[index], id];
+        state.slurDraft = list;
+        commit();
+      });
+      const badge = el("span", "wb9-option-count", { text: t("slurLinked", [0]) });
+      controls.channels.push(control);
+      controls.badges.push(badge);
+      panel.append(wb9OptionListRow({ index, control, metric: { badge } }));
+    }
+    syncSlurControls();
+    return panel;
+  }
+
+  function syncSlurControls() {
+    const controls = state.ui.slurControls;
+    if (!controls) return;
+    const list = getSlurDraft();
+    const setChip = (button, active, mixed = false) => {
+      button.textContent = t(`slur_${button.dataset.slurType}`);
+      button.title = t(`slur_${button.dataset.slurType}_tip`);
+      button.classList.toggle("active", active);
+      button.classList.toggle("is-mixed", mixed);
+      button.setAttribute("aria-pressed", active ? "true" : mixed ? "mixed" : "false");
+      setUnavailableReason(button, !state.midiQuantizeAvailable, "unavailableQuantize");
+    };
+    controls.batch?.buttons.forEach(button => {
+      const id = button.dataset.slurType;
+      const count = list.filter(types => types.includes(id)).length;
+      setChip(button, count === 6, count > 0 && count < 6);
+    });
+    controls.channels.forEach((control, index) => control.buttons.forEach(button => setChip(button, list[index].includes(button.dataset.slurType))));
+    const linked = Array.isArray(state.midiSlurLinked) ? state.midiSlurLinked : [];
+    const locale = document.documentElement.lang || undefined;
+    controls.badges.forEach((badge, index) => {
+      badge.textContent = t("slurLinked", [Math.max(0, Number(linked[index]) || 0).toLocaleString(locale)]);
+      badge.classList.toggle("is-muted", !list[index].length);
+    });
+  }
+
+  function syncMidiQuantizeControl() {
+    const controls = state.ui.quantizeControls;
+    if (!controls) return;
+    const values = getQuantizeDraft();
+    const same = values.every(value => value === values[0]);
+    controls.batch?.setValue(String(values[0]), { silent: true, mixed: !same });
+    controls.channels.forEach((control, index) => control.setValue(String(values[index]), { silent: true }));
+    [controls.batch, ...controls.channels].filter(Boolean).forEach(control => {
+      control.querySelectorAll("button").forEach(button => {
+        button.disabled = false;
+        setUnavailableReason(button, !state.midiQuantizeAvailable, "unavailableQuantize");
+        button.title = state.midiQuantizeAvailable ? "" : t("unavailableQuantize");
+      });
+      control.classList.toggle("is-disabled", !state.midiQuantizeAvailable);
+      control.setAttribute("aria-disabled", state.midiQuantizeAvailable ? "false" : "true");
+    });
   }
 
   function scheduleChannelCountsUpdate() {
@@ -2517,17 +2938,12 @@
       countStrip.append(item);
       state.ui.channelCharCounts.push(value);
     }
-    const common = buildCommonOptions();
-    const globalPanel = el("section", "wb6-workspace-panel wb6-global-panel", {
-      role: "tabpanel",
-      "data-workspace-panel": "global"
-    });
-    globalPanel.append(common);
+    state.ui.commonGroups = buildCommonOptions();
     const tabs = el("div", "wb6-workspace-tabs", { role: "tablist" });
     const definitions = [
-      ["global", "globalTab"],
-      ["instrument", "instrumentTab"],
-      ["channel", "channelOptionTab"],
+      ["note", "noteTab"],
+      ["sound", "soundTab"],
+      ["volume", "volumeTab"],
       ["code", "codeTab"]
     ];
     state.ui.workspaceTabs = [];
@@ -2558,12 +2974,11 @@
       state.ui.workspaceTabs.push(button);
     });
     state.ui.workspacePanels = {
-      global: globalPanel,
       instrument: buildInstrumentWorkspacePanel(),
       channel: buildChannelOptionsWorkspacePanel(),
       code: buildCodeWorkspacePanel()
     };
-    block.append(countStrip, tabs, ...Object.values(state.ui.workspacePanels));
+    block.append(countStrip, tabs, state.ui.featureTabBar, ...Object.values(state.ui.workspacePanels));
     canvas.append(block);
   }
 
@@ -2985,7 +3400,7 @@
     state.ui.workspacePanels = { ...(state.ui.workspacePanels || {}), copy: copyPanel };
     block.append(copyPanel);
     canvas.append(block);
-    activateWorkspaceTab(state.activeWorkspaceTab || "global");
+    activateWorkspaceTab(state.activeWorkspaceTab || "note");
   }
 
   function syncChannelCodeEditor() {
@@ -3011,7 +3426,7 @@
   function buildShell() {
     document.body.classList.add("player-ui");
     installUnavailableReasonGuard();
-    state.activeWorkspaceTab = "global";
+    state.activeWorkspaceTab = "note";
     state.activeChannelView = 0;
     state.originalPreview = false;
     state.ui.channelTabGroups = [];
@@ -3047,11 +3462,12 @@
 
   const TUTORIAL_STEPS = Object.freeze([
     { image: "01-source.webp", title: "tutorial.step1.title", body: "tutorial.step1.body", note: "tutorial.step1.note" },
-    { image: "02-common-options.webp", title: "tutorial.step2.title", body: "tutorial.step2.body", note: "tutorial.step2.note" },
-    { image: "03-midi-settings.webp", title: "tutorial.step3.title", body: "tutorial.step3.body", note: "tutorial.step3.note" },
-    { image: "04-channel-options.webp", title: "tutorial.step4.title", body: "tutorial.step4.body", note: "tutorial.step4.note" },
-    { image: "05-preview.webp", title: "tutorial.step5.title", body: "tutorial.step5.body", note: "tutorial.step5.note" },
-    { image: "06-copy.webp", title: "tutorial.step6.title", body: "tutorial.step6.body", note: "tutorial.step6.note" }
+    { image: "02-note-tab.webp", title: "tutorial.step2.title", body: "tutorial.step2.body", note: "tutorial.step2.note" },
+    { image: "03-sound-instrument.webp", title: "tutorial.step3.title", body: "tutorial.step3.body", note: "tutorial.step3.note" },
+    { image: "04-sound-slur.webp", title: "tutorial.step4.title", body: "tutorial.step4.body", note: "tutorial.step4.note" },
+    { image: "05-volume-tab.webp", title: "tutorial.step5.title", body: "tutorial.step5.body", note: "tutorial.step5.note" },
+    { image: "05-preview.webp", title: "tutorial.step6.title", body: "tutorial.step6.body", note: "tutorial.step6.note" },
+    { image: "06-copy.webp", title: "tutorial.step7.title", body: "tutorial.step7.body", note: "tutorial.step7.note" }
   ]);
   let tutorialStepIndex = 0;
 
@@ -3085,7 +3501,7 @@
     );
     if (state.ui.tutorialImage) {
       state.ui.tutorialImage.hidden = false;
-      state.ui.tutorialImage.src = `assets/tutorial/${folder}/${step.image}?rev=20261127-tutorial-arrange`;
+      state.ui.tutorialImage.src = `assets/tutorial/${folder}/${step.image}?rev=20261208-tutorial-tabs`;
       state.ui.tutorialImage.alt = tutorialFormat("tutorial.image_alt", [title], `${title} screen example`);
     }
     if (state.ui.tutorialImageFallback) state.ui.tutorialImageFallback.hidden = true;
@@ -3106,7 +3522,7 @@
     const next = TUTORIAL_STEPS[tutorialStepIndex + 1];
     if (next) {
       const preload = new Image();
-      preload.src = `assets/tutorial/${folder}/${next.image}?rev=20261127-tutorial-arrange`;
+      preload.src = `assets/tutorial/${folder}/${next.image}?rev=20261208-tutorial-tabs`;
     }
   }
 
@@ -3302,6 +3718,10 @@
     window.addEventListener("mobibard:midi-convert-complete", event => {
       if (event.detail?.name) setSourceName(event.detail.name);
       const quantizeOnly = event.detail?.reason === "quantize";
+      state.midiSlurLinked = Array.isArray(event.detail?.slurLinked) ? event.detail.slurLinked : [];
+      if (event.detail?.trackInfo) state.trackInfo = event.detail.trackInfo;
+      updateTrackInfo();
+      syncSlurControls();
       if (quantizeOnly) refreshInstrumentDirtyState({ markEdit: false });
       else setInstrumentDirty(false);
       clearPendingPlaybackPreview();
@@ -3328,7 +3748,16 @@
     window.addEventListener("mobibard:midi-quantize-state", event => {
       state.midiQuantizeAvailable = Boolean(event.detail?.available);
       state.midiQuantizeDivision = Number(event.detail?.division) === 32 ? 32 : 64;
+      if (Array.isArray(event.detail?.channels)) {
+        state.midiChannelQuantize = event.detail.channels.slice(0, 6).map(normalizeQuantizeChoice);
+        if (!state.channelOptionsDirty) state.quantizeDraft = state.midiChannelQuantize.slice();
+      }
+      if (Array.isArray(event.detail?.slur)) {
+        state.midiChannelSlur = normalizeSlurList(event.detail.slur);
+        if (!state.channelOptionsDirty) state.slurDraft = normalizeSlurList(state.midiChannelSlur);
+      }
       syncMidiQuantizeControl();
+      syncSlurControls();
     });
     window.addEventListener("mobibard:localechange", updateLocalText);
     $("mainMml")?.addEventListener("input", event => {
@@ -3577,7 +4006,7 @@
   }
 
   function updateOptionMetrics() {
-    if (!state.ui.featurePanels || state.activeWorkspaceTab !== "channel") return;
+    if (!state.ui.featurePanels || !isChannelWorkspaceTab()) return;
     if (state.activeOptionFeature === "rest") {
       const channelCounts = ensureChannelDraft().channels.map((channel, index) => getRestRemovalCounts(channel.restMode)[index] || 0);
       setCountBadge(state.ui.restBatchMetric, channelCounts.reduce((sum, count) => sum + count, 0));
@@ -3605,14 +4034,14 @@
 
   function scheduleOptionMetricsUpdate() {
     state.metricsDirty = true;
-    if (state.activeWorkspaceTab !== "channel") return;
+    if (!isChannelWorkspaceTab()) return;
     if (state.metricsIdleHandle) {
       if (typeof cancelIdleCallback === "function") cancelIdleCallback(state.metricsIdleHandle);
       else clearTimeout(state.metricsIdleHandle);
     }
     const run = () => {
       state.metricsIdleHandle = 0;
-      if (!state.metricsDirty || state.activeWorkspaceTab !== "channel") return;
+      if (!state.metricsDirty || !isChannelWorkspaceTab()) return;
       state.metricsDirty = false;
       updateOptionMetrics();
     };
@@ -4004,9 +4433,17 @@
   }
 
   function activateOptionFeature(name) {
-    const next = ["rest", "volume", "dynamics", "octave"].includes(name) ? name : "rest";
+    const group = OPTION_FEATURE_GROUPS[state.activeWorkspaceTab] || OPTION_FEATURE_GROUPS.note;
+    const next = group.includes(name) ? name : group[0];
     state.activeOptionFeature = next;
+    if (next === "track") scheduleTrimRender();
+    if (state.ui.workspacePanels && state.activeWorkspaceTab !== "code") {
+      state.ui.workspacePanels.instrument.hidden = next !== "instrument";
+      state.ui.workspacePanels.channel.hidden = next === "instrument";
+      if (next === "instrument") updateMidiChannelFilter();
+    }
     state.ui.featureTabs?.forEach(button => {
+      button.hidden = !group.includes(button.dataset.optionFeature);
       const active = button.dataset.optionFeature === next;
       button.classList.toggle("active", active);
       button.setAttribute("aria-selected", active ? "true" : "false");
@@ -4014,6 +4451,9 @@
     });
     state.ui.featurePanels?.forEach(panel => { panel.hidden = panel.dataset.optionFeaturePanel !== next; });
     if (next === "rest" || next === "volume" || next === "octave") scheduleOptionMetricsUpdate();
+    // 양자화·간소화는 채널 초안과 무관한 전체 옵션이라 적용 막대를 숨긴다.
+    if (state.ui.channelApplyBar) state.ui.channelApplyBar.hidden = next === "track";
+    scheduleSessionPersist();
     setChannelOptionsDirty(Boolean(state.channelOptionsDirty));
   }
 
@@ -4023,8 +4463,13 @@
       "data-workspace-panel": "channel",
       hidden: true
     });
-    const definitions = [["rest", "rest"], ["volume", "volumeAdjust"], ["dynamics", "dynamics"], ["octave", "octave"]];
-    const tabs = el("div", "wb8-feature-tabs wb9-feature-tabs", { role: "tablist" });
+    const definitions = [
+      ["track", "trackFeature"], ["quantize", "quantize"], ["rest", "rest"],
+      ["instrument", "instrumentFeature"], ["slur", "slur"], ["octave", "octave"],
+      ["simplify", "simplify"], ["volume", "volumeAdjust"], ["dynamics", "dynamics"]
+    ];
+    const tabs = el("div", "wb8-feature-tabs wb9-feature-tabs wb16-subtabs", { role: "tablist" });
+    state.ui.featureTabBar = tabs;
     state.ui.featureTabs = [];
     definitions.forEach(([name, key], index) => {
       const button = el("button", "wb8-feature-tab wb9-feature-tab", {
@@ -4042,11 +4487,20 @@
     });
     state.ui.featureControls = {};
     state.ui.channelPanels = [];
+    const commonFeaturePanel = (name, content) => {
+      const featurePanel = el("section", "wb8-feature-panel wb9-feature-panel wb6-global-panel wb16-common-feature", { role: "tabpanel", hidden: true, "data-option-feature-panel": name });
+      featurePanel.append(content);
+      return featurePanel;
+    };
     state.ui.featurePanels = [
-      buildRestFeaturePanel(),
+      commonFeaturePanel("track", state.ui.commonGroups.track),
+      buildVolumeSimplifyFeaturePanel(),
       buildVolumeFeaturePanel(),
       buildDynamicsFeaturePanel(),
-      buildOctaveFeaturePanel()
+      buildQuantizeFeaturePanel(),
+      buildRestFeaturePanel(),
+      buildOctaveFeaturePanel(),
+      buildSlurFeaturePanel()
     ];
     state.ui.channelApplyBar = el("div", "wb11-pending-apply wb11-channel-apply", {
       role: "status",
@@ -4073,8 +4527,8 @@
     channelCancelButton.tabIndex = -1;
     channelApplyButton.tabIndex = -1;
     state.ui.channelApplyBar.append(state.ui.channelApplyText, channelPendingActions);
-    panel.append(tabs, state.ui.channelApplyBar, ...state.ui.featurePanels);
-    requestAnimationFrame(() => activateOptionFeature(state.activeOptionFeature));
+    panel.append(state.ui.channelApplyBar, ...state.ui.featurePanels);
+    requestAnimationFrame(() => { if (isChannelWorkspaceTab()) activateOptionFeature(state.activeOptionFeature); });
     return panel;
   }
 
@@ -4194,7 +4648,7 @@
 
   function updateTempoCleanButton() {
     updateSimplifyButton(state.ui.tempoCleanButton, state.options.tempo.simplify, state.tempoCleanCount, "tempoCleanShort", "tempoCleanEnabledCount");
-    updateSimplifyButton(state.ui.volumeSimplifyButton, state.options.volumeSimplify, state.volumeSimplifyCount, "volumeSimplifyShort", "volumeSimplifyEnabledCount");
+    syncVolumeSimplifyControls();
   }
 
   function createTargetChannelButtons(values, onChange, className = "") {
@@ -4252,16 +4706,12 @@
     return holder;
   }
 
+  // 노트 > 트랙 하위 탭: 정보 · 시작 공백 / 템포 · 템포 배율 / 페이드 인 · 페이드 아웃
   function buildCommonOptions() {
-    const common = el("div", "wb4-common-options wb6-common-options wb7-common-options wb8-common-options wb9-common-options");
-    state.ui.quantizeControl = segmented([
-      ["64", t("quantize64")], ["32", t("quantize32")]
-    ], String(state.midiQuantizeDivision), division => {
-      const normalized = Number(division) === 32 ? 32 : 64;
-      state.midiQuantizeDivision = normalized;
-      try { window.dispatchEvent(new CustomEvent("mobibard:set-midi-quantize", { detail: { division: normalized } })); } catch (_) {}
-    }, "wb7-quantize-segments");
-    common.append(optionRow("quantize", state.ui.quantizeControl, "", "wb7-common-quantize wb8-common-quantize wb9-common-quantize"));
+    const common = el("div", "wb4-common-options wb6-common-options wb7-common-options wb8-common-options wb9-common-options wb16-track-options");
+    state.ui.trackInfo = el("div", "wb16-track-info", { text: "—" });
+    common.append(optionRow("trackInfo", state.ui.trackInfo, "", "wb16-common-info"));
+    updateTrackInfo();
 
     const leadingStepper = wb9NumberControl({ min: 0, max: 300, step: 0.25, value: state.options.leading.beats * 0.5, suffix: t("seconds"), label: t("leading"), onChange: value => {
       state.options.leading.beats = Math.round(value * 4) / 2;
@@ -4270,15 +4720,6 @@
     state.ui.leadingControl = leadingStepper;
     common.append(optionRow("leading", withOutsideUnit(leadingStepper), "", "wb6-common-leading wb8-common-leading wb9-common-leading"));
 
-    state.ui.volumeSimplifyButton = el("button", "wb9-tempo-clean-button wb9-volume-simplify-button", {
-      type: "button",
-      "aria-pressed": state.options.volumeSimplify ? "true" : "false"
-    });
-    state.ui.volumeSimplifyButton.addEventListener("click", () => {
-      state.options.volumeSimplify = !state.options.volumeSimplify;
-      updateTempoCleanButton();
-      queueApply();
-    });
     state.ui.tempoCleanButton = el("button", "wb9-tempo-clean-button", {
       type: "button",
       "aria-pressed": state.options.tempo.simplify ? "true" : "false"
@@ -4288,10 +4729,8 @@
       updateTempoCleanButton();
       queueApply();
     });
-    const simplifyPair = el("div", "wb9-simplify-pair");
-    simplifyPair.append(state.ui.volumeSimplifyButton, state.ui.tempoCleanButton);
     updateTempoCleanButton();
-    common.append(optionRow("simplify", simplifyPair, "", "wb8-common-tempo-clean wb9-common-tempo-clean wb9-common-simplify"));
+    common.append(optionRow("tempoSimplifyRow", state.ui.tempoCleanButton, "", "wb8-common-tempo-clean wb9-common-tempo-clean wb9-common-simplify"));
 
     const tempoScale = wb9NumberControl({ min: 50, max: 200, step: 1, value: state.options.tempo.scale, suffix: "%", label: t("tempoScale"), onChange: value => {
       state.options.tempo.scale = value;
@@ -4306,6 +4745,7 @@
       queueApply();
     }, "wb9-fade-segments");
     state.ui.fadeInControl = fadeInSegments;
+    common.append(optionRow("trim", buildTrimControl(), "", "wb16-common-trim"));
     common.append(optionRow("fadeInSeconds", fadeInSegments, "", "wb9-common-fade-in"));
 
     const fadeOutSegments = segmented(fadeSecondsDefs, String(normalizeFadeSeconds(state.options.fade?.outSeconds)), value => {
@@ -4314,9 +4754,210 @@
     }, "wb9-fade-segments");
     state.ui.fadeOutControl = fadeOutSegments;
     common.append(optionRow("fadeOutSeconds", fadeOutSegments, "", "wb9-common-fade-out"));
+    return { track: common };
+  }
 
-    syncMidiQuantizeControl();
-    return common;
+  // 노트 > 트랙 > 자르기: 원본 전체를 가로 피아노롤로 보여 주고 좌우 손잡이로 시작·종료를 정한다.
+  function normalizeTrimOption(raw) {
+    const start = Math.max(0, Math.round((Number(raw?.startSeconds) || 0) * 10) / 10);
+    const endRaw = Number(raw?.endSeconds);
+    const end = raw?.endSeconds != null && Number.isFinite(endRaw) && endRaw > start ? Math.round(endRaw * 10) / 10 : null;
+    return { startSeconds: start, endSeconds: end };
+  }
+
+  function getSourceTimeline() {
+    const key = String(state.sourceVersion);
+    if (state.trimTimeline?.key === key) return state.trimTimeline;
+    let timeline = { notes: [], durationSeconds: 0 };
+    try { timeline = window.MabiOptimizer?.getMmlTimeline?.(state.sourceMml, { partCount: 6 }) || timeline; } catch (_) {}
+    state.trimTimeline = { key, notes: timeline.notes || [], durationSeconds: Number(timeline.durationSeconds) || 0 };
+    state.trimCanvasKey = "";
+    return state.trimTimeline;
+  }
+
+  function currentTrimRange() {
+    const duration = Math.max(0.1, getSourceTimeline().durationSeconds);
+    const trim = state.trimDrag || normalizeTrimOption(state.options.trim);
+    const start = Math.min(trim.startSeconds, Math.max(0, duration - 0.1));
+    const end = Math.max(start + 0.1, Math.min(trim.endSeconds ?? duration, duration));
+    return { start, end, duration };
+  }
+
+  function commitTrim(next) {
+    const duration = Math.max(0.1, getSourceTimeline().durationSeconds);
+    const start = Math.max(0, Math.min(Number(next.startSeconds) || 0, duration - 0.1));
+    let end = next.endSeconds == null ? null : Number(next.endSeconds);
+    if (end != null && (!Number.isFinite(end) || end >= duration - 0.05)) end = null;
+    if (end != null && end <= start + 0.05) end = Math.min(duration, start + 0.1);
+    const normalized = normalizeTrimOption({ startSeconds: start, endSeconds: end });
+    state.trimDrag = null;
+    const changed = JSON.stringify(normalized) !== JSON.stringify(normalizeTrimOption(state.options.trim));
+    state.options.trim = normalized;
+    renderTrimControl();
+    if (changed) queueApply();
+  }
+
+  function drawTrimCanvas() {
+    const ui = state.ui.trim;
+    if (!ui) return;
+    const width = Math.max(1, Math.round(ui.stage.clientWidth));
+    const height = Math.max(1, Math.round(ui.stage.clientHeight));
+    const timeline = getSourceTimeline();
+    const key = `${timeline.key}|${width}x${height}|${document.documentElement.dataset.theme || ""}`;
+    if (state.trimCanvasKey === key) return;
+    state.trimCanvasKey = key;
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    ui.canvas.width = Math.round(width * ratio);
+    ui.canvas.height = Math.round(height * ratio);
+    const ctx = ui.canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    const notes = timeline.notes;
+    const duration = Math.max(0.1, timeline.durationSeconds);
+    if (!notes.length) return;
+    let minMidi = 127;
+    let maxMidi = 0;
+    notes.forEach(note => { minMidi = Math.min(minMidi, note.midi); maxMidi = Math.max(maxMidi, note.midi); });
+    minMidi -= 1;
+    maxMidi += 1;
+    const span = Math.max(12, maxMidi - minMidi);
+    const rowHeight = Math.max(1.5, (height - 8) / span);
+    const styles = getComputedStyle(document.documentElement);
+    const colors = Array.from({ length: 6 }, (_, index) => styles.getPropertyValue(`--part${index}`).trim() || "#6b6bd6");
+    notes.forEach(note => {
+      const x = note.start / duration * width;
+      const w = Math.max(1, (note.end - note.start) / duration * width);
+      const y = 4 + (maxMidi - note.midi) / span * (height - 8);
+      ctx.fillStyle = colors[note.part] || colors[0];
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(x, y, w, Math.max(1.5, rowHeight * 0.8));
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function renderTrimControl() {
+    const ui = state.ui.trim;
+    if (!ui || !ui.stage.isConnected || ui.stage.offsetWidth === 0) return;
+    drawTrimCanvas();
+    const { start, end, duration } = currentTrimRange();
+    const left = start / duration * 100;
+    const right = end / duration * 100;
+    ui.shadeLeft.style.width = `${left}%`;
+    ui.shadeRight.style.left = `${right}%`;
+    ui.shadeRight.style.width = `${Math.max(0, 100 - right)}%`;
+    ui.handleLeft.style.left = `${left}%`;
+    ui.handleRight.style.left = `${right}%`;
+    ui.handleLeft.setAttribute("aria-valuenow", start.toFixed(1));
+    ui.handleRight.setAttribute("aria-valuenow", end.toFixed(1));
+    ui.startInput.max = duration.toFixed(1);
+    ui.endInput.max = duration.toFixed(1);
+    if (document.activeElement !== ui.startInput) ui.startInput.value = start.toFixed(1);
+    if (document.activeElement !== ui.endInput) ui.endInput.value = end.toFixed(1);
+  }
+
+  function scheduleTrimRender() {
+    if (state.trimRenderFrame) return;
+    state.trimRenderFrame = requestAnimationFrame(() => {
+      state.trimRenderFrame = 0;
+      renderTrimControl();
+    });
+  }
+
+  function buildTrimControl() {
+    const wrap = el("div", "wb16-trim");
+    const stage = el("div", "wb16-trim-stage");
+    const canvas = el("canvas", "wb16-trim-canvas", { "aria-hidden": "true" });
+    const shadeLeft = el("div", "wb16-trim-shade wb16-trim-shade-left");
+    const shadeRight = el("div", "wb16-trim-shade wb16-trim-shade-right");
+    const handleLeft = el("div", "wb16-trim-handle wb16-trim-handle-left", { role: "slider", tabindex: "0", "data-wb4-aria": "trimStart", "aria-label": t("trimStart") });
+    const handleRight = el("div", "wb16-trim-handle wb16-trim-handle-right", { role: "slider", tabindex: "0", "data-wb4-aria": "trimEnd", "aria-label": t("trimEnd") });
+    stage.append(canvas, shadeLeft, shadeRight, handleLeft, handleRight);
+    const field = key => {
+      const label = el("label", "wb16-trim-field");
+      const input = el("input", "wb16-trim-input", { type: "number", min: "0", step: "0.1" });
+      label.append(keyedText(key, "wb16-trim-field-name"), input, keyedText("seconds", "wb16-trim-unit"));
+      return { label, input };
+    };
+    const startField = field("trimStart");
+    const endField = field("trimEnd");
+    const reset = el("button", "wb16-trim-reset", { type: "button", "data-wb4-text": "trimReset", text: t("trimReset") });
+    const fields = el("div", "wb16-trim-fields");
+    fields.append(startField.label, el("span", "wb16-trim-spacer", { "aria-hidden": "true" }), endField.label, reset);
+    wrap.append(stage, fields);
+    state.ui.trim = { wrap, stage, canvas, shadeLeft, shadeRight, handleLeft, handleRight, startInput: startField.input, endInput: endField.input };
+
+    let dragging = "";
+    const secondsAt = event => {
+      const rect = stage.getBoundingClientRect();
+      const { duration } = currentTrimRange();
+      return Math.round(Math.max(0, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width))) * duration * 10) / 10;
+    };
+    const move = event => {
+      if (!dragging) return;
+      const { start, end } = currentTrimRange();
+      const seconds = secondsAt(event);
+      state.trimDrag = dragging === "start"
+        ? { startSeconds: Math.min(seconds, end - 0.1), endSeconds: end }
+        : { startSeconds: start, endSeconds: Math.max(seconds, start + 0.1) };
+      renderTrimControl();
+    };
+    stage.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      const { start, end } = currentTrimRange();
+      const seconds = secondsAt(event);
+      dragging = Math.abs(seconds - start) <= Math.abs(seconds - end) ? "start" : "end";
+      state.trimDrag = { startSeconds: start, endSeconds: end };
+      stage.setPointerCapture?.(event.pointerId);
+      move(event);
+      event.preventDefault();
+    });
+    stage.addEventListener("pointermove", move);
+    const finish = () => {
+      if (!dragging) return;
+      dragging = "";
+      if (state.trimDrag) commitTrim(state.trimDrag);
+    };
+    stage.addEventListener("pointerup", finish);
+    stage.addEventListener("pointercancel", finish);
+    stage.addEventListener("lostpointercapture", finish);
+    window.addEventListener("pointerup", finish);
+    const nudge = (which, delta) => {
+      const { start, end } = currentTrimRange();
+      commitTrim(which === "start"
+        ? { startSeconds: Math.max(0, Math.min(end - 0.1, start + delta)), endSeconds: end }
+        : { startSeconds: start, endSeconds: Math.max(start + 0.1, end + delta) });
+    };
+    [[handleLeft, "start"], [handleRight, "end"]].forEach(([handle, which]) => handle.addEventListener("keydown", event => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      nudge(which, (event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 1 : 0.1));
+    }));
+    startField.input.addEventListener("change", () => {
+      const { end } = currentTrimRange();
+      commitTrim({ startSeconds: Number(startField.input.value) || 0, endSeconds: end });
+    });
+    endField.input.addEventListener("change", () => {
+      const { start } = currentTrimRange();
+      commitTrim({ startSeconds: start, endSeconds: Number(endField.input.value) });
+    });
+    reset.addEventListener("click", () => commitTrim({ startSeconds: 0, endSeconds: null }));
+    window.addEventListener("resize", scheduleTrimRender);
+    return wrap;
+  }
+
+  // 정보: 불러온 MIDI(또는 MIDI로 변환한 MML)의 악기·드럼 구성 개수. MIDI 변환을 거치지 않은 원본이면 "—".
+  function trackInfoFromGroups(groups) {
+    if (!Array.isArray(groups) || !groups.length) return null;
+    const drums = groups.filter(group => group?.isBeat || group?.isDrumNoteGroup).length;
+    return { instruments: groups.length - drums, drums };
+  }
+
+  function updateTrackInfo() {
+    const node = state.ui.trackInfo;
+    if (!node) return;
+    const info = state.trackInfo;
+    node.textContent = info ? t("trackInfoCounts", [info.instruments, info.drums]) : "—";
   }
 
   function renderCopyRows() {
@@ -4430,18 +5071,24 @@
   }
 
   function activateWorkspaceTab(name) {
-    const next = ["global", "instrument", "channel", "code"].includes(name) ? name : "global";
+    const next = normalizeWorkspaceTabName(name);
     state.activeWorkspaceTab = next;
+    if (name === "instrument") state.activeOptionFeature = "instrument";
+    if (state.ui.featureTabBar) state.ui.featureTabBar.hidden = !isChannelWorkspaceTab(next);
+    if (isChannelWorkspaceTab(next)) {
+      const group = OPTION_FEATURE_GROUPS[next];
+      if (!group.includes(state.activeOptionFeature)) state.activeOptionFeature = group[0];
+    }
     state.ui.workspaceTabs?.forEach(button => {
       const active = button.dataset.workspaceTab === next;
       button.classList.toggle("active", active);
       button.setAttribute("aria-selected", active ? "true" : "false");
       button.tabIndex = active ? 0 : -1;
     });
-    Object.entries(state.ui.workspacePanels || {}).forEach(([key, panel]) => { if (key !== "copy") panel.hidden = key !== next; });
+    const panelKey = isChannelWorkspaceTab(next) ? "channel" : next;
+    Object.entries(state.ui.workspacePanels || {}).forEach(([key, panel]) => { if (key !== "copy") panel.hidden = key !== panelKey; });
     if (next === "code") syncChannelCodeEditor();
-    if (next === "instrument") updateMidiChannelFilter();
-    if (next === "channel") {
+    if (isChannelWorkspaceTab(next)) {
       activateOptionFeature(state.activeOptionFeature);
       scheduleOptionMetricsUpdate();
     }
@@ -4482,8 +5129,14 @@
       clearTimeout(state.sessionSaveTimer);
       state.sessionSaveTimer = 0;
     }
+    state.trimTimeline = null;
+    scheduleTrimRender();
     if (startsNewSource) {
       resetSubmenuStateForNewSource();
+      if (!detail.fromMidiConvert) {
+        state.trackInfo = null;
+        updateTrackInfo();
+      }
     }
     state.sourceMml = nextSource;
     state.originalMml = nextSource;
@@ -4614,6 +5267,22 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     { value: "half", labelKey: "ui.half", tipKey: "midi.protect_half_tip" },
     { value: "none", labelKey: "midi.protect_max", tipKey: "midi.protect_max_tip" }
   ];
+  // 노트 탭의 채널별 양자화(64/32/16). MML 채널 순서대로 6칸.
+  function normalizeChannelQuantizeList(list) {
+    const source = Array.isArray(list) ? list : [];
+    return Array.from({ length: 6 }, (_, index) => {
+      const n = Number(source[index]);
+      return n === 16 || n === 32 ? n : 64;
+    });
+  }
+  const AUTO_SLUR_TYPES = ["phrase", "bow", "run", "resolve", "ornament", "arpeggio", "motif"];
+  function normalizeChannelSlurList(list) {
+    const source = Array.isArray(list) ? list : [];
+    return Array.from({ length: 6 }, (_, index) => AUTO_SLUR_TYPES.filter(id => Array.isArray(source[index]) && source[index].includes(id)));
+  }
+  function baseQuantizeOf(list) {
+    return normalizeChannelQuantizeList(list).includes(64) ? 64 : 32;
+  }
   const MIDI_INSTRUMENT_CATEGORY_ORDER = ["keyboard", "strings", "winds", "vocal", "other", "drums"];
   const MIDI_INSTRUMENT_CATEGORY_LABEL_KEYS = {
     keyboard: "ui.keyboards",
@@ -5280,17 +5949,33 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   window.addEventListener("mobibard:original-midi-preview", handlePlayerUiOriginalMidiPreview);
   window.addEventListener("mobibard:set-midi-quantize", event => {
     if (!pendingMidiSettings) return;
-    const division = Number(event?.detail?.division) === 32 ? 32 : 64;
-    if (Number(pendingMidiSettings.quantizeDivision) === division) {
+    const channels = normalizeChannelQuantizeList(Array.isArray(event?.detail?.channels)
+      ? event.detail.channels
+      : Array(6).fill(Number(event?.detail?.division) === 32 ? 32 : 64));
+    const division = baseQuantizeOf(channels);
+    const before = normalizeChannelQuantizeList(pendingMidiSettings.channelQuantize);
+    if (Number(pendingMidiSettings.quantizeDivision) === division && before.join() === channels.join()) {
       updateMidiQuantizeToggle();
       return;
     }
     stopMidiPreview();
     pendingMidiSettings.quantizeDivision = division;
+    pendingMidiSettings.channelQuantize = channels;
     updateMidiQuantizeToggle();
-    showToast(i18nText("midi.quantize_changed", [division]), "info");
+    const changedIndex = channels.findIndex((value, index) => value !== before[index]);
+    showToast(i18nText("midi.quantize_changed", [channels[Math.max(0, changedIndex)]]), "info");
     // 양자화는 악기 설정의 변경 사항이 아니다. 현재 확정된 악기 구성을 유지한 채
     // 새 그리드로 즉시 다시 계산한다.
+    requestMidiConvert({ reason: "quantize" });
+  });
+  window.addEventListener("mobibard:set-midi-slur", event => {
+    if (!pendingMidiSettings) return;
+    const channels = normalizeChannelSlurList(event?.detail?.channels);
+    if (JSON.stringify(channels) === JSON.stringify(normalizeChannelSlurList(pendingMidiSettings.channelSlur))) return;
+    stopMidiPreview();
+    pendingMidiSettings.channelSlur = channels;
+    updateMidiQuantizeToggle();
+    // 슬러도 양자화처럼 악기 구성은 그대로 두고 즉시 다시 계산한다.
     requestMidiConvert({ reason: "quantize" });
   });
   window.addEventListener("mobibard:request-midi-convert", () => requestMidiConvert());
@@ -9733,6 +10418,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       arrange: normalizeArrangeSettings(settings?.arrange),
       includedGroupIndexes: Array.from(settings?.includedGroups || []).map(id => indexById.get(String(id))).filter(index => Number.isInteger(index)),
       quantizeDivision: Number(settings?.quantizeDivision) === 32 ? 32 : 64,
+      channelQuantize: normalizeChannelQuantizeList(settings?.channelQuantize),
+      channelSlur: normalizeChannelSlurList(settings?.channelSlur),
       channels: Array.from({ length: 6 }, (_, index) => {
         const channel = settings?.channels?.[index] || {};
         const selectedGroupIndexes = Array.from(channel.selectedInstrumentGroups || [])
@@ -9772,6 +10459,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return {
       groups: allGroups,
       quantizeDivision: 64,
+      channelQuantize: normalizeChannelQuantizeList(null),
+      channelSlur: normalizeChannelSlurList(null),
       partCount: 0,
       channels: channelSettings,
       includedGroups: new Set(),
@@ -9789,6 +10478,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return {
       groups,
       quantizeDivision: Number(settings.quantizeDivision) === 32 ? 32 : 64,
+      channelQuantize: normalizeChannelQuantizeList(settings.channelQuantize),
+      channelSlur: normalizeChannelSlurList(settings.channelSlur),
       partCount: Math.max(0, Number(settings.partCount) || 0),
       includedGroups,
       arrange: normalizeArrangeSettings(settings.arrange),
@@ -9858,9 +10549,10 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function updateMidiQuantizeToggle() {
     const available = Boolean(pendingMidiSettings);
     const division = Number(pendingMidiSettings?.quantizeDivision) === 32 ? 32 : 64;
+    const channels = normalizeChannelQuantizeList(pendingMidiSettings?.channelQuantize);
     try {
       window.dispatchEvent(new CustomEvent("mobibard:midi-quantize-state", {
-        detail: { available, division }
+        detail: { available, division, channels, slur: normalizeChannelSlurList(pendingMidiSettings?.channelSlur) }
       }));
     } catch (_) {}
   }
@@ -10640,7 +11332,9 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         partCount: exportChannels.length,
         roles: exportChannels.map(ch => ch.role),
         exportChannels,
-        quantizeDivision: Number(settings.quantizeDivision) === 32 ? 32 : 64,
+        quantizeDivision: baseQuantizeOf(settings.channelQuantize),
+        channelQuantize: normalizeChannelQuantizeList(settings.channelQuantize),
+        channelSlur: normalizeChannelSlurList(settings.channelSlur),
         sourceLabel
       };
     }
@@ -10657,7 +11351,9 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       cymbalDensity: arrange.cymbalDensity,
       drumDensity: arrange.drumDensity,
       selectedInstrumentGroups,
-      quantizeDivision: Number(settings.quantizeDivision) === 32 ? 32 : 64,
+      quantizeDivision: baseQuantizeOf(settings.channelQuantize),
+      channelQuantize: normalizeChannelQuantizeList(settings.channelQuantize),
+      channelSlur: normalizeChannelSlurList(settings.channelSlur),
       sourceLabel
     };
   }
@@ -11165,6 +11861,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return JSON.stringify({
       source: `${pendingMidiImport.name || ""}|${pendingMidiImport.bytes?.byteLength || pendingMidiImport.bytes?.length || 0}`,
       quantize: Number(settings.quantizeDivision) === 32 ? 32 : 64,
+      channelQuantize: normalizeChannelQuantizeList(settings.channelQuantize),
+      channelSlur: normalizeChannelSlurList(settings.channelSlur),
       channels: JSON.parse(getMidiChannelSettingsSignature(settings) || "[]")
     });
   }
@@ -11178,6 +11876,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const settings = cloneMidiPendingSettings(midiAppliedSettingsSnapshot || pendingMidiSettings);
     if (!settings) return null;
     settings.quantizeDivision = Number(pendingMidiSettings?.quantizeDivision) === 32 ? 32 : 64;
+    settings.channelQuantize = normalizeChannelQuantizeList(pendingMidiSettings?.channelQuantize);
+    settings.channelSlur = normalizeChannelSlurList(pendingMidiSettings?.channelSlur);
     return settings;
   }
 
@@ -11276,7 +11976,13 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
             name: pendingMidiImport?.name || "",
             exportChannels: Number(options.partCount || 0),
             quantizeDivision: Number(options.quantizeDivision || 64),
+            slurLinked: (result?.slurStats || []).map(stat => Number(stat?.linked) || 0),
             instrumentGroups: midiGroupCount,
+            trackInfo: (() => {
+              const groups = pendingMidiImport?.overview?.instrumentGroups || [];
+              const drums = groups.filter(group => group?.isBeat || group?.isDrumNoteGroup).length;
+              return { instruments: groups.length - drums, drums };
+            })(),
             optimizedChars: saved,
             durationMs: Math.round((performance.now() - startedAt) * 10) / 10
           }
@@ -13682,10 +14388,18 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         durationSec: Math.max(0.02, Number(note?.durationSec) || 0.02),
         midi: clampInt(midi, 0, 127),
         part,
+        slur: Boolean(note?.slur),
         muted: Boolean(partMuteStates[part])
       });
     }
     pianoRollVisibleCache.sort((a, b) => a.start - b.start || a.part - b.part || a.midi - b.midi);
+    // 슬러 이음선: 같은 채널에서 바로 앞 음과 맞붙은 슬러 음이면 앞 음 높이를 미리 기록한다(화면 창 밖의 앞 음도 이어지도록).
+    const lastByPart = new Map();
+    for (const note of pianoRollVisibleCache) {
+      const last = lastByPart.get(note.part);
+      note.slurFromMidi = note.slur && last && last.midi !== note.midi && Math.abs(last.end - note.start) < 0.01 ? last.midi : null;
+      lastByPart.set(note.part, { midi: note.midi, end: note.start + note.durationSec });
+    }
     pianoRollTemporalIndex = buildTemporalIndex(pianoRollVisibleCache);
     pianoRollRangeCache = getPianoRollRange(pianoRollVisibleCache);
     return pianoRollVisibleCache;
@@ -14335,8 +15049,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       const partKey = Number(note.part ?? 0);
       const lastNote = lastNoteByPart.get(partKey);
       lastNoteByPart.set(partKey, { midi: Number(note.midi) || 0, end });
-      const slurFromMidi = note.slur && lastNote && lastNote.midi !== (Number(note.midi) || 0)
-        && Math.abs(lastNote.end - start) < 0.01 ? lastNote.midi : null;
+      const slurFromMidi = note.slurFromMidi != null ? note.slurFromMidi
+        : (note.slur && lastNote && lastNote.midi !== (Number(note.midi) || 0) && Math.abs(lastNote.end - start) < 0.01 ? lastNote.midi : null);
       // 노트의 아래쪽 끝은 발음 시작점, 위쪽 끝은 발음 종료점이다.
       // 시작점이 건반 구분선에 닿는 순간 소리가 나고, 종료점이 구분선을 지나면 완전히 사라진다.
       if (end <= current) continue;

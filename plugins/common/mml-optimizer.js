@@ -857,10 +857,13 @@
     let changesBefore = 0;
     let changesAfter = 0;
     const outputParts = [];
+    // options.parts: 채널별 간소화 여부(없으면 모든 채널). removedByPart: 채널별 줄어든 볼륨 변화 수.
+    const partMask = Array.isArray(options.parts) ? options.parts : null;
+    const removedByPart = Array(partCount).fill(0);
 
     for (let i = 0; i < partCount; i++) {
       const notes = parsedParts[i].events.filter(ev => ev.type === "note");
-      if (!notes.length) {
+      if (!notes.length || (partMask && !partMask[i])) {
         outputParts.push(sourceParts[i] || "");
         continue;
       }
@@ -873,6 +876,8 @@
       }
       let prevBefore = null;
       let prevAfter = null;
+      const partBefore = changesBefore;
+      const partAfter = changesAfter;
       let events = parsedParts[i].events.map(ev => {
         if (ev.type !== "note") return { ...ev };
         const before = clamp(ev.volume, 0, 15);
@@ -889,6 +894,7 @@
         return { ...ev, volume: after };
       });
 
+      removedByPart[i] = (changesBefore - partBefore) - (changesAfter - partAfter);
       events = mergeAdjacentRests(events);
       if (i === 0) events = injectTempoEvents(events, tempoMap);
 
@@ -913,7 +919,8 @@
       changedNotes,
       changesBefore,
       changesAfter,
-      removedChanges: changesBefore - changesAfter
+      removedChanges: changesBefore - changesAfter,
+      removedByPart
     };
   }
 
@@ -1256,6 +1263,87 @@
       }
     }
     return mergeAdjacentRests(normalizeEventStarts(out));
+  }
+
+  // 초 → 내부 길이 단위(secondsAtUnits의 역함수)
+  function unitsAtSeconds(index, rawSeconds) {
+    const seconds = Math.max(0, Number(rawSeconds) || 0);
+    const segments = index?.segments || [];
+    if (!segments.length) return seconds * DEFAULT_TEMPO / 60 * durationUnits(4, 0);
+    let segment = segments[0];
+    for (const candidate of segments) {
+      if (candidate.seconds <= seconds + EPS) segment = candidate;
+      else break;
+    }
+    return segment.pos + (seconds - segment.seconds) * Math.max(1, segment.bpm) / 60 * index.beatUnits;
+  }
+
+  function cutEventsAtUnits(events, endUnits) {
+    const out = [];
+    for (const ev of events || []) {
+      if (ev.type !== "note" && ev.type !== "rest") continue;
+      const start = Number(ev.start) || 0;
+      const end = start + (Number(ev.duration) || 0);
+      if (start >= endUnits - EPS) continue;
+      const duration = end > endUnits + EPS ? Math.round(endUnits - start) : Number(ev.duration) || 0;
+      if (duration > EPS) out.push({ ...ev, duration });
+    }
+    return out;
+  }
+
+  // 화면용 시간표: 소리 나는 음의 시작·끝(초)과 음높이, 곡 길이.
+  function getMmlTimeline(text, options = {}) {
+    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
+    const parsedParts = sourceParts.map((part, index) => parsePart(part, index, { mergeRests: false }));
+    const tempoMap = normalizeTempoEvents(parsedParts.flatMap(part => part.tempos));
+    const index = buildTempoSecondIndex(tempoMap);
+    const notes = [];
+    let durationSeconds = 0;
+    parsedParts.forEach((part, partIndex) => {
+      for (const ev of part.events) {
+        const endSeconds = secondsAtUnits(index, (Number(ev.start) || 0) + (Number(ev.duration) || 0));
+        durationSeconds = Math.max(durationSeconds, endSeconds);
+        if (ev.type !== "note" || clamp(ev.volume, 0, 15) <= 0) continue;
+        notes.push({ part: partIndex, start: secondsAtUnits(index, ev.start), end: endSeconds, midi: ev.midi });
+      }
+    });
+    return { notes, durationSeconds };
+  }
+
+  // 시작·종료(초) 사이만 남긴다. 걸친 음은 경계에서 자르고, 시작 지점의 템포를 첫 템포로 쓴다.
+  function trimTimeRangeMml(text, options = {}) {
+    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const startSeconds = Math.max(0, Number(options.startSeconds) || 0);
+    const endValue = options.endSeconds == null ? NaN : Number(options.endSeconds);
+    const hasEnd = Number.isFinite(endValue) && endValue > startSeconds + EPS;
+    const sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
+    while (sourceParts.length < partCount) sourceParts.push("");
+    if (startSeconds <= EPS && !hasEnd) return { mml: String(text || ""), parts: sourceParts, changed: false };
+    const parsedParts = sourceParts.map((part, index) => parsePart(part, index, { mergeRests: false }));
+    const tempoMap = normalizeTempoEvents(parsedParts.flatMap(part => part.tempos));
+    const hasAnyContent = parsedParts.some(part => part.events.length || part.tempos.length || String(part.raw || "").trim());
+    const index = buildTempoSecondIndex(tempoMap);
+    // 자르는 지점은 64분음표(16단위) 격자에 맞춘다. 임의 위치에서 자르면 남은 음 길이를 MML 길이 기호로 쓸 수 없다.
+    const TRIM_GRID = WHOLE_UNITS / 64;
+    const snap = units => Math.max(0, Math.round(units / TRIM_GRID) * TRIM_GRID);
+    const startUnits = snap(unitsAtSeconds(index, startSeconds));
+    const endUnits = hasEnd ? Math.max(startUnits + TRIM_GRID, snap(unitsAtSeconds(index, endValue))) : Infinity;
+    const keptTempo = tempoMap.filter(t => t.pos <= EPS || t.pos < endUnits - EPS);
+    const shiftedTempo = startUnits > 0 ? shiftTempoMapAfterTrim(keptTempo, startUnits) : keptTempo;
+    const outputParts = parsedParts.map((part, partIndex) => {
+      let events = Number.isFinite(endUnits) ? cutEventsAtUnits(part.events, endUnits) : part.events.filter(ev => ev.type === "note" || ev.type === "rest").map(ev => ({ ...ev }));
+      events = startUnits > 0 ? shiftEventsAfterTrim(events, startUnits) : mergeAdjacentRests(normalizeEventStarts(events));
+      if (events[0]?.slurFromPrev) delete events[0].slurFromPrev;
+      if (partIndex === 0) events = injectTempoEvents(events, shiftedTempo);
+      return renderPart(events, {
+        isMelody: partIndex === 0,
+        startTempo: shiftedTempo[0]?.bpm || DEFAULT_TEMPO,
+        forceHeader: partIndex === 0 && hasAnyContent,
+        partIndex
+      });
+    });
+    return { mml: composeMml(outputParts, { preserveEmpty: true, partCount }), parts: outputParts, startUnits, endUnits, changed: true };
   }
 
   function shiftTempoMapAfterTrim(tempoMap, trimUnits) {
@@ -2994,5 +3082,5 @@
     return Array.from(parts || []).reduce((sum, part) => sum + String(part || "").trim().length, 0);
   }
 
-  window.MabiOptimizer = Object.freeze({ version: "5.1.1", optimizeMml, generateDynamicsMml, simplifyTemposMml, countShortRestsMml, trimShortRestsMml, addLeadingSilenceMml, adjustVolumesMml, setVolumesMml, simplifyVolumesMml, applyFadeMml, transposeOctavesMml, splitMmlPages });
+  window.MabiOptimizer = Object.freeze({ version: "5.1.1", optimizeMml, generateDynamicsMml, simplifyTemposMml, countShortRestsMml, trimShortRestsMml, addLeadingSilenceMml, adjustVolumesMml, setVolumesMml, simplifyVolumesMml, applyFadeMml, transposeOctavesMml, splitMmlPages, getMmlTimeline, trimTimeRangeMml });
 })();

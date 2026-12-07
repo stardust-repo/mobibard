@@ -403,6 +403,43 @@
     return Number(value) === 32 ? 32 : 64;
   }
 
+  // 채널별 양자화: 16 / 32 / 64(박). 값이 없으면 0(전체 공통 값을 따른다).
+  function normalizeChannelQuantize(value) {
+    const n = Number(value);
+    return n === 16 || n === 32 || n === 64 ? n : 0;
+  }
+
+  // 한 채널 노트를 더 굵은 격자(step칸)로 다시 맞춘다. 시작·끝을 각각 스냅하고, 겹치거나 같은 자리에 겹쳐 앉은 음은 정리한다.
+  // 채널별 자동 슬러 유형 목록(6칸). 공용 MabiAutoSlur가 없으면 빈 목록.
+  function normalizeChannelSlurOption(list) {
+    const source = Array.isArray(list) ? list : [];
+    return Array.from({ length: 6 }, (_, i) => (window.MabiAutoSlur ? window.MabiAutoSlur.normalizeTypes(source[i]) : []));
+  }
+
+  function requantizeVoiceNotes(voice, step) {
+    if (!Array.isArray(voice) || step <= 1) return voice;
+    const snap = v => Math.round(v / step) * step;
+    const rows = voice.map(note => {
+      const start = snap(note.startGrid);
+      return { note, start, end: Math.max(start + step, snap(note.endGrid)) };
+    }).sort((a, b) => a.start - b.start || b.note.velocity - a.note.velocity);
+    const kept = [];
+    for (const row of rows) {
+      const last = kept[kept.length - 1];
+      if (last && last.start === row.start) continue; // 같은 자리에 몰린 음은 앞(볼륨 큰) 음만 남긴다
+      if (last && last.end > row.start) last.end = row.start;
+      kept.push(row);
+    }
+    voice.length = 0;
+    for (const row of kept) {
+      row.note.startGrid = row.start;
+      row.note.endGrid = row.end;
+      row.note.durGrid = row.end - row.start;
+      voice.push(row.note);
+    }
+    return voice;
+  }
+
   function quantizeGridStep(division) {
     return normalizeQuantizeDivision(division) === 32 ? 2 : 1;
   }
@@ -638,7 +675,12 @@
 
     const ppq = midi.ppq;
     const ticksPerGrid = ppq / 16; // 내부 격자는 64분음표. 32분음표 모드는 2칸 단위로 스냅한다.
-    const quantizeDivision = normalizeQuantizeDivision(options.quantizeDivision);
+    const globalDivision = normalizeQuantizeDivision(options.quantizeDivision);
+    // 채널별 양자화가 전체 값보다 촘촘하면(예: 전체 32, 채널 64) 가장 촘촘한 값으로 읽고, 굵은 채널은 배치 뒤에 다시 맞춘다.
+    const channelQuantizeList = (Array.isArray(options.channelQuantize) ? options.channelQuantize : []).map(normalizeChannelQuantize);
+    const channelSlurList = normalizeChannelSlurOption(options.channelSlur);
+    const channelDivisions = (Array.isArray(options.exportChannels) ? options.exportChannels : []).map(ch => normalizeChannelQuantize(ch?.quantizeDivision)).concat(channelQuantizeList);
+    const quantizeDivision = channelDivisions.some(d => d === 64) ? 64 : globalDivision;
     const gridStep = quantizeGridStep(quantizeDivision);
     const warnings = [...midi.warnings];
     const unsupportedPitchCount = midi.notes.reduce((count, note) => count + (isMmlPitchSupported(note.midi) ? 0 : 1), 0);
@@ -721,8 +763,23 @@
       ignorableOverlapGrid: Math.max(IGNORABLE_OVERLAP_GRID, gridStep)
     });
     const { voices, skipped, placed, overlapMerged } = assignment;
+    // 채널별 후처리: 이 채널의 양자화(없으면 전체 값)가 기준보다 굵으면 다시 맞추고, 켜 둔 유형의 자동 슬러를 붙인다.
+    const slurStats = [];
+    voices.forEach((v, i) => {
+      const cfg = exportChannels[i] || {};
+      const division = cfg.quantizeDivision || channelQuantizeList[i] || globalDivision;
+      const step = division === 16 ? 4 : division === 32 ? 2 : 1;
+      if (step > gridStep) requantizeVoiceNotes(v, step);
+      const slurTypes = cfg.slurTypes?.length ? cfg.slurTypes : channelSlurList[i];
+      slurStats[i] = slurTypes?.length && window.MabiAutoSlur && !v.some(n => n.isBeat) ? window.MabiAutoSlur.apply(v, slurTypes) : null;
+    });
     const finalEndGrid = Math.max(maxEndGrid, ...voices.flatMap(v => v.map(n => n.endGrid || 0)), 0);
-    const parts = voices.map((v, i) => voiceToMml64(v, i === 0 ? tempoGridEvents : [], i === 0 ? finalEndGrid : 0));
+    let parts = voices.map((v, i) => voiceToMml64(v, i === 0 ? tempoGridEvents : [], i === 0 ? finalEndGrid : 0));
+    // 채널별 볼륨 간소화: 전체를 같은 규칙으로 간소화한 뒤 켠 채널의 결과만 가져온다.
+    if (exportChannels.some(ch => ch.volumeSimplify) && window.MabiOptimizer?.simplifyVolumesMml) {
+      const simplified = window.MabiOptimizer.simplifyVolumesMml(`MML@${parts.join(",")};`, { partCount: Math.max(1, Math.min(6, parts.length)), maxDelta: 1 });
+      if (Array.isArray(simplified?.parts)) parts = parts.map((part, i) => (exportChannels[i]?.volumeSimplify && typeof simplified.parts[i] === "string" ? simplified.parts[i] : part));
+    }
     const mml = `MML@${parts.join(",")};`;
     const totalUsed = voices.reduce((sum, v) => sum + v.length, 0);
     const message = tr("midi.convert_result_brief", [
@@ -732,7 +789,7 @@
       fmt(skipped)
     ]);
     return { mml, parts, message, warnings, selectedInstrumentGroups: Array.from(selectedSet), partCount: exportChannels.length, roles, exportChannels, skipped, unsupportedPitchCount, mergedCount, placed, overlapMerged, quantizeDivision,
-      autoTargets: smartAuto ? exportChannels.map(ch => ch.autoTarget || null) : null };
+      slurStats, autoTargets: smartAuto ? exportChannels.map(ch => ch.autoTarget || null) : null };
   }
 
   // ---- 메뉴얼 "추천 선택": 신형 노트 분류기로 악기 파트를 채널에 배분 ------------------------------------
@@ -1014,7 +1071,11 @@
         role,
         overlapMergeMode,
         overlapMerge: overlapMergeMode !== "none",
-        selectedInstrumentGroups: [...new Set(selected)]
+        selectedInstrumentGroups: [...new Set(selected)],
+        // 채널별 후처리: 양자화(0이면 전체 공통), 볼륨 간소화, 자동 슬러 유형
+        quantizeDivision: normalizeChannelQuantize(raw?.quantizeDivision),
+        volumeSimplify: raw?.volumeSimplify === true,
+        slurTypes: window.MabiAutoSlur ? window.MabiAutoSlur.normalizeTypes(raw?.slurTypes) : []
       };
     });
   }
@@ -1843,6 +1904,19 @@
     }
     const cleanVoices = voices.map(v => v.filter(n => n.endGrid > n.startGrid));
     while (cleanVoices.length < channelCount) cleanVoices.push([]);
+    // 채널별 양자화: 기본 격자보다 굵게 고른 채널(예: 16)만 다시 맞춘다.
+    const channelQuantizeList = (Array.isArray(options.channelQuantize) ? options.channelQuantize : []).map(normalizeChannelQuantize);
+    cleanVoices.forEach((voice, i) => {
+      const division = channelQuantizeList[i] || quantizeDivision;
+      const step = division === 16 ? 4 : division === 32 ? 2 : 1;
+      if (step > gridStep) requantizeVoiceNotes(voice, step);
+    });
+    // 채널별 자동 슬러(드럼 채널 제외)
+    const channelSlurList = normalizeChannelSlurOption(options.channelSlur);
+    const slurStats = cleanVoices.map((voice, i) => {
+      const isDrum = Boolean(voiceChannels[i]?.drum);
+      return channelSlurList[i]?.length && window.MabiAutoSlur && !isDrum ? window.MabiAutoSlur.apply(voice, channelSlurList[i]) : null;
+    });
 
     const srcTicksPerGrid = ppq / 16;
     const tempoGridEvents = normalizeGridTempos(normalizeMidiTempos(midi.tempoEvents).map(t => ({
@@ -1854,7 +1928,7 @@
     const mml = `MML@${parts.join(",")};`;
     return {
       mml, parts, partCount: channelCount, warnings: warnings.concat(result.warnings || []), notices: result.notices || [],
-      quantizeDivision, preserved: result.preserved,
+      quantizeDivision, preserved: result.preserved, slurStats,
       instIds: voiceInstIds, // MML 채널 순서대로 모비바드 악기 id (재생용)
       channels: result.channels.map(c => ({ mml: c.mml, player: c.player, main: c.main, role: c.role, roleKey: c.roleKey, inst: c.inst, noteCount: c.notes.length, shift: c.shift })),
     };
