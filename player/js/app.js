@@ -3475,8 +3475,8 @@
     { image: "03-sound-instrument.webp", title: "tutorial.step3.title", body: "tutorial.step3.body", note: "tutorial.step3.note" },
     { image: "04-sound-slur.webp", title: "tutorial.step4.title", body: "tutorial.step4.body", note: "tutorial.step4.note" },
     { image: "05-volume-tab.webp", title: "tutorial.step5.title", body: "tutorial.step5.body", note: "tutorial.step5.note" },
-    { image: "05-preview.webp", title: "tutorial.step6.title", body: "tutorial.step6.body", note: "tutorial.step6.note" },
-    { image: "06-copy.webp", title: "tutorial.step7.title", body: "tutorial.step7.body", note: "tutorial.step7.note" }
+    { image: "06-preview.webp", title: "tutorial.step6.title", body: "tutorial.step6.body", note: "tutorial.step6.note" },
+    { image: "07-copy.webp", title: "tutorial.step7.title", body: "tutorial.step7.body", note: "tutorial.step7.note" }
   ]);
   let tutorialStepIndex = 0;
 
@@ -3510,7 +3510,7 @@
     );
     if (state.ui.tutorialImage) {
       state.ui.tutorialImage.hidden = false;
-      state.ui.tutorialImage.src = `assets/tutorial/${folder}/${step.image}?rev=20261208-tutorial-tabs2`;
+      state.ui.tutorialImage.src = `assets/tutorial/${folder}/${step.image}?rev=20261208-tutorial-tabs3`;
       state.ui.tutorialImage.alt = tutorialFormat("tutorial.image_alt", [title], `${title} screen example`);
     }
     if (state.ui.tutorialImageFallback) state.ui.tutorialImageFallback.hidden = true;
@@ -3531,7 +3531,7 @@
     const next = TUTORIAL_STEPS[tutorialStepIndex + 1];
     if (next) {
       const preload = new Image();
-      preload.src = `assets/tutorial/${folder}/${next.image}?rev=20261208-tutorial-tabs2`;
+      preload.src = `assets/tutorial/${folder}/${next.image}?rev=20261208-tutorial-tabs3`;
     }
   }
 
