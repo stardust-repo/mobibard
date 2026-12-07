@@ -635,6 +635,7 @@ window.__MOBIBARD_LOCALES__["en"] = {
     "layout.slurHelpRule": "Curves show where notes are joined with a slur (&). Same pitches, notes separated by rests, big volume jumps and notes outside the E–D# window from the first note are not joined.",
     "layout.slurSelectAll": "Select all",
     "layout.slurClearAll": "Clear all",
+    "layout.slurRowAll": "All",
     "layout.slur": "Slur",
     "layout.slurLinked": "{0} linked",
     "layout.slur_phrase": "Phrase",

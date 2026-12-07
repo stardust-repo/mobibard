@@ -635,6 +635,7 @@ window.__MOBIBARD_LOCALES__["zh-TW"] = {
     "layout.slurHelpRule": "曲線表示以連結線(&)連接的位置。同音高、被休止符隔開、音量差較大，以及超出首音 E~D# 範圍的音不會連接。",
     "layout.slurSelectAll": "全部選擇",
     "layout.slurClearAll": "全部取消",
+    "layout.slurRowAll": "全部",
     "layout.slur": "連結線",
     "layout.slurLinked": "已連結 {0} 個",
     "layout.slur_phrase": "樂句",

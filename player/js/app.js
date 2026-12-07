@@ -2684,8 +2684,16 @@
     try { window.dispatchEvent(new CustomEvent("mobibard:set-midi-slur", { detail: { channels: normalizeSlurList(state.midiChannelSlur) } })); } catch (_) {}
   }
 
-  function slurChips(onToggle) {
+  function slurChips(onToggle, onAll) {
     const wrap = el("div", "wb16-slur-chips", { role: "group" });
+    // 맨 왼쪽 "모두" 버튼: 이 줄의 7개 유형을 한 번에 켜거나 끈다.
+    wrap.allButton = el("button", "wb4-segment wb16-slur-chip wb16-slur-all", { type: "button", text: t("slurRowAll"), "aria-pressed": "false" });
+    wrap.allButton.dataset.wb4Text = "slurRowAll";
+    wrap.allButton.addEventListener("click", () => {
+      if (wrap.allButton.getAttribute("aria-disabled") === "true") return;
+      onAll();
+    });
+    wrap.append(wrap.allButton);
     wrap.buttons = SLUR_TYPE_IDS.map(id => {
       const button = el("button", "wb4-segment wb16-slur-chip", { type: "button", text: t(`slur_${id}`), title: t(`slur_${id}_tip`), "aria-pressed": "false" });
       button.dataset.slurType = id;
@@ -2793,19 +2801,9 @@
   function buildSlurFeaturePanel() {
     const panel = el("section", "wb8-feature-panel wb9-feature-panel wb16-slur-feature", { role: "tabpanel", hidden: true, "data-option-feature-panel": "slur" });
     const helpRow = el("div", "wb16-slur-help-row");
-    const bulk = el("div", "wb16-slur-bulk");
-    [["slurSelectAll", true], ["slurClearAll", false]].forEach(([key, on]) => {
-      const button = el("button", "wb16-slur-bulk-button", { type: "button", "data-wb4-text": key, text: t(key) });
-      button.addEventListener("click", () => {
-        state.slurDraft = Array.from({ length: 6 }, () => (on ? SLUR_TYPE_IDS.slice() : []));
-        syncSlurControls();
-        markChannelOptionsDirty();
-      });
-      bulk.append(button);
-    });
     const helpButton = el("button", "wb16-slur-help-button", { type: "button", "data-wb4-text": "slurHelp", text: t("slurHelp") });
     helpButton.addEventListener("click", openSlurHelp);
-    helpRow.append(bulk, helpButton);
+    helpRow.append(helpButton);
     panel.append(helpRow);
     const controls = { batch: null, channels: [], badges: [] };
     state.ui.slurControls = controls;
@@ -2818,12 +2816,22 @@
       const allOn = list.every(types => types.includes(id));
       state.slurDraft = list.map(types => (allOn ? types.filter(type => type !== id) : [...new Set([...types, id])]));
       commit();
+    }, () => {
+      const list = getSlurDraft();
+      const allOn = list.every(types => SLUR_TYPE_IDS.every(id => types.includes(id)));
+      state.slurDraft = list.map(() => (allOn ? [] : SLUR_TYPE_IDS.slice()));
+      commit();
     });
     panel.append(wb9OptionListRow({ index: -1, control: controls.batch }));
     for (let index = 0; index < 6; index += 1) {
       const control = slurChips(id => {
         const list = getSlurDraft();
         list[index] = list[index].includes(id) ? list[index].filter(type => type !== id) : [...list[index], id];
+        state.slurDraft = list;
+        commit();
+      }, () => {
+        const list = getSlurDraft();
+        list[index] = SLUR_TYPE_IDS.every(id => list[index].includes(id)) ? [] : SLUR_TYPE_IDS.slice();
         state.slurDraft = list;
         commit();
       });
@@ -2854,6 +2862,19 @@
       setChip(button, count === 6, count > 0 && count < 6);
     });
     controls.channels.forEach((control, index) => control.buttons.forEach(button => setChip(button, list[index].includes(button.dataset.slurType))));
+    const setAll = (control, count, total) => {
+      const button = control?.allButton;
+      if (!button) return;
+      const full = count === total;
+      const mixed = count > 0 && count < total;
+      button.textContent = t("slurRowAll");
+      button.classList.toggle("active", full);
+      button.classList.toggle("is-mixed", mixed);
+      button.setAttribute("aria-pressed", full ? "true" : mixed ? "mixed" : "false");
+      setUnavailableReason(button, !state.midiQuantizeAvailable, "unavailableQuantize");
+    };
+    setAll(controls.batch, list.reduce((sum, types) => sum + SLUR_TYPE_IDS.filter(id => types.includes(id)).length, 0), SLUR_TYPE_IDS.length * 6);
+    controls.channels.forEach((control, index) => setAll(control, SLUR_TYPE_IDS.filter(id => list[index].includes(id)).length, SLUR_TYPE_IDS.length));
     const linked = Array.isArray(state.midiSlurLinked) ? state.midiSlurLinked : [];
     const locale = document.documentElement.lang || undefined;
     controls.badges.forEach((badge, index) => {

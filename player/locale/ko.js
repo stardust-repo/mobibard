@@ -635,6 +635,7 @@ window.__MOBIBARD_LOCALES__["ko"] = {
     "layout.slurHelpRule": "그림의 곡선이 슬러(&)로 이어지는 곳입니다. 같은 높이의 음, 쉼표로 떨어진 음, 볼륨 차이가 큰 음, 첫 음 기준 E~D# 범위를 벗어난 음은 이어지지 않습니다.",
     "layout.slurSelectAll": "전부 선택",
     "layout.slurClearAll": "전부 해제",
+    "layout.slurRowAll": "모두",
     "layout.slur": "슬러",
     "layout.slurLinked": "{0}개 연결",
     "layout.slur_phrase": "프레이즈",

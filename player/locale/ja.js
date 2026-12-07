@@ -635,6 +635,7 @@ window.__MOBIBARD_LOCALES__["ja"] = {
     "layout.slurHelpRule": "曲線がスラー(&)でつながる所です。同じ高さの音、休符で離れた音、音量差が大きい音、最初の音から見てE〜D#の範囲外の音はつながりません。",
     "layout.slurSelectAll": "すべて選択",
     "layout.slurClearAll": "すべて解除",
+    "layout.slurRowAll": "すべて",
     "layout.slur": "スラー",
     "layout.slurLinked": "{0}件つなぎ",
     "layout.slur_phrase": "フレーズ",

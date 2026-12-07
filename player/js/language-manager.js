@@ -4,7 +4,7 @@
   const PREF_KEY = "mobibard.player.language";
   const DEFAULT_LANGUAGE = "en";
   const LOCALE_VERSION = "5.1.0";
-  const LOCALE_REVISION = "20261208-tr6";
+  const LOCALE_REVISION = "20261208-tr7";
   const SUPPORTED = Object.freeze({
     ko: { file: "ko.js", htmlLang: "ko" },
     ja: { file: "ja.js", htmlLang: "ja" },

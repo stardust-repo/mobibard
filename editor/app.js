@@ -4339,6 +4339,55 @@
     return clamp(Math.round(Number(fallback) || 15), 0, 15);
   }
 
+  // 마비노기 규칙: 슬러로 이어진 음은 첫 음의 볼륨만 쓴다(이어진 동안 V는 무시된다).
+  // 채널 안에서 "이어진 음 → 첫 음"(headOf)과 "첫 음 → 이어진 음들"(membersOf) 표를 만든다. 이어진 음이 없거나 표준 규칙이면 null.
+  // 슬러 창(SLUR_WINDOW_RULE, MabiUtils.canSlurMidi)을 벗어난 음은 새 첫 음이 된다.
+  function buildSlurVolumeMap(channel) {
+    if (!window.MabiUtils?.isMabinogiMmlRule?.()) return null;
+    const notes = channel?.notes;
+    if (!Array.isArray(notes) || !notes.length) return null;
+    let slurred = null;
+    for (const note of notes) if (note?.slur) (slurred || (slurred = [])).push(note);
+    if (!slurred) return null;
+    const endMap = new Map();
+    for (const note of notes) endMap.set(Math.round((note.startBeat + note.durationBeat) * 1000), note);
+    slurred.sort((left, right) => left.startBeat - right.startBeat);
+    const headOf = new Map();
+    const membersOf = new Map();
+    for (const note of slurred) {
+      const previous = endMap.get(Math.round(note.startBeat * 1000));
+      if (!previous || previous === note || previous.pitch === note.pitch) continue;
+      const origin = headOf.get(previous) || previous;
+      if (!window.MabiUtils.canSlurMidi(origin.pitch, note.pitch)) continue;
+      headOf.set(note, origin);
+      let list = membersOf.get(origin);
+      if (!list) membersOf.set(origin, list = []);
+      list.push(note);
+    }
+    return headOf.size ? { headOf, membersOf } : null;
+  }
+
+  // 선택한 노트들을 "볼륨을 실제로 쓰는 첫 음"으로 바꾼다(중복 제거). 볼륨을 고칠 때 이어진 음 어디를 잡아도 첫 음이 수정되게 한다.
+  function collapseToSlurVolumeHeads(notes) {
+    if (!notes?.length || !window.MabiUtils?.isMabinogiMmlRule?.()) return notes;
+    const maps = [];
+    for (const channel of state.channels) {
+      const map = buildSlurVolumeMap(channel);
+      if (map) maps.push(map);
+    }
+    if (!maps.length) return notes;
+    const result = new Set();
+    for (const note of notes) {
+      let head = note;
+      for (const map of maps) {
+        const found = map.headOf.get(note);
+        if (found) { head = found; break; }
+      }
+      result.add(head);
+    }
+    return [...result];
+  }
+
   function getNotePlaybackVelocity(note, fallbackVolume = 15) {
     const volume = getNoteVolume(note, fallbackVolume);
     if (volume <= 0) return 0;
@@ -7267,9 +7316,14 @@
     state.velocityLaneHitRegions = [];
     const laneVolumePreview = getSideToolVolumePreview();
     const bottom = getVelocityLaneY(0, height);
+    // 마비노기 규칙: 슬러로 이어진 음은 첫 음의 볼륨 높이로 표시한다.
+    const laneSlurMaps = new Map();
     for (const item of items) {
       const { channel, note, color, isActive, muted, multiChannel, selected, x, endX } = item;
-      const volume = getNoteVolume(laneVolumePreview ? laneVolumePreview(note, channel) : note);
+      let laneSlurMap = laneSlurMaps.get(channel);
+      if (laneSlurMap === undefined) { laneSlurMap = buildSlurVolumeMap(channel); laneSlurMaps.set(channel, laneSlurMap); }
+      const volumeNote = laneSlurMap?.headOf.get(note) || note;
+      const volume = getNoteVolume(laneVolumePreview ? laneVolumePreview(volumeNote, channel) : volumeNote);
       const y = getVelocityLaneY(volume, height);
       const visibleStartX = Math.max(-2, x);
       const visibleEndX = Math.min(width + 2, endX);
@@ -7329,18 +7383,30 @@
     return color;
   }
 
+  // 드래그/휠 한 번 동안은 노트 위치가 바뀌지 않으므로 채널별 슬러 표를 한 번만 만든다.
+  function getVelocityLaneSlurMap(interaction, channel) {
+    if (!interaction) return buildSlurVolumeMap(channel);
+    if (!interaction.slurMaps) interaction.slurMaps = new Map();
+    let map = interaction.slurMaps.get(channel);
+    if (map === undefined) { map = buildSlurVolumeMap(channel); interaction.slurMaps.set(channel, map); }
+    return map;
+  }
+
   function setVelocityLaneNoteVolume(entry, volume, interaction) {
     const next = clamp(Math.round(Number(volume) || 0), 0, 15);
-    if (getNoteVolume(entry.note) === next) return false;
-    entry.note.volume = next;
-    entry.note.velocity = mmlVolumeToVelocity(next);
+    // 슬러로 이어진 음은 어디를 잡아도 첫 음의 볼륨을 고친다. 이어진 음 자신의 볼륨은 건드리지 않아, 슬러를 풀면 원래 볼륨으로 돌아간다.
+    const slurMap = getVelocityLaneSlurMap(interaction, entry.channel);
+    const target = slurMap?.headOf.get(entry.note) || entry.note;
+    if (getNoteVolume(target) === next) return false;
+    target.volume = next;
+    target.velocity = mmlVolumeToVelocity(next);
     interaction.changed = true;
     let bucket = interaction.changedByChannel.get(String(entry.channel.id));
     if (!bucket) {
       bucket = { channel: entry.channel, notes: new Map() };
       interaction.changedByChannel.set(String(entry.channel.id), bucket);
     }
-    bucket.notes.set(String(entry.note.id), entry.note);
+    bucket.notes.set(String(target.id), target);
     const activeChannel = getActiveChannel();
     if (activeChannel && String(activeChannel.id) === String(entry.channel.id)) interaction.timelineDirty = true;
     return true;
@@ -7714,9 +7780,16 @@
     interaction.deltaCarry = 0;
     let changed = false;
     const representativeEntry = region?.item?.entry || wheelEntries[0];
-    let representativeVolume = representativeEntry ? getNoteVolume(representativeEntry.note) : 0;
+    // 슬러로 이어진 음은 첫 음 기준이므로, 같은 첫 음을 가리키는 음들은 처음 값에서 한 번만 올리거나 내린다.
+    const wheelBaseVolume = new Map();
+    const wheelBaseOf = (entry) => {
+      const head = getVelocityLaneSlurMap(interaction, entry.channel)?.headOf.get(entry.note) || entry.note;
+      if (!wheelBaseVolume.has(head)) wheelBaseVolume.set(head, getNoteVolume(head));
+      return wheelBaseVolume.get(head);
+    };
+    let representativeVolume = representativeEntry ? clamp(wheelBaseOf(representativeEntry) + (increase ? 1 : -1), 0, 15) : 0;
     for (const entry of wheelEntries) {
-      const nextVolume = clamp(getNoteVolume(entry.note) + (increase ? 1 : -1), 0, 15);
+      const nextVolume = clamp(wheelBaseOf(entry) + (increase ? 1 : -1), 0, 15);
       changed = setVelocityLaneNoteVolume(entry, nextVolume, interaction) || changed;
       if (entry === representativeEntry) representativeVolume = nextVolume;
     }
@@ -8486,6 +8559,7 @@
     context.lineWidth = 2.4;
     context.globalAlpha = 0.92;
     context.lineCap = "butt";
+    const timelineSlurMap = buildSlurVolumeMap(channel);
     for (const note of channel.notes) {
       const startBeat = Math.max(0, Number(note?.startBeat) || 0);
       const durationBeat = Math.max(CONFIG.minimumNoteBeat, Number(note?.durationBeat) || CONFIG.minimumNoteBeat);
@@ -8496,7 +8570,7 @@
       const x1 = clamp(startX, -2, width + 2);
       const x2 = clamp(endX, -2, width + 2);
       if (x2 <= -2 || x1 >= width + 2 || x2 - x1 <= 0.25) continue;
-      const volume = clamp(getNoteVolume(note), 0, 15);
+      const volume = clamp(getNoteVolume(timelineSlurMap?.headOf.get(note) || note), 0, 15);
       // Draw volume as a horizontal note-length line: V0 sits at the bottom,
       // V15 at the top, with the intermediate values spaced linearly between them.
       // V0 is silent, so render it as a lighter dashed line to distinguish it
@@ -13308,7 +13382,7 @@
     if (elements.mmlRuleSelect) elements.mmlRuleSelect.value = rule;
     optimizedMmlCache.clear();
     if (typeof invalidateRestCleanupAnalysisCache === "function") invalidateRestCleanupAnalysisCache();
-    if (elements.rollCanvas?.style.width) drawRoll();
+    if (elements.rollCanvas?.style.width) { drawRoll(); drawTimeline(); }
     updateChannelInfo();
     return rule;
   }
@@ -18635,11 +18709,12 @@
     return state.channels.filter((channel) => ids.has(String(channel.id)) && Array.isArray(channel.notes) && channel.notes.length);
   }
 
+  // 마비노기 규칙에서는 슬러로 이어진 음 대신 첫 음만 편집 대상으로 삼는다.
   function getVolumeEditNotes() {
     if (volumeEditContext.mode === "notes") {
-      return (volumeEditContext.noteRefs || []).filter((note) => note && typeof note === "object");
+      return collapseToSlurVolumeHeads((volumeEditContext.noteRefs || []).filter((note) => note && typeof note === "object"));
     }
-    return getChannelVolumeChannels().flatMap((channel) => channel.notes || []);
+    return collapseToSlurVolumeHeads(getChannelVolumeChannels().flatMap((channel) => channel.notes || []));
   }
 
   function getVolumeEditTargetChannels() {
@@ -18761,6 +18836,8 @@
     const threshold = getChannelVolumeSimplifyThreshold();
     const stat = { beforeChanges: 0, afterChanges: 0, beforeChars: 0, afterChars: 0 };
     for (const channel of getVolumeEditTargetChannels()) {
+      // 슬러로 이어진 음은 첫 음의 계획을 그대로 따른다(첫 음이 편집 대상일 때).
+      const planSlurMap = buildSlurVolumeMap(channel);
       // 최저/최고 볼륨은 간소화하지 않고 보존합니다(채널 전체 기준, 선택 노트일 때도 해당 채널의 최저/최고).
       let channelMin = 15;
       let channelMax = 0;
@@ -18777,6 +18854,23 @@
         let prevEdited = false;
         for (const note of voice) {
           const before = getNoteVolume(note);
+          const slurHead = planSlurMap?.headOf.get(note);
+          if (slurHead && target.has(slurHead)) {
+            const followed = target.get(slurHead);
+            target.set(note, followed);
+            if (prevBefore === null || before !== prevBefore) {
+              stat.beforeChars += `v${before}`.length;
+              if (prevBefore !== null) stat.beforeChanges += 1;
+            }
+            if (prevAfter === null || followed !== prevAfter) {
+              stat.afterChars += `v${followed}`.length;
+              if (prevAfter !== null) stat.afterChanges += 1;
+            }
+            prevBefore = before;
+            prevAfter = followed;
+            prevEdited = true;
+            continue;
+          }
           const isEdited = edited.has(note);
           let after = isEdited ? target.get(note) : before;
           // 선택한 노트가 이어지는 구간(성부 안에서 연속한 선택 노트) 안에서만 비교합니다. 선택이 끊기면 다시 시작합니다.
@@ -18964,7 +19058,8 @@
     }
     volumeEditContext = {
       mode: "notes",
-      noteRefs: [...notes],
+      // 슬러로 이어진 음을 골랐더라도 볼륨은 첫 음 기준이므로 첫 음을 편집 대상(미리보기 범위)으로 삼는다.
+      noteRefs: [...collapseToSlurVolumeHeads(notes)],
       source: "notes",
       sourceId: null,
     };
@@ -31765,7 +31860,8 @@
   }
 
   function adjustSelectedNoteVolumesByStep(step, now = performance.now()) {
-    const selected = getEditableAltWheelSelectedNotes();
+    // 슬러로 이어진 음을 골랐다면 첫 음의 볼륨을 고친다.
+    const selected = collapseToSlurVolumeHeads(getEditableAltWheelSelectedNotes());
     if (!selected.length || !step) {
       return false;
     }
@@ -35003,6 +35099,7 @@
     if (state.playback.running || state.playback.loading) stopPlayback(false);
     markDirty(i18nText(plan.release ? "note.slur_release" : "note.slur_connect"));
     drawRoll();
+    drawTimeline();
     updateChannelInfo();
     showToast(i18nText(plan.release ? "note.slur_released" : "note.slur_done", [plan.pairs.length]));
     return true;

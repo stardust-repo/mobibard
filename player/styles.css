@@ -10844,11 +10844,12 @@ a[class*="button"]:hover {
   font-size: 14px;
 }
 /* 소리 > 슬러: 7개 버튼을 같은 폭으로 가로 꽉 채움 */
-.player-ui .wb16-slur-chips { display: grid !important; grid-template-columns: repeat(7, minmax(0, 1fr)); width: 100%; }
+.player-ui .wb16-slur-chips { display: grid !important; grid-template-columns: minmax(44px, auto) repeat(7, minmax(0, 1fr)); width: 100%; }
 .player-ui .wb16-slur-chips .wb4-segment.wb16-slur-chip { width: 100%; min-width: 0; padding: 3px 4px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 640px) {
   .player-ui .wb16-slur-chips { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+.player-ui .wb16-slur-chips .wb16-slur-all { font-weight: 600; }
 /* 하위 메뉴 줄 사이 가로 구분선 제거(MML 탭 채널 목록처럼) */
 .player-ui .wb9-feature-panel .wb9-option-list-row,
 .player-ui .wb9-feature-panel .wb9-option-list-row:not(:last-child) { border-bottom: 0 !important; border-top: 0 !important; }
@@ -10912,7 +10913,7 @@ a[class*="button"]:hover {
 .player-ui .wb16-trim-reset { flex: none; min-height: 34px; padding: 0 16px; border: 1px solid var(--wb4-line); border-radius: 8px; background: var(--wb4-surface); color: var(--wb4-text); font-weight: 750; cursor: pointer; }
 
 /* 소리 > 슬러 도움말 */
-.player-ui .wb16-slur-help-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px 0; }
+.player-ui .wb16-slur-help-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 6px 10px 0; }
 .player-ui .wb16-slur-help-button { min-height: 28px; padding: 0 12px; border: 1px solid var(--wb4-line); border-radius: 999px; background: var(--wb4-surface); color: var(--wb4-accent); font-size: 12px; font-weight: 800; cursor: pointer; }
 .player-ui .wb16-slur-help-button::before { content: "?"; display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 6px; border-radius: 50%; background: var(--wb4-accent); color: #fff; font-size: 11px; }
 .wb16-slur-help-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 16px; background: rgba(15, 18, 30, .5); }
