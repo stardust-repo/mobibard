@@ -319,11 +319,11 @@
     // "native"(화면 픽셀 그대로), 2160·1440·1080·720(짧은 변 기준 상한). 낮춘 만큼 캔버스는 CSS로 늘려 보인다. 녹화(고정 크기)는 영향 없음.
     let resMode = "auto";
     let dynScale = 1, dynCeil = 1;
-    const perf = { acc: 0, n: 0, good: 0, cool: 0, sinceRaise: 99, last: 0 };
+    const perf = { acc: 0, n: 0, good: 0, bad: 0, cool: 0, sinceRaise: 99, last: 0 };
     // 자동: 곡이 연주를 시작할 때마다 원본 해상도에서 다시 평가한다. 연주 중에만 재고(로딩·정지 중에는 재지 않음),
     // 40fps 아래로 떨어지면 낮추고, 여유가 생기면 원본까지 다시 올린다.
     function perfRestart() {
-      perf.acc = 0; perf.n = 0; perf.good = 0; perf.cool = 2; perf.sinceRaise = 99; perf.last = 0;
+      perf.acc = 0; perf.n = 0; perf.good = 0; perf.bad = 0; perf.cool = 2; perf.sinceRaise = 99; perf.last = 0;
       if (dynScale !== 1 || dynCeil !== 1) { dynScale = 1; dynCeil = 1; layout(); }
     }
     function watchPerf(playing, time) {
@@ -341,11 +341,16 @@
       perf.acc = 0; perf.n = 0; perf.sinceRaise++;
       if (perf.cool > 0) { perf.cool--; return; }   // 해상도를 바꾼 직후(버퍼 재생성)는 건너뛴다
       if (avg > 0.025 && dynScale > 0.5) {
-        if (perf.sinceRaise < 6) dynCeil = Math.max(0.5, dynScale * 0.8);   // 올렸다가 곧 다시 느려지면 그 아래로 고정
-        dynScale = Math.max(0.5, dynScale * 0.8); perf.good = 0; perf.cool = 2; layout();
+        // 잠깐 끊긴 것으로는 낮추지 않는다: 3초 연속 40fps 미만일 때만 한 단계 낮춘다
+        perf.good = 0;
+        if (++perf.bad >= 3) {
+          if (perf.sinceRaise < 8) dynCeil = Math.max(0.5, dynScale * 0.8);   // 올렸다가 곧 다시 느려지면 그 아래로 고정
+          dynScale = Math.max(0.5, dynScale * 0.8); perf.bad = 0; perf.cool = 2; layout();
+        }
       } else if (avg < 0.0185 && dynScale < dynCeil) {
         if (++perf.good >= 6) { dynScale = Math.min(dynCeil, dynScale / 0.8); perf.good = 0; perf.cool = 2; perf.sinceRaise = 0; layout(); }
       } else perf.good = 0;
+      if (!(avg > 0.025)) perf.bad = 0;
     }
     let vp = null, eye = [0, 0, 0], laneTop = 20, unitsPerSec = 8, tilt = [1, 0];
     let lookahead = 2.6;
@@ -906,7 +911,7 @@
       setResolution(mode) {
         const v = ["auto", "native", "2160", "1440", "1080", "720"].includes(String(mode)) ? String(mode) : "auto";
         if (v === resMode) return;
-        resMode = v; dynScale = 1; dynCeil = 1; perf.acc = 0; perf.n = 0; perf.good = 0; perf.cool = 2; perf.last = 0; perf.sinceRaise = 99;
+        resMode = v; dynScale = 1; dynCeil = 1; perf.acc = 0; perf.n = 0; perf.good = 0; perf.bad = 0; perf.cool = 2; perf.last = 0; perf.sinceRaise = 99;
         layout();
       },
       dispose() { try { gl.getExtension("WEBGL_lose_context")?.loseContext(); } catch (_) {} },
