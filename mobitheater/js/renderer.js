@@ -315,6 +315,38 @@
     let keyX = new Map();    // midi -> { x, w, white }
     let nWhite = 52;
     let width = 1, height = 1, dpr = 1;
+    // 화면 해상도 옵션: "auto"(원본에서 시작, 1초 평균 40fps 미만이면 단계적으로 낮추고 여유가 생기면 되돌림),
+    // "native"(화면 픽셀 그대로), 2160·1440·1080·720(짧은 변 기준 상한). 낮춘 만큼 캔버스는 CSS로 늘려 보인다. 녹화(고정 크기)는 영향 없음.
+    let resMode = "auto";
+    let dynScale = 1, dynCeil = 1;
+    const perf = { acc: 0, n: 0, good: 0, cool: 0, sinceRaise: 99, last: 0 };
+    // 자동: 곡이 연주를 시작할 때마다 원본 해상도에서 다시 평가한다. 연주 중에만 재고(로딩·정지 중에는 재지 않음),
+    // 40fps 아래로 떨어지면 낮추고, 여유가 생기면 원본까지 다시 올린다.
+    function perfRestart() {
+      perf.acc = 0; perf.n = 0; perf.good = 0; perf.cool = 2; perf.sinceRaise = 99; perf.last = 0;
+      if (dynScale !== 1 || dynCeil !== 1) { dynScale = 1; dynCeil = 1; layout(); }
+    }
+    function watchPerf(playing, time) {
+      if (fixedSize || resMode !== "auto") return;
+      const startNow = playing && (!perf.wasPlaying && time < 0.5 || perf.pending);
+      perf.wasPlaying = playing;
+      if (startNow) { perf.pending = false; perfRestart(); }
+      if (!playing || (typeof document !== "undefined" && document.hidden)) { perf.last = 0; return; }
+      const t = performance.now() / 1000, dt = perf.last ? t - perf.last : 0;
+      perf.last = t;
+      if (!(dt > 0) || dt > 2) return;              // 탭 전환 등으로 크게 멈춘 프레임은 빼고 잰다
+      perf.acc += Math.min(dt, 0.2); perf.n++;      // 한 번 크게 멈춘 것만으로 해상도를 낮추지 않도록 상한을 둔다
+      if (perf.acc < 1) return;
+      const avg = perf.acc / perf.n;
+      perf.acc = 0; perf.n = 0; perf.sinceRaise++;
+      if (perf.cool > 0) { perf.cool--; return; }   // 해상도를 바꾼 직후(버퍼 재생성)는 건너뛴다
+      if (avg > 0.025 && dynScale > 0.5) {
+        if (perf.sinceRaise < 6) dynCeil = Math.max(0.5, dynScale * 0.8);   // 올렸다가 곧 다시 느려지면 그 아래로 고정
+        dynScale = Math.max(0.5, dynScale * 0.8); perf.good = 0; perf.cool = 2; layout();
+      } else if (avg < 0.0185 && dynScale < dynCeil) {
+        if (++perf.good >= 6) { dynScale = Math.min(dynCeil, dynScale / 0.8); perf.good = 0; perf.cool = 2; perf.sinceRaise = 0; layout(); }
+      } else perf.good = 0;
+    }
     let vp = null, eye = [0, 0, 0], laneTop = 20, unitsPerSec = 8, tilt = [1, 0];
     let lookahead = 2.6;
     // 플레이 방식: "keys" = 위에서 떨어지는 노트, "roll3d" = 바닥을 따라 다가오는 3D 피아노롤
@@ -394,6 +426,7 @@
       pianistSys?.setNotes(notes);
       setRange(notes.length ? mn : NaN, notes.length ? mx : NaN);
       particles.length = 0; keyPress.clear(); prevTime = null;
+      perf.pending = true;   // 새 곡: 연주를 시작하면 해상도를 다시 평가한다
     }
 
     function layout() {
@@ -401,6 +434,9 @@
       else {
         const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
         dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cap = Number(resMode);
+        if (cap > 0) { const short = Math.min(cw, ch) * dpr; if (short > cap) dpr *= cap / short; }
+        else if (resMode === "auto") dpr *= dynScale;
         width = Math.max(1, Math.round(cw * dpr)); height = Math.max(1, Math.round(ch * dpr));
       }
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
@@ -532,6 +568,7 @@
     // clock = { now, dt }: 녹화할 때는 실제 시계 대신 프레임 시간으로 움직인다(입자·눌림·배경이 프레임마다 일정하게).
     function render(time, playing, clock) {
       if (!vp) layout();
+      if (!clock) watchPerf(playing, time);
       const now = clock ? clock.now : performance.now() / 1000;
       const dt = prevTime == null ? 0 : Math.max(-1, Math.min(0.1, time - prevTime));
       const realDt = clock ? clock.dt : Math.min(0.05, render._last ? now - render._last : 0.016);
@@ -866,6 +903,12 @@
       setNotes,
       render,
       resize: layout,
+      setResolution(mode) {
+        const v = ["auto", "native", "2160", "1440", "1080", "720"].includes(String(mode)) ? String(mode) : "auto";
+        if (v === resMode) return;
+        resMode = v; dynScale = 1; dynCeil = 1; perf.acc = 0; perf.n = 0; perf.good = 0; perf.cool = 2; perf.last = 0; perf.sinceRaise = 99;
+        layout();
+      },
       dispose() { try { gl.getExtension("WEBGL_lose_context")?.loseContext(); } catch (_) {} },
       setStyle(next) { const v = STYLES.includes(next) ? next : "keys"; if (v === style) return; style = v; orbit = { ...ORBIT_DEFAULT }; keyPress.clear(); particles.length = 0; layout(); },
       get style() { return style; },
