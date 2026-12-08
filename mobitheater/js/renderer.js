@@ -87,7 +87,7 @@
   const BOX_FS = `#version 300 es
   precision highp float;
   in vec3 vN; in vec3 vW; in vec3 vColor; in vec4 vGlow; in vec3 vLocal;
-  uniform vec3 uEye; uniform vec3 uFog; uniform vec3 uFogColor; uniform vec3 uFogAxis; uniform vec3 uUp; uniform float uGhost;
+  uniform vec3 uEye;
   out vec4 o;
   void main(){
     vec3 n = normalize(vN);
@@ -111,18 +111,6 @@
     col += mix(glow, vec3(1.0), 0.55) * press * (exp(-vLocal.z * 9.0) * 1.1 + exp(-vLocal.z * 2.5) * 0.25) * top * isKey;
     // 앞쪽 끝 가장자리 하이라이트
     col += vec3(0.08) * smoothstep(0.96, 1.0, vLocal.z) * top * isKey;
-    // 3D 피아노롤의 노트 상자: 스스로 빛나고, 건반 쪽 앞 끝과 모서리가 밝다.
-    if (isKey < 0.5) {
-      float faceUp = step(0.5, dot(n, uUp));
-      vec3 e = abs(vLocal - 0.5) * (1.0 - abs(uUp));
-      float edge = smoothstep(0.42, 0.5, max(max(e.x, e.y), e.z)) * faceUp;
-      col = mix(col, glow * (0.45 + 0.4 * diff), 0.6) + glow * (0.3 + 0.55 * press) + mix(glow, vec3(1.0), 0.6) * edge * 0.5 + mix(glow, vec3(1.0), 0.5) * faceUp * press * 0.25;
-    }
-    // 거리 안개(3D 피아노롤에서 멀리 있는 것은 어둠 속으로 흐려진다)
-    float fog = uFog.z > 0.5 ? smoothstep(uFog.x, uFog.y, dot(vW, uFogAxis)) : 0.0;
-    // 소리 나는 선을 지난 노트(유령): 더하기 섞기로 반투명하게 빛나다 사라진다.
-    if (uGhost > 0.5) { o = vec4(col * (1.0 - fog) * 0.3, 1.0); return; }
-    col = mix(col, uFogColor, fog);
     o = vec4(col, 1.0);
   }`;
 
@@ -197,14 +185,6 @@
       // 사각형 가장자리에서 잘린 티가 나지 않게 부드럽게 줄인다.
       float win = smoothstep(w, w * 0.55, abs(p.x)) * smoothstep(h, h * 0.6, abs(p.y));
       o = vec4(col * act * flick * win, 0.0);
-    } else if (mode == 5) {
-      // 3D 롤의 트랙 바닥: 어두운 유리판 + 양옆 가장자리 빛, 멀어질수록 흐려진다
-      float side = vHalf.x - abs(vLocal.x);
-      float edge = exp(-side * 6.0) * 0.55 + exp(-side * 40.0) * 0.6;
-      float fade = smoothstep(uTop * 1.05, uTop * 0.35, vWorldY) * smoothstep(-0.6, 0.0, vWorldY);
-      vec3 col = vec3(0.04, 0.055, 0.11) + c * edge;
-      float a = 0.55 * fade;
-      o = vec4(col * a + c * edge * 0.25 * fade, a);
     } else {
       // 옥타브 안내선
       float l = exp(-abs(vLocal.x) * 40.0) * act;
@@ -354,10 +334,9 @@
     }
     let vp = null, eye = [0, 0, 0], laneTop = 20, unitsPerSec = 8, tilt = [1, 0];
     let lookahead = 2.6;
-    // 플레이 방식: "keys" = 위에서 떨어지는 노트, "roll3d" = 바닥을 따라 다가오는 3D 피아노롤
-    const STYLES = ["keys", "roll3d", "roll3d-side", "stage", "pianist"];
+    // 플레이 방식: "keys" = 위에서 떨어지는 노트, "stage" · "pianist" · "organ" = 3D 장면(각각 별도 모듈)
+    const STYLES = ["keys", "stage", "pianist", "organ"];
     let style = STYLES.includes(options.style) ? options.style : "keys";
-    const isRoll = () => style === "roll3d" || style === "roll3d-side";
     // 오케스트라 스테이지(stage.js): 같은 WebGL 컨텍스트를 나눠 쓴다. 처음 고를 때 만든다.
     let stageSys = null, rawNotes = [];
     function ensureStage() {
@@ -368,6 +347,15 @@
     }
     // 1인칭 피아니스트(pianist.js): 같은 WebGL 컨텍스트를 나눠 쓴다. 처음 고를 때 만든다.
     let pianistSys = null;
+    // 스트릿 오르간(organ.js): 같은 WebGL 컨텍스트를 나눠 쓴다. 처음 고를 때 만든다.
+    let organSys = null;
+    function ensureOrgan() {
+      if (organSys || !window.MobiTheaterOrgan) return organSys;
+      try { organSys = window.MobiTheaterOrgan.create(gl, { partColor: p => partColor(p) }); }
+      catch (err) { console.error(err); organSys = null; return null; }
+      organSys.setNotes(rawNotes);
+      return organSys;
+    }
     function ensurePianist() {
       if (pianistSys || !window.MobiTheaterPianist) return pianistSys;
       try { pianistSys = window.MobiTheaterPianist.create(gl, { partColor: p => partColor(p) }); }
@@ -375,13 +363,9 @@
       pianistSys.setNotes(rawNotes);
       return pianistSys;
     }
-    // 3D 롤 좌표: U=음높이 축, V=노트가 오는 방향(시간), N=노트 두께 방향
-    const LANE_W = 0.6;
-    let axes = { O: [0, 0, NOTE_Z], U: [1, 0, 0], V: [0, 1, 0], N: [0, 0, 1] }, fogAxis = [0, 0, -1], laneSpan = 1;
-    // 3D 피아노롤 시점(마우스로 돌리기·확대): yaw/pitch는 라디안, zoom은 거리 배율
+    // 3D 장면 시점(마우스로 돌리기·확대): yaw/pitch는 라디안, zoom은 거리 배율
     const ORBIT_DEFAULT = { yaw: 0, pitch: 0, zoom: 1 };
     let orbit = { ...ORBIT_DEFAULT };
-    let fog = [0, 1, 0];
     let keyData = new Float32Array(0);
     let quadData = new Float32Array(QUAD_STRIDE * 4096);
     const ptData = new Float32Array(PT_STRIDE * MAX_PARTICLES);
@@ -420,7 +404,7 @@
     }
 
     function setNotes(list) {
-      notes = (Array.isArray(list) ? list : []).map(n => ({ midi: n.midi, start: n.start, end: n.start + Math.max(0.03, n.durationSec || 0.03), part: n.part | 0, preset: n.preset | 0, vol: n.volume }))
+      notes = (Array.isArray(list) ? list : []).map(n => ({ midi: n.midi, start: n.start, end: n.start + Math.max(0.03, n.durationSec || 0.03), part: n.part | 0, preset: n.preset | 0, vol: n.volume, drum: Boolean(n.drum) }))
         .filter(n => Number.isFinite(n.start) && Number.isFinite(n.midi))
         .sort((a, b) => a.start - b.start || a.midi - b.midi);
       maxDur = notes.reduce((m, n) => Math.max(m, n.end - n.start), 0);
@@ -429,6 +413,7 @@
       rawNotes = notes;
       stageSys?.setNotes(notes);
       pianistSys?.setNotes(notes);
+      organSys?.setNotes(notes);
       setRange(notes.length ? mn : NaN, notes.length ? mx : NaN);
       particles.length = 0; keyPress.clear(); prevTime = null;
       perf.pending = true;   // 새 곡: 연주를 시작하면 해상도를 다시 평가한다
@@ -448,8 +433,7 @@
       const aspect = width / height;
       if (style === "stage") { if (ensureStage()) stageSys.layout(width, height, orbit); vp = vp || I_VP; return; }
       if (style === "pianist") { if (ensurePianist()) pianistSys.layout(width, height, orbit); vp = vp || I_VP; return; }
-      if (isRoll()) { layoutRoll(aspect); return; }
-      fog = [0, 1, 0];
+      if (style === "organ") { if (ensureOrgan()) organSys.layout(width, height, orbit); vp = vp || I_VP; return; }
       const fov = 30 * Math.PI / 180;
       const cx = nWhite / 2;
       const elev = 26 * Math.PI / 180;
@@ -483,66 +467,6 @@
       for (let i = 0; i < 40; i++) { const mid = (a + b) / 2; if (project(vp, cx, mid * tilt[0], NOTE_Z - mid * tilt[1])[1] < 1.02) a = mid; else b = mid; }
       laneTop = a;
       unitsPerSec = laneTop / lookahead;
-    }
-
-    // 3D 롤(건반 없음): "roll3d"는 트랙을 따라 위에서 아래로, "roll3d-side"는 벽면을 따라 오른쪽에서 왼쪽으로 노트가 온다.
-    function layoutRoll(aspect) {
-      const span = Math.max(LANE_W, (hi - lo + 1) * LANE_W);
-      laneSpan = span;
-      const side = style === "roll3d-side";
-      axes = side ? { O: [0, 0, 0], U: [0, 1, 0], V: [1, 0, 0], N: [0, 0, 1] } : { O: [0, 0, 0], U: [1, 0, 0], V: [0, 0, -1], N: [0, 1, 0] };
-      fogAxis = side ? [1, 0, 0] : [0, 0, -1];
-      tilt = [0, 1];
-      const fov = (side ? 40 : 46) * Math.PI / 180;
-      const proj = perspective(fov, aspect, 0.2, 6000);
-      const baseYaw = side ? -40 * Math.PI / 180 : 0, basePitch = (side ? 10 : 34) * Math.PI / 180;
-      const target = side ? [span * 1.1, span / 2, 0] : [span / 2, 0, -span * 0.75];
-      const eyeAt = (d, yaw, pitch) => [target[0] + d * Math.sin(yaw) * Math.cos(pitch), target[1] + d * Math.sin(pitch), target[2] + d * Math.cos(yaw) * Math.cos(pitch)];
-      const view = (d, yaw, pitch) => mul(proj, lookAt(eyeAt(d, yaw, pitch), target, [0, 1, 0]));
-      // 소리 나는 선 전체가 화면 안에 들어오는 가장 가까운 거리
-      let lo2 = 1, hi2 = 5000;
-      for (let i = 0; i < 44; i++) {
-        const d = (lo2 + hi2) / 2, m = view(d, baseYaw, basePitch);
-        const a0 = project(m, 0, 0, 0), a1 = side ? project(m, 0, span, 0) : project(m, span, 0, 0);
-        const bad = side ? (Math.abs(a0[1]) > 0.8 || Math.abs(a1[1]) > 0.8 || a0[0] < -0.9) : (Math.abs(a0[0]) > 0.9 || Math.abs(a1[0]) > 0.9 || a0[1] < -0.8);
-        if (bad) lo2 = d; else hi2 = d;
-      }
-      const baseDist = hi2, baseVp = view(baseDist, baseYaw, basePitch);
-      // 노트가 처음 나타나는 거리(시간축 길이)는 기본 시점으로 정한다.
-      const far = sv => side ? project(baseVp, sv, span / 2, 0) : project(baseVp, span / 2, 0, -sv);
-      let a = 0, b = span * 8;
-      for (let i = 0; i < 44; i++) {
-        const mid = (a + b) / 2, q = far(mid);
-        const inside = side ? q[0] < 0.98 : q[1] < Math.min(0.98, far(1e6)[1] - 0.02);
-        if (inside) a = mid; else b = mid;
-      }
-      laneTop = Math.max(span * 0.8, Math.min(a, span * 3.4));
-      unitsPerSec = laneTop / lookahead;
-      fog = [laneTop * 0.5, laneTop * 1.02, 1];
-      const yaw = baseYaw + Math.max(-1.4, Math.min(1.4, orbit.yaw));
-      const pitch = Math.max(-0.2, Math.min(1.45, basePitch + orbit.pitch));
-      const dist = baseDist * Math.max(0.35, Math.min(2.6, orbit.zoom));
-      eye = eyeAt(dist, yaw, pitch);
-      vp = view(dist, yaw, pitch);
-    }
-
-    // 3D 롤: 음높이 좌표(p)·시간 거리(s)를 세계 좌표로
-    const lanePos = (p, sv, n) => [axes.O[0] + p * axes.U[0] + sv * axes.V[0] + n * axes.N[0], axes.O[1] + p * axes.U[1] + sv * axes.V[1] + n * axes.N[1], axes.O[2] + p * axes.U[2] + sv * axes.V[2] + n * axes.N[2]];
-    function laneBox(p0, p1, s0, s1, h) {
-      const A = lanePos(p0, s0, 0), B = lanePos(p1, s1, h);
-      return [Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.min(A[2], B[2]), Math.abs(B[0] - A[0]), Math.abs(B[1] - A[1]), Math.abs(B[2] - A[2])];
-    }
-    function spawnRoll(p, color, count, strong) {
-      const N = axes.N, U = axes.U, V = axes.V;
-      for (let i = 0; i < count && particles.length < MAX_PARTICLES; i++) {
-        const pos = lanePos(p + (Math.random() - 0.5) * LANE_W, 0, 0.1);
-        const up = 1.5 + Math.random() * (strong ? 5 : 3), sideV = (Math.random() - 0.5) * (strong ? 2.6 : 1.2), back = -Math.random() * 1.2;
-        particles.push({
-          x: pos[0], y: pos[1], z: pos[2],
-          vx: N[0] * up + U[0] * sideV + V[0] * back, vy: N[1] * up + U[1] * sideV + V[1] * back, vz: N[2] * up + U[2] * sideV + V[2] * back,
-          life: 0, max: 0.4 + Math.random() * (strong ? 0.8 : 0.5), size: (0.16 + Math.random() * (strong ? 0.4 : 0.25)) * LANE_W * 1.6, c: color,
-        });
-      }
     }
 
     function spawn(x, color, count, strong) {
@@ -582,7 +506,7 @@
       const t0 = prevTime == null || jumped ? time : prevTime;
       if (style === "stage" && ensureStage()) { stageSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
       if (style === "pianist" && ensurePianist()) { pianistSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
-      if (isRoll()) { renderRoll(time, playing, now, realDt, jumped, t0); return; }
+      if (style === "organ" && ensureOrgan()) { organSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
 
       // ---- 노트 · 눌린 건반 ----
       let qi = 0;
@@ -698,8 +622,6 @@
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
       gl.useProgram(box.p);
       gl.uniformMatrix4fv(box.u.uVP, false, vp); gl.uniform3f(box.u.uEye, eye[0], eye[1], eye[2]);
-      gl.uniform3f(box.u.uFog, 0, 1, 0); gl.uniform3f(box.u.uFogColor, 0.02, 0.022, 0.045); gl.uniform3f(box.u.uFogAxis, 0, 0, -1);
-      gl.uniform3f(box.u.uUp, 0, 1, 0); gl.uniform1f(box.u.uGhost, 0);
       gl.bindVertexArray(boxVao);
       gl.bindBuffer(gl.ARRAY_BUFFER, boxInst); gl.bufferData(gl.ARRAY_BUFFER, keyData.subarray(0, keys.length), gl.DYNAMIC_DRAW);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, keys.length / BOX_STRIDE);
@@ -742,167 +664,6 @@
     }
     const I_VP = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
-    // ---- 3D 롤 그리기 ----
-    const GHOST_LEN_SEC = 0.35;
-    function renderRoll(time, playing, now, realDt, jumped, t0) {
-      let qi = 0;
-      const active = new Map();
-      const boxes = [], ghosts = [];
-      // 트랙 바닥과 옥타브 안내선
-      pushQuad(qi++, 0, -0.3, laneSpan, laneTop * 1.05, [0.35, 0.5, 1.0], 1, 5, 0, -0.02);
-      for (let m = lo; m <= hi; m++) {
-        if (m % 12 !== 0) continue;
-        const x = (m - lo) * LANE_W;
-        pushQuad(qi++, x, 0, x, laneTop, [0.55, 0.65, 1.0], 0.2, 3, 0.05, 0.004);
-      }
-      const ghostDist = GHOST_LEN_SEC * unitsPerSec;
-      const from = firstIndexFrom(time - maxDur - GHOST_LEN_SEC - 0.05);
-      const until = time + lookahead + 0.2;
-      for (let i = from; i < notes.length; i++) {
-        const n = notes[i];
-        if (n.start > until) break;
-        const s0 = (n.start - time) * unitsPerSec;
-        const s1 = (n.end - time) * unitsPerSec - Math.min(0.12, (n.end - n.start) * unitsPerSec * 0.15);
-        if (s1 < -ghostDist) continue;
-        if (n.midi < lo || n.midi > hi) continue;
-        const c = partColor(n.part);
-        const on = n.start <= time && n.end > time;
-        const p0 = (n.midi - lo) * LANE_W + LANE_W * 0.09, p1 = p0 + LANE_W * 0.82, pm = (p0 + p1) / 2;
-        const h = LANE_W * 0.55;
-        if (on) {
-          const cur = active.get(n.midi);
-          if (!cur || cur.start < n.start) active.set(n.midi, { color: c, start: n.start, p: pm });
-          if (playing && !jumped && n.start > t0 && n.start <= time) spawnRoll(pm, c, 14, true);
-        }
-        // 아직 선에 닿지 않은 부분: 단단한 상자 + 바닥 빛
-        if (s1 > 0) {
-          const a = Math.max(0, s0), b = Math.min(s1, laneTop * 1.05);
-          if (b > a + 0.01) {
-            boxes.push(...laneBox(p0, p1, a, b, h), c[0] * 0.5, c[1] * 0.5, c[2] * 0.5, c[0], c[1], c[2], on ? -1 : -0.6);
-            pushQuad(qi++, p0, s0, p1, s1, c, on ? 1 : 0, 0, LANE_W * 0.7, 0);
-          }
-        }
-        // 선을 지난 부분: 반투명하게 빛나다가 멀어질수록 사라진다
-        if (s0 < 0) {
-          const a = Math.max(s0, -ghostDist), b = Math.min(s1, 0);
-          if (b > a + 0.01) {
-            const f = Math.max(0, 1 - (-b) / ghostDist), fade = f * f * (on ? 0.9 : 0.6);
-            ghosts.push(...laneBox(p0, p1, a, b, h), c[0] * 0.5 * fade, c[1] * 0.5 * fade, c[2] * 0.5 * fade, c[0] * fade, c[1] * fade, c[2] * fade, -0.6);
-          }
-        }
-      }
-      // 소리 나는 선
-      pushQuad(qi++, 0, -0.012, laneSpan, 0.012, [1.0, 0.45, 0.28], 1.2, 2, 0.45, 0.01);
-
-      for (const [m, info] of active) { const p = keyPress.get(m) || { a: 0, c: info.color }; p.c = info.color; p.pos = info.p; keyPress.set(m, p); }
-      let sumEnergy = 0;
-      for (const [m, p] of keyPress) {
-        const target = active.has(m) ? 1 : 0;
-        p.a += (target - p.a) * Math.min(1, realDt * (target ? 30 : 9));
-        if (!active.has(m) && p.a < 0.01) { keyPress.delete(m); continue; }
-        sumEnergy += p.a;
-        if (p.pos == null) p.pos = (m - lo + 0.5) * LANE_W;
-        if (playing && active.has(m) && Math.random() < realDt * 24) spawnRoll(p.pos, p.c, 1, false);
-      }
-      energy += (Math.min(1, sumEnergy / 6) - energy) * Math.min(1, realDt * 3);
-      if (active.size) {
-        let r = 0, g = 0, bl = 0;
-        for (const v of active.values()) { r += v.color[0]; g += v.color[1]; bl += v.color[2]; }
-        const sc = 1 / active.size;
-        accent = accent.map((v, i) => v + ([r, g, bl][i] * sc - v) * Math.min(1, realDt * 2));
-      }
-      const flareStart = qi;
-      for (const [, p] of keyPress) {
-        if (p.a < 0.02) continue;
-        const fw = LANE_W * 2.4;
-        pushQuad(qi++, p.pos - fw, -LANE_W * 1.6, p.pos + fw, LANE_W * 1.6, p.c, p.a, 4, 0, LANE_W * 0.3);
-      }
-
-      // 입자
-      let pc = 0;
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const q = particles[i];
-        q.life += realDt;
-        if (q.life >= q.max) { particles.splice(i, 1); continue; }
-        q.vy -= 3.2 * realDt; q.vx *= 0.985; q.vz *= 0.985;
-        q.x += q.vx * realDt; q.y += q.vy * realDt; q.z += q.vz * realDt;
-        const k = 1 - q.life / q.max;
-        const o = pc * PT_STRIDE;
-        ptData[o] = q.x; ptData[o + 1] = q.y; ptData[o + 2] = q.z;
-        ptData[o + 3] = Math.min(1, q.c[0] * 0.8 + 0.25); ptData[o + 4] = Math.min(1, q.c[1] * 0.8 + 0.25); ptData[o + 5] = Math.min(1, q.c[2] * 0.8 + 0.25);
-        ptData[o + 6] = k * k; ptData[o + 7] = q.size * (0.6 + 0.4 * k);
-        pc++;
-      }
-      prevTime = time;
-
-      // ---- 그리기 ----
-      gl.viewport(0, 0, width, height);
-      gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-      gl.useProgram(bg.p);
-      gl.uniform1f(bg.u.uTime, now); gl.uniform2f(bg.u.uRes, width, height);
-      gl.uniform3f(bg.u.uAccent, accent[0], accent[1], accent[2]); gl.uniform1f(bg.u.uEnergy, energy);
-      gl.bindVertexArray(bgVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-
-      // 트랙 바닥은 노트보다 먼저(깊이 기록 없이) 깐다
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
-      gl.useProgram(quad.p);
-      gl.uniformMatrix4fv(quad.u.uVP, false, vp);
-      gl.uniform3f(quad.u.uOrigin, axes.O[0], axes.O[1], axes.O[2]); gl.uniform3f(quad.u.uAxisU, axes.U[0], axes.U[1], axes.U[2]);
-      gl.uniform3f(quad.u.uAxisV, axes.V[0], axes.V[1], axes.V[2]); gl.uniform3f(quad.u.uAxisN, axes.N[0], axes.N[1], axes.N[2]);
-      gl.uniform1f(quad.u.uTop, laneTop); gl.uniform1f(quad.u.uTime, now);
-      gl.bindVertexArray(quadVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, quadInst); gl.bufferData(gl.ARRAY_BUFFER, quadData.subarray(0, QUAD_STRIDE), gl.DYNAMIC_DRAW);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, 1);
-
-      // 노트 상자
-      gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
-      gl.useProgram(box.p);
-      gl.uniformMatrix4fv(box.u.uVP, false, vp); gl.uniform3f(box.u.uEye, eye[0], eye[1], eye[2]);
-      gl.uniform3f(box.u.uFog, fog[0], fog[1], fog[2]); gl.uniform3f(box.u.uFogColor, 0.02, 0.022, 0.045);
-      gl.uniform3f(box.u.uFogAxis, fogAxis[0], fogAxis[1], fogAxis[2]); gl.uniform3f(box.u.uUp, axes.N[0], axes.N[1], axes.N[2]);
-      gl.uniform1f(box.u.uGhost, 0);
-      gl.bindVertexArray(boxVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, boxInst);
-      if (boxes.length) { if (keyData.length < boxes.length) keyData = new Float32Array(boxes.length * 2); keyData.set(boxes); gl.bufferData(gl.ARRAY_BUFFER, keyData.subarray(0, boxes.length), gl.DYNAMIC_DRAW); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, boxes.length / BOX_STRIDE); }
-
-      // 바닥 빛·안내선·판정선
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      gl.useProgram(quad.p);
-      gl.bindVertexArray(quadVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, quadInst); gl.bufferData(gl.ARRAY_BUFFER, quadData.subarray(QUAD_STRIDE, flareStart * QUAD_STRIDE), gl.DYNAMIC_DRAW);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, flareStart - 1);
-
-      // 지나간 노트(유령)는 반투명하게 더한다
-      if (ghosts.length) {
-        gl.blendFunc(gl.ONE, gl.ONE);
-        gl.useProgram(box.p); gl.uniform1f(box.u.uGhost, 1);
-        gl.bindVertexArray(boxVao); gl.bindBuffer(gl.ARRAY_BUFFER, boxInst);
-        if (keyData.length < ghosts.length) keyData = new Float32Array(ghosts.length * 2);
-        keyData.set(ghosts); gl.bufferData(gl.ARRAY_BUFFER, keyData.subarray(0, ghosts.length), gl.DYNAMIC_DRAW);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, ghosts.length / BOX_STRIDE);
-        gl.uniform1f(box.u.uGhost, 0);
-      }
-      // 맞닿는 곳의 빛
-      if (qi > flareStart) {
-        gl.disable(gl.DEPTH_TEST); gl.blendFunc(gl.ONE, gl.ONE);
-        gl.useProgram(quad.p); gl.bindVertexArray(quadVao); gl.bindBuffer(gl.ARRAY_BUFFER, quadInst);
-        gl.bufferData(gl.ARRAY_BUFFER, quadData.subarray(flareStart * QUAD_STRIDE, qi * QUAD_STRIDE), gl.DYNAMIC_DRAW);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, qi - flareStart);
-        gl.enable(gl.DEPTH_TEST);
-      }
-      if (pc) {
-        gl.blendFunc(gl.ONE, gl.ONE);
-        gl.useProgram(pts.p);
-        gl.uniformMatrix4fv(pts.u.uVP, false, vp); gl.uniform1f(pts.u.uScale, height * 1.1);
-        gl.bindVertexArray(ptVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, ptInst); gl.bufferData(gl.ARRAY_BUFFER, ptData.subarray(0, pc * PT_STRIDE), gl.DYNAMIC_DRAW);
-        gl.drawArraysInstanced(gl.POINTS, 0, 1, pc);
-      }
-      gl.depthMask(true);
-      gl.bindVertexArray(null);
-    }
-
     buildKeys();
     return {
       setNotes,
@@ -917,7 +678,7 @@
       dispose() { try { gl.getExtension("WEBGL_lose_context")?.loseContext(); } catch (_) {} },
       setStyle(next) { const v = STYLES.includes(next) ? next : "keys"; if (v === style) return; style = v; orbit = { ...ORBIT_DEFAULT }; keyPress.clear(); particles.length = 0; layout(); },
       get style() { return style; },
-      // 3D 피아노롤 시점: 끌기(dx, dy 픽셀)로 돌리고, 배율로 확대·축소한다.
+      // 3D 장면 시점: 끌기(dx, dy 픽셀)로 돌리고, 배율로 확대·축소한다.
       orbitBy(dx, dy) {
         if (style === "keys") return;
         // 1인칭 피아니스트: 고개를 천천히 돌리듯 덜 민감하게, 좌우 약 37°, 위 35°·아래 15°까지

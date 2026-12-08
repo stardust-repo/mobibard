@@ -309,7 +309,7 @@
   function buildPlan(rawNotes) {
     const notes = [];
     for (const n of rawNotes) {
-      if (PERCUSSION.has(n.preset | 0)) continue;
+      if (n.drum || PERCUSSION.has(n.preset | 0)) continue; // 드럼 파트는 건반으로 치지 않는다(소리는 그대로)
       let m = Math.round(n.midi);
       while (m < 21) m += 12;
       while (m > 108) m -= 12;
