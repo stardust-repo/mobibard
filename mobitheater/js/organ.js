@@ -57,7 +57,7 @@
   const BOOK_V = 0.075;                            // 북이 나가는 빠르기(m/s)
   const RUN = CW / 2;                              // 읽개에서 북이 평평하게 보이는 거리(양쪽)
   const PAGE = 0.12, PAGE_T = 0.0011;              // 북 한 장 길이 · 두께
-  const STACK_X = CW / 2 + 0.02 + PAGE / 2;        // 양옆 받침대(오른쪽은 수납함 윗면) 위 더미의 가운데
+  const STACK_X = CW / 2 + 0.065 + PAGE / 2;        // 양옆 받침대(오른쪽은 수납함 윗면) 위 더미의 가운데
   const TRAY_Y = CY1 - 0.10;                       // 오른쪽(들어갈 북) 수납함 윗면
   const TRAY_L = CY0 + CH * 0.5;                   // 왼쪽(다 읽은 북) 받침대: 몸통 높이의 절반(많이 쌓여도 넘치지 않게)
   const trayY = s => (s > 0 ? TRAY_Y : TRAY_L);
@@ -641,7 +641,7 @@
     let posterReady = false;
     {
       gl.bindTexture(gl.TEXTURE_2D, posterTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([200, 190, 170, 255]));
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
       const img = new Image();
       img.onload = () => {
         if (gl.isContextLost && gl.isContextLost()) return;
@@ -655,9 +655,10 @@
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         posterReady = true;
       };
-      img.onerror = () => console.warn("organ poster image failed to load");
+      img.onerror = () => console.warn("organ poster image failed to load"); // 실패하면 흰색 그대로
       // 데이터 URL(organ-poster.js)을 쓰면 file://로 열거나 다른 곳에 올려도 그림이 막히지 않는다
-      img.src = (typeof window !== "undefined" && window.MobiTheaterOrganPoster) || new URL("assets/organ-poster.webp?rev=20261209-og7", document.baseURI).href;
+      // 데이터 URL이 없으면 파일을 따로 찾지 않고 흰색 판으로 둔다
+      if (typeof window !== "undefined" && window.MobiTheaterOrganPoster) img.src = window.MobiTheaterOrganPoster;
     }
     const quad = upload(quadXY());
     const decalModel = chain(T(0, CY1 + 0.018, FZ - 0.006), RX(-0.12), T(0, 0, 0.0065), S(0.20, 0.0375, 1));   // 윗판 명패 앞면
@@ -888,10 +889,11 @@
         sph(chain(T(...Sh), T(0, 0.02 * k, 0), S(0.046 * k, 0.03 * k, 0.046 * k)), MAT.coatG);
         drawItem(uCyl, segM(Sh, E, 0.040 * k), MAT.sleeve);
         sph(chain(T(...E), S(0.038 * k, 0.038 * k, 0.038 * k)), MAT.sleeve);
-        drawItem(uCyl, segM(E, H, 0.036 * k), MAT.sleeve);
         const cuffA = add(E, sc(sub(H, E), 0.72));
+        // 소매는 장갑 안쪽까지만 들어가게 해서, 두 원통의 끝면이 같은 평면에서 겹쳐 깜빡이지(z파이팅) 않게 한다
+        drawItem(uCyl, segM(E, add(cuffA, sc(sub(H, cuffA), 0.3)), 0.036 * k), MAT.sleeve);
         drawItem(uCyl, segM(cuffA, H, 0.040 * k), MAT.glove);
-        sph(chain(T(...H), S(0.034 * k, 0.032 * k, 0.036 * k)), MAT.glove);
+        sph(chain(T(...H), S(0.040 * k, 0.038 * k, 0.040 * k)), MAT.glove);   // 장갑 끝 마감(원통 끝면을 덮는다)
       }
     }
 
@@ -1032,11 +1034,12 @@
       const total = Math.max(0, book.last - book.first) * BOOK_V + 2 * RUN;
       const playedLen = clamp((t - book.first) * BOOK_V + RUN, 0, total);
       const leftH = Math.max(PAGE_T, Math.ceil(playedLen / PAGE) * PAGE_T), rightH = Math.max(PAGE_T, Math.ceil((total - playedLen) / PAGE) * PAGE_T);
-      drawItem(flatQuadUp, chain(T(0, TOP, 0), S(2 * RUN, 1, BOOK_W)), MAT.book);
+      const EDGE = RUN + 0.03;   // 윗판 가장자리(CW/2+0.015)를 넘어 바깥까지 평평하게 뻗어, 비탈이 윗판을 뚫고 나오지 않게 한다
+      drawItem(flatQuadUp, chain(T(0, TOP, 0), S(2 * EDGE, 1, BOOK_W)), MAT.book);
       for (const [s, hgt] of [[1, rightH], [-1, leftH]]) {
         const yTop = trayY(s) + hgt;
-        // 비탈: 몸통 모서리(RUN)에서 더미 위 안쪽 끝까지
-        const xa = s * RUN, xb = s * (STACK_X - PAGE / 2 + 0.01);
+        // 비탈: 윗판 바깥(EDGE)에서 더미의 안쪽(당겨지는 쪽) 윗모서리까지. 판이 더미 윗면 한가운데를 찌르지 않고 모서리에서 이어진다
+        const xa = s * EDGE, xb = s * (STACK_X - PAGE / 2);
         const dx = xb - xa, dy = yTop + 0.001 - TOP, len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
         drawItem(flatQuadUp, chain(T((xa + xb) / 2, (TOP + yTop) / 2, 0), RZ(ang), S(len, 1, BOOK_W)), MAT.book);
         drawItem(unitBox, chain(T(s * STACK_X, trayY(s) + hgt / 2, 0), S(PAGE, hgt, BOOK_W)), MAT.stack);
