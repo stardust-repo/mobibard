@@ -383,7 +383,7 @@
     }
 
     function setNotes(list) {
-      notes = (Array.isArray(list) ? list : []).map(n => ({ midi: n.midi, start: n.start, end: n.start + Math.max(0.03, n.durationSec || 0.03), part: n.part | 0, preset: n.preset | 0 }))
+      notes = (Array.isArray(list) ? list : []).map(n => ({ midi: n.midi, start: n.start, end: n.start + Math.max(0.03, n.durationSec || 0.03), part: n.part | 0, preset: n.preset | 0, vol: n.volume }))
         .filter(n => Number.isFinite(n.start) && Number.isFinite(n.midi))
         .sort((a, b) => a.start - b.start || a.midi - b.midi);
       maxDur = notes.reduce((m, n) => Math.max(m, n.end - n.start), 0);
