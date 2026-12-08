@@ -74,7 +74,7 @@
   document.documentElement.dataset.i18nPending = "true";
   const localeUrl = new URL(`locale/${files[language]}`, document.baseURI);
   if (localeUrl.protocol !== "file:") localeUrl.searchParams.set("v", "5.2.1");
-  if (localeUrl.protocol !== "file:") localeUrl.searchParams.set("rev", "20261208-arr2");
+  if (localeUrl.protocol !== "file:") localeUrl.searchParams.set("rev", "20261208-arr3");
   document.write(`<script src="${localeUrl.href.replace(/&/g, "&amp;")}"><\/script>`);
   window.setTimeout(() => document.documentElement.removeAttribute("data-i18n-pending"), 3000);
 })();
