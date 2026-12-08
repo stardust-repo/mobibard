@@ -3531,7 +3531,7 @@
     );
     if (state.ui.tutorialImage) {
       state.ui.tutorialImage.hidden = false;
-      state.ui.tutorialImage.src = `assets/tutorial/${folder}/${step.image}?rev=20261208-tutorial-tabs3`;
+      state.ui.tutorialImage.src = `assets/tutorial/${folder}/${step.image}?rev=20261208-tutorial-tabs4`;
       state.ui.tutorialImage.alt = tutorialFormat("tutorial.image_alt", [title], `${title} screen example`);
     }
     if (state.ui.tutorialImageFallback) state.ui.tutorialImageFallback.hidden = true;
@@ -3552,7 +3552,7 @@
     const next = TUTORIAL_STEPS[tutorialStepIndex + 1];
     if (next) {
       const preload = new Image();
-      preload.src = `assets/tutorial/${folder}/${next.image}?rev=20261208-tutorial-tabs3`;
+      preload.src = `assets/tutorial/${folder}/${next.image}?rev=20261208-tutorial-tabs4`;
     }
   }
 
@@ -8629,17 +8629,31 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return i18nText(`audio_ai.${name}`, values);
   }
 
+  // 전사 중에 새로 불러오면 진행 중인 전사를 멈춘다(작업자를 끝내서 계산도 멈춘다).
+  let audioAiAbort = null;
+  function cancelAudioAiImport() {
+    if (!audioAiAbort) return false;
+    audioAiAbort.abort();
+    audioAiAbort = null;
+    audioAiImportBusy = false;
+    window.MobibardWave2Midi?.hideProgressNotice?.();
+    return true;
+  }
+
   async function buildAudioAiMidiImport(source, name = "Audio", mimeType = "") {
     const api = window.MobibardWave2Midi;
     if (!api?.isSupported?.()) throw Object.assign(new Error("unsupported"), { code: "unsupported" });
-    if (audioAiImportBusy) throw Object.assign(new Error(audioAiText("busy")), { code: "busy" });
+    cancelAudioAiImport();
     audioAiImportBusy = true;
+    const controller = new AbortController();
+    audioAiAbort = controller;
     const blob = source instanceof Blob ? source : new Blob([source], { type: mimeType || "application/octet-stream" });
     api.showProgressNotice(`${name} · ${audioAiText("preparing")}`, null);
     try {
       const result = await api.transcribe(blob, {
+        signal: controller.signal,
         maxSeconds: AUDIO_AI_MAX_MINUTES * 60,
-        onProgress: (event) => api.showProgressNotice(`${name} · ${api.progressText(event, audioAiText)}`, api.progressFraction(event)),
+        onProgress: (event) => { if (!controller.signal.aborted) api.showProgressNotice(`${name} · ${api.progressText(event, audioAiText)}`, api.progressFraction(event)); },
       });
       if (!result.notes.length) throw Object.assign(new Error("no notes"), { code: "no-notes" });
       const midiBytes = result.midi instanceof Uint8Array ? result.midi : new Uint8Array(result.midi || []);
@@ -8653,8 +8667,11 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         cacheFingerprint: buildSourceFileFingerprint("audio-ai", midiBytes),
       };
     } finally {
-      audioAiImportBusy = false;
-      api.hideProgressNotice();
+      if (audioAiAbort === controller) {
+        audioAiAbort = null;
+        audioAiImportBusy = false;
+        api.hideProgressNotice();
+      }
     }
   }
 
@@ -8729,6 +8746,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       try {
         importData = await buildAudioAiMidiImport(bytes, name, mimeType);
       } catch (audioError) {
+        if (audioError?.code === "aborted") return;
         console.error("Audio to MIDI conversion failed", audioError);
         showToast(audioAiErrorText(audioError), "error");
         return;
@@ -9412,6 +9430,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   function closeImportDialogsForSourceReload() {
+    cancelAudioAiImport();
     stopMidiPreview();
     setPlayerUiOriginalMidiImport(null);
     if (midiConvertDialog?.open) {
@@ -9450,6 +9469,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         try {
           importData = await buildAudioAiMidiImport(file, name, file.type || "");
         } catch (audioError) {
+          if (audioError?.code === "aborted") return;
           console.error("Audio to MIDI conversion failed", audioError);
           showToast(audioAiErrorText(audioError), "error");
           return;
@@ -10366,8 +10386,11 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
     setPlayerUiOriginalMidiImport(passive ? null : importData);
     pendingMidiSettings = createDefaultMidiSettings(groups);
-    // 판단 기준 기본값: 평소엔 악기, 오디오를 MIDI로 전사한 경우만 문맥.
-    pendingMidiSettings.arrange.trust = importData.sourceType === "audio-ai" ? 0 : 1;
+    // 판단 기준 기본값: 평소엔 모두 악기, 오디오를 MIDI로 전사한 경우(악기 표시가 자주 틀림)만 모두 문맥.
+    if (importData.sourceType === "audio-ai") {
+      pendingMidiSettings.arrange.mainMode = "context";
+      pendingMidiSettings.arrange.rowModes = pendingMidiSettings.arrange.rowModes.map(() => "context");
+    }
     midiAppliedSettingsSnapshot = null;
     midiInstrumentSectionOpenState.clear();
     // A newly loaded file starts a fresh playerUi. Do not resurrect the previous
@@ -10610,9 +10633,11 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
 
   // ---- 악기 탭: MML 채널 정리 엔진 설정 -------------------------------------------------------
-  // 판단 기준(1 = 악기, 0.5 = 균형, 0 = 문맥), 사용할 채널 수, 메인 주자 채널 수,
-  // 메인 주자 악기, 나머지 주자 악기(1채널씩, 드럼 심벌/드럼 북 포함) + 정리에 넣을 악기 그룹.
-  const ARRANGE_TRUST_OPTIONS = [[1, "record"], [0.5, "balance"], [0, "context"]];
+  // 사용할 채널 수(또는 메뉴얼), 메인 주자 채널 수, 메인 주자 악기·판단 기준,
+  // 나머지 주자 악기(1채널씩, 드럼 심벌/드럼 북 포함)·판단 기준 + 정리에 넣을 악기 그룹.
+  // 판단 기준은 주자마다: part = 악기(그 악기 파트를 그대로), blend = 균형(파트 + 쉬는 곳 잇기), context = 문맥(역할로 나눔)
+  const ARRANGE_MODES = [["part", "record"], ["blend", "balance"], ["context", "context"]];
+  const ARRANGE_MODE_IDS = ARRANGE_MODES.map(([value]) => value);
   const ARRANGE_MELODIC_IDS = ["piano", "harp", "lute", "folkGuitar", "mandolin", "violin", "flute", "chalumeau", "harmonica", "catHarmonica", "xylophone", "musicBox", "gramophone"];
   const ARRANGE_DRUM_IDS = ["cymbal", "bigdrum"];
   const ARRANGE_DENSITY_OPTIONS = ["max", "mid", "low"];
@@ -10620,16 +10645,17 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   const ARRANGE_TO_SOUNDFONT_ID = { folkGuitar: "guitar", catHarmonica: "vocal", cymbal: "metal", bigdrum: "drum" };
 
   function defaultArrangeSettings() {
-    return { manual: false, trust: 1, total: 6, mainCount: 3, mainInst: "auto", rows: ["auto", "auto", "auto", "auto", "auto"], cymbalDensity: "max", drumDensity: "max" };
+    return { manual: false, total: 6, mainCount: 3, mainInst: "auto", mainMode: "part", rows: ["auto", "auto", "auto", "auto", "auto"], rowModes: ["part", "part", "part", "part", "part"], cymbalDensity: "max", drumDensity: "max" };
   }
 
   function normalizeArrangeSettings(raw) {
     const base = defaultArrangeSettings();
     const source = raw && typeof raw === "object" ? raw : {};
-    const trustValue = Number(source.trust);
-    const trust = ARRANGE_TRUST_OPTIONS.some(([value]) => value === trustValue) ? trustValue : base.trust;
+    const mode = (value, fallback) => ARRANGE_MODE_IDS.includes(value) ? value : fallback;
+    const mainMode = mode(source.mainMode, base.mainMode);
+    const rowModes = Array.from({ length: 5 }, (_, index) => mode(source.rowModes?.[index], base.rowModes[index]));
     const total = clampInt(Number(source.total) || base.total, 1, 6);
-    const mainCount = clampInt(Number(source.mainCount) || base.mainCount, 1, Math.min(3, total));
+    const mainCount = clampInt(Number(source.mainCount) || base.mainCount, 1, source.manual === true ? 3 : Math.min(3, total));
     const mainInst = ARRANGE_MELODIC_IDS.includes(source.mainInst) ? source.mainInst : "auto";
     const rows = Array.from({ length: 5 }, (_, index) => {
       const id = String(source.rows?.[index] || "auto");
@@ -10644,10 +10670,10 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       else rows[index] = "auto";
     }
     const density = value => ARRANGE_DENSITY_OPTIONS.includes(value) ? value : "max";
-    return { manual: source.manual === true, trust, total, mainCount, mainInst, rows, cymbalDensity: density(source.cymbalDensity), drumDensity: density(source.drumDensity) };
+    return { manual: source.manual === true, total, mainCount, mainInst, mainMode, rows, rowModes, cymbalDensity: density(source.cymbalDensity), drumDensity: density(source.drumDensity) };
   }
 
-  // 판단 기준의 "메뉴얼": 정리 엔진 대신 예전처럼 채널마다 노트 배치·노트 길이 보호를 정하고 악기 파트를 채널에 직접 배정한다.
+  // 사용할 채널 수의 "메뉴얼": 정리 엔진 대신 예전처럼 채널마다 노트 배치·노트 길이 보호를 정하고 악기 파트를 채널에 직접 배정한다.
   function isMidiManualMode(settings = pendingMidiSettings) {
     return Boolean(settings && normalizeArrangeSettings(settings.arrange).manual);
   }
@@ -10674,6 +10700,20 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return arrange.rows.slice(Math.max(0, arrange.mainCount - 1), Math.max(0, arrange.total - 1));
   }
 
+  function arrangeActiveRowModes(arrange) {
+    return arrange.rowModes.slice(Math.max(0, arrange.mainCount - 1), Math.max(0, arrange.total - 1));
+  }
+
+  // 주자별 판단 기준 버튼(악기·균형·문맥). 버튼 위에 올리면 설명이 뜬다.
+  function renderArrangeModeSegmented(current, onPick, ariaLabel) {
+    return renderArrangeSegmented(
+      ARRANGE_MODE_IDS, current,
+      value => i18nText(`arrange.trust_${(ARRANGE_MODES.find(([v]) => v === value) || [])[1]}`),
+      onPick,
+      { ariaLabel, titleOf: value => i18nText(`arrange.trust_desc_${(ARRANGE_MODES.find(([v]) => v === value) || [])[1]}`), extraClass: "wb15-arr-mode" }
+    );
+  }
+
   function arrangeInstLabel(id) {
     return id === "auto" ? i18nText("arrange.auto") : i18nText(`arrange.inst_${id}`);
   }
@@ -10686,7 +10726,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function renderArrangeSegmented(values, current, labelOf, onPick, options = {}) {
     const group = document.createElement("div");
-    group.className = "wb4-segmented wb15-arr-segmented";
+    group.className = `wb4-segmented wb15-arr-segmented${options.extraClass ? ` ${options.extraClass}` : ""}`;
     group.setAttribute("role", "group");
     if (options.ariaLabel) group.setAttribute("aria-label", options.ariaLabel);
     for (const value of values) {
@@ -10695,6 +10735,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       button.className = `wb4-segment wb15-arr-option${value === current ? " active" : ""}`;
       button.textContent = labelOf(value);
       button.setAttribute("aria-pressed", value === current ? "true" : "false");
+      if (options.titleOf) button.title = options.titleOf(value);
       if (options.isDisabled?.(value)) button.disabled = true;
       button.addEventListener("click", () => onPick(value));
       group.appendChild(button);
@@ -10751,21 +10792,27 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     midiRoleList.replaceChildren();
     midiRoleList.classList.add("wb15-arr-options");
 
-    const trustKey = arrange.manual ? "manual" : (ARRANGE_TRUST_OPTIONS.find(([value]) => value === arrange.trust) || ARRANGE_TRUST_OPTIONS[1])[1];
-    midiRoleList.appendChild(arrangeField("arrange.trust", renderArrangeSegmented(
-      [...ARRANGE_TRUST_OPTIONS.map(([value]) => value), "manual"],
-      arrange.manual ? "manual" : arrange.trust,
-      value => i18nText(value === "manual" ? "arrange.trust_manual" : `arrange.trust_${(ARRANGE_TRUST_OPTIONS.find(([v]) => v === value) || [])[1]}`),
+    // 사용할 채널 수: 맨 뒤가 "메뉴얼"(정리 엔진 대신 채널마다 직접 배정)
+    midiRoleList.appendChild(arrangeField("arrange.total", renderArrangeSegmented(
+      [1, 2, 3, 4, 5, 6, "manual"], arrange.manual ? "manual" : arrange.total,
+      value => value === "manual" ? i18nText("arrange.trust_manual") : String(value),
       value => {
         if (value === "manual") applyInitialManualGroupAssignment(pendingMidiSettings);
         updateArrangeSetting(next => {
           next.manual = value === "manual";
-          if (value !== "manual") next.trust = value;
+          if (value !== "manual") { next.total = value; next.mainCount = Math.min(next.mainCount, value, 3); }
         });
         renderActiveMidiInstrumentList();
       },
-      { ariaLabel: i18nText("arrange.trust") }
-    ), i18nText(`arrange.trust_desc_${trustKey}`)));
+      { ariaLabel: i18nText("arrange.total") }
+    ), arrange.manual ? i18nText("arrange.trust_desc_manual") : ""));
+
+    // 메인 주자 채널 수(메뉴얼에서도 쓴다: 추천 선택의 기준)
+    midiRoleList.appendChild(arrangeField("arrange.main_count", renderArrangeSegmented(
+      [1, 2, 3], arrange.mainCount, String,
+      value => updateArrangeSetting(next => { next.mainCount = value; }),
+      { ariaLabel: i18nText("arrange.main_count"), isDisabled: value => !arrange.manual && value > arrange.total }
+    ), i18nText(arrange.manual ? "arrange.main_count_desc_manual" : "arrange.main_count_desc")));
 
     if (arrange.manual) {
       renderManualMidiRoleRows();
@@ -10773,27 +10820,45 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       return;
     }
 
-    midiRoleList.appendChild(arrangeField("arrange.total", renderArrangeSegmented(
-      [1, 2, 3, 4, 5, 6], arrange.total, String,
-      value => updateArrangeSetting(next => { next.total = value; next.mainCount = Math.min(next.mainCount, value, 3); }),
-      { ariaLabel: i18nText("arrange.total") }
-    )));
+    // 주자 악기: 부분 제목 + 한 줄 설명, 그 아래로 채널 이름 · 판단 기준 · 악기 순서의 줄
+    const section = (titleKey, descKey) => {
+      const box = document.createElement("div");
+      box.className = "wb15-arr-section";
+      const head = document.createElement("div");
+      head.className = "wb15-arr-section-title";
+      head.append(
+        Object.assign(document.createElement("strong"), { textContent: i18nText(titleKey) }),
+        Object.assign(document.createElement("span"), { textContent: i18nText(descKey) })
+      );
+      const rowsBox = document.createElement("div");
+      rowsBox.className = "wb15-arr-rows";
+      box.append(head, rowsBox);
+      midiRoleList.appendChild(box);
+      return rowsBox;
+    };
+    const makeRow = (channelIndex, label) => {
+      const row = document.createElement("div");
+      row.className = `wb15-arr-row part-${channelIndex}`;
+      row.style.setProperty("--wb15-channel-color", `var(--part${channelIndex})`);
+      row.appendChild(Object.assign(document.createElement("span"), { className: "wb15-arr-row-name", textContent: label }));
+      return row;
+    };
 
-    midiRoleList.appendChild(arrangeField("arrange.main_count", renderArrangeSegmented(
-      [1, 2, 3], arrange.mainCount, String,
-      value => updateArrangeSetting(next => { next.mainCount = value; }),
-      { ariaLabel: i18nText("arrange.main_count"), isDisabled: value => value > arrange.total }
-    ), i18nText("arrange.main_count_desc")));
-
-    midiRoleList.appendChild(arrangeField("arrange.main_inst", renderArrangeSelect(
-      ["auto", ...ARRANGE_MELODIC_IDS], arrange.mainInst,
-      value => updateArrangeSetting(next => { next.mainInst = value; }),
-      i18nText("arrange.main_inst")
-    )));
+    const mainRows = section("arrange.main_inst", "arrange.main_desc");
+    const mainLabel = arrange.mainCount === 1 ? PART_LABELS[0] : `${PART_LABELS[0]}~${PART_LABELS[arrange.mainCount - 1]}`;
+    const mainRow = makeRow(0, mainLabel);
+    mainRow.append(
+      renderArrangeModeSegmented(arrange.mainMode, value => updateArrangeSetting(next => { next.mainMode = value; }), `${i18nText("arrange.mode")} · ${i18nText("arrange.main_inst")}`),
+      renderArrangeSelect(
+        ["auto", ...ARRANGE_MELODIC_IDS], arrange.mainInst,
+        value => updateArrangeSetting(next => { next.mainInst = value; }),
+        i18nText("arrange.main_inst")
+      )
+    );
+    mainRows.appendChild(mainRow);
 
     const rows = arrangeActiveRows(arrange);
-    const rowsHost = document.createElement("div");
-    rowsHost.className = "wb15-arr-rows";
+    const rowsHost = section("arrange.rest_inst", "arrange.rest_desc");
     if (!rows.length) {
       const empty = document.createElement("p");
       empty.className = "wb15-arr-desc";
@@ -10802,90 +10867,87 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     }
     rows.forEach((id, index) => {
       const channelIndex = arrange.mainCount + index;
-      const row = document.createElement("div");
-      row.className = `wb15-arr-row part-${channelIndex}`;
-      row.style.setProperty("--wb15-channel-color", `var(--part${channelIndex})`);
-      const name = document.createElement("span");
-      name.className = "wb15-arr-row-name";
-      name.textContent = PART_LABELS[channelIndex] || i18nText("ui.numbered", [channelIndex + 1]);
+      const label = PART_LABELS[channelIndex] || i18nText("ui.numbered", [channelIndex + 1]);
+      const row = makeRow(channelIndex, label);
       const usedElsewhere = value => ARRANGE_DRUM_IDS.includes(value) && rows.some((other, otherIndex) => otherIndex !== index && other === value);
-      const select = renderArrangeSelect(
-        ["auto", ...ARRANGE_MELODIC_IDS, ...ARRANGE_DRUM_IDS], id,
-        value => updateArrangeSetting(next => { next.rows[arrange.mainCount - 1 + index] = value; }),
-        `${i18nText("arrange.rest_inst")} · ${name.textContent}`,
-        usedElsewhere
-      );
-      row.append(name, select);
+      // 북·심벌은 판단 기준 자리에 밀도(최대·중간·느슨)를 둔다
       if (ARRANGE_DRUM_IDS.includes(id)) {
         const densityKey = id === "cymbal" ? "cymbalDensity" : "drumDensity";
         row.appendChild(renderArrangeSegmented(
           ARRANGE_DENSITY_OPTIONS, arrange[densityKey], value => i18nText(`arrange.density_${value}`),
           value => updateArrangeSetting(next => { next[densityKey] = value; }),
-          { ariaLabel: i18nText("arrange.density") }
+          { ariaLabel: i18nText("arrange.density"), extraClass: "wb15-arr-mode" }
+        ));
+      } else {
+        row.appendChild(renderArrangeModeSegmented(
+          arrangeActiveRowModes(arrange)[index],
+          value => updateArrangeSetting(next => { next.rowModes[arrange.mainCount - 1 + index] = value; }),
+          `${i18nText("arrange.mode")} · ${label}`
         ));
       }
+      row.appendChild(renderArrangeSelect(
+        ["auto", ...ARRANGE_MELODIC_IDS, ...ARRANGE_DRUM_IDS], id,
+        value => updateArrangeSetting(next => { next.rows[arrange.mainCount - 1 + index] = value; }),
+        `${i18nText("arrange.rest_inst")} · ${label}`,
+        usedElsewhere
+      ));
       rowsHost.appendChild(row);
     });
-    const restField = arrangeField("arrange.rest_inst", rowsHost);
-    restField.querySelector(".wb15-arr-label").append(Object.assign(document.createElement("span"), { className: "wb15-arr-label-hint", textContent: ` ${i18nText("arrange.rest_inst_hint")}` }));
-    midiRoleList.appendChild(restField);
     scheduleMidiInstrumentListHeightSync();
   }
 
 
   // ---- 메뉴얼 모드(이전 악기 선택): 채널별 노트 배치·노트 길이 보호 + 악기 파트의 채널 배정 -------------------
   function renderManualMidiRoleRows() {
-    const host = document.createElement("div");
-    host.className = "wb15-manual-roles";
-    const header = document.createElement("div");
-    header.className = "midi-role-list-header wb13-midi-role-header";
-    header.innerHTML = `
-      <strong>${escapeHtml(i18nText("ui.channel"))}</strong>
-      <strong>${escapeHtml(i18nText("midi.instrument_note_placement"))}</strong>
-      <strong>${escapeHtml(i18nText("midi.instrument_note_overlap"))}</strong>
-    `;
-    host.appendChild(header);
-    const roleOptions = [
-      ["auto", i18nText("ui.auto")],
-      ["high", i18nText("ui.high")],
-      ["low", i18nText("ui.low")]
-    ];
-    for (let i = 0; i < 6; i++) {
-      const setting = pendingMidiSettings.channels[i];
-      const row = document.createElement("div");
-      row.className = `midi-role-row midi-export-channel part-${i} wb8-midi-role-card wb13-midi-role-row`;
-      row.dataset.channelIndex = String(i);
-      const mergeMode = normalizeOverlapMergeMode(setting.overlapMergeMode ?? setting.overlapMerge);
-      setting.overlapMergeMode = mergeMode;
-      setting.overlapMerge = mergeMode !== "none";
-      const roleButtons = roleOptions.map(([value, label]) => `
-        <button type="button" class="wb13-midi-role-option${setting.role === value ? " active" : ""}"
-          data-role-index="${i}" data-role-value="${value}" aria-pressed="${setting.role === value ? "true" : "false"}">${escapeHtml(label)}</button>
-      `).join("");
-      const mergeButtons = OVERLAP_MERGE_OPTIONS.map(opt => `
-        <button type="button" class="wb13-midi-role-option${mergeMode === opt.value ? " active" : ""}"
-          data-merge-index="${i}" data-merge-value="${opt.value}" title="${escapeHtml(i18nText(opt.tipKey))}" aria-pressed="${mergeMode === opt.value ? "true" : "false"}">${escapeHtml(i18nText(opt.labelKey))}</button>
-      `).join("");
-      row.innerHTML = `
-        <strong class="wb8-midi-role-name wb13-midi-role-name" title="${escapeHtml(PART_LABELS[i])}">${escapeHtml(PART_LABELS[i])}</strong>
-        <div class="wb13-midi-role-options" role="group" aria-label="${escapeHtml(i18nText("aria.role", [PART_LABELS[i]]))}">${roleButtons}</div>
-        <div class="wb13-midi-role-options wb15-merge-options" role="group" aria-label="${escapeHtml(i18nText("aria.merge_mode", [PART_LABELS[i]]))}">${mergeButtons}</div>
-      `;
-      row.querySelectorAll("[data-role-value]").forEach(button => button.addEventListener("click", () => {
-        updateMidiChannelRole(i, String(button.dataset.roleValue || "auto"));
-        renderMidiRoleList();
-      }));
-      row.querySelectorAll("[data-merge-value]").forEach(button => button.addEventListener("click", () => {
-        const mode = normalizeOverlapMergeMode(button.dataset.mergeValue);
-        pendingMidiSettings.channels[i].overlapMergeMode = mode;
-        pendingMidiSettings.channels[i].overlapMerge = mode !== "none";
-        updateMidiRoleControls();
-        scheduleMidiConvertRequest();
-        renderMidiRoleList();
-      }));
-      host.appendChild(row);
-    }
-    midiRoleList.appendChild(host);
+    // 메뉴얼도 자동과 같은 틀: "메인 주자 악기"·"나머지 주자 악기" 부분 아래로 채널 이름 · 노트 배치 · 노트 길이 보호
+    const arrange = normalizeArrangeSettings(pendingMidiSettings.arrange);
+    const roleOptions = ["auto", "high", "low"];
+    const roleLabel = value => i18nText(value === "auto" ? "ui.auto" : value === "high" ? "ui.high" : "ui.low");
+    const section = (titleKey, channels) => {
+      const box = document.createElement("div");
+      box.className = "wb15-arr-section wb15-manual-section";
+      const head = document.createElement("div");
+      head.className = "wb15-arr-section-title wb15-manual-title";
+      head.append(
+        Object.assign(document.createElement("strong"), { textContent: i18nText(titleKey) }),
+        Object.assign(document.createElement("span"), { textContent: i18nText("midi.instrument_note_placement") }),
+        Object.assign(document.createElement("span"), { textContent: i18nText("midi.instrument_note_overlap") })
+      );
+      const rowsBox = document.createElement("div");
+      rowsBox.className = "wb15-arr-rows";
+      box.append(head, rowsBox);
+      for (const i of channels) {
+        const setting = pendingMidiSettings.channels[i];
+        const mergeMode = normalizeOverlapMergeMode(setting.overlapMergeMode ?? setting.overlapMerge);
+        setting.overlapMergeMode = mergeMode;
+        setting.overlapMerge = mergeMode !== "none";
+        const row = document.createElement("div");
+        row.className = `wb15-arr-row wb15-manual-row part-${i}`;
+        row.dataset.channelIndex = String(i);
+        row.style.setProperty("--wb15-channel-color", `var(--part${i})`);
+        row.appendChild(Object.assign(document.createElement("span"), { className: "wb15-arr-row-name", textContent: PART_LABELS[i] }));
+        row.appendChild(renderArrangeSegmented(roleOptions, setting.role, roleLabel, value => {
+          updateMidiChannelRole(i, value);
+          renderMidiRoleList();
+        }, { ariaLabel: i18nText("aria.role", [PART_LABELS[i]]), extraClass: "wb15-manual-role" }));
+        row.appendChild(renderArrangeSegmented(OVERLAP_MERGE_OPTIONS.map(opt => opt.value), mergeMode,
+          value => i18nText(OVERLAP_MERGE_OPTIONS.find(opt => opt.value === value).labelKey),
+          value => {
+            const mode = normalizeOverlapMergeMode(value);
+            pendingMidiSettings.channels[i].overlapMergeMode = mode;
+            pendingMidiSettings.channels[i].overlapMerge = mode !== "none";
+            updateMidiRoleControls();
+            scheduleMidiConvertRequest();
+            renderMidiRoleList();
+          },
+          { ariaLabel: i18nText("aria.merge_mode", [PART_LABELS[i]]), titleOf: value => i18nText(OVERLAP_MERGE_OPTIONS.find(opt => opt.value === value).tipKey), extraClass: "wb15-manual-merge" }));
+        rowsBox.appendChild(row);
+      }
+      midiRoleList.appendChild(box);
+    };
+    const all = [0, 1, 2, 3, 4, 5];
+    section("arrange.main_inst", all.slice(0, arrange.mainCount));
+    section("arrange.rest_inst", all.slice(arrange.mainCount));
   }
 
   function updateMidiChannelRole(index, role) {
@@ -11064,7 +11126,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     try {
       rec = window.MabiMidi.recommendInstrumentAssignment(pendingMidiImport.bytes, {
         total: midiRecommendOptions.total,
-        mainCount: midiRecommendOptions.mainCount,
+        mainCount: normalizeArrangeSettings(pendingMidiSettings.arrange).mainCount,
         cymbal: Boolean(midiRecommendOptions.cymbal) && available.cymbal,
         drum: Boolean(midiRecommendOptions.drum) && available.drum,
         channels: pendingMidiSettings.channels.map(channel => ({
@@ -11385,9 +11447,10 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       partCount: arrange.total,
       channelCount: arrange.total,
       mainCount: arrange.mainCount,
-      trust: arrange.trust,
       mainInst: arrange.mainInst,
+      mainMode: arrange.mainMode,
       rows: arrangeActiveRows(arrange),
+      rowModes: arrangeActiveRowModes(arrange),
       cymbalDensity: arrange.cymbalDensity,
       drumDensity: arrange.drumDensity,
       selectedInstrumentGroups,

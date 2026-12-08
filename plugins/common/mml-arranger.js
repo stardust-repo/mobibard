@@ -5,6 +5,11 @@
  * MobiBard 확장(원본 동작은 기본값에서 그대로):
  *   - arrangeSource(src, opt): 이미 읽은 MIDI({ div, notes:[{s,e,p,v,ch}], tempos:[[tick,us]], tsigs:[[tick,n,d]], progs:{ch:prog} })로 정리
  *   - opt.gridPerBeat: 정리 격자(4분음표당 칸 수). 4=16분음표(기본), 8=32분음표, 16=64분음표
+ *   - 주자별 기준(선택): players[i].mode 또는 간편형 mainMode·rowModes[] = 'part'(악기) | 'blend'(균형) | 'context'(문맥)
+ *       악기: 원본에서 그 악기 파트를 그대로 맡는다(쉬는 곳은 비움)
+ *       균형: 그 악기 파트를 맡고, 쉬는 곳은 음역이 맞는 다른 악기 음으로 잇는다
+ *       문맥: 악기 구분 없이 남은 음에서 역할(주선율·대선율·베이스·화음)을 맡는다
+ *     주자별 기준을 하나도 주지 않으면 예전처럼 opt.trust 하나로 곡 전체를 정리한다(다른 제품의 동작 그대로).
  *   - 전역 이름: window.MabiArranger (원본 이름 window.MMLEngine 도 함께 둡니다)
  */
 (function (root) {
@@ -314,21 +319,26 @@ function normalizePlayers(opt, warnings) {
     if (Nmel < 1) throw new Error('선율 악기에 쓸 채널이 없습니다. 채널 수를 늘리거나 드럼을 하나 빼세요.');
     const M = Math.min(opt.mainCount, Nmel);
     if (M < opt.mainCount) warnings.push(`드럼 채널을 빼면 선율 채널이 ${Nmel}개뿐이라 메인 주자 채널을 ${M}개로 줄였습니다.`);
-    players = [{ channels: M, inst: opt.mainInst || 'auto' }];
+    players = [{ channels: M, inst: opt.mainInst || 'auto', mode: opt.mainMode }];
     let singles = Nmel - M; const seen = new Set();
-    for (const id of rows) {
+    for (let ri = 0; ri < rows.length; ri++) {
+      const id = rows[ri];
       if (id === 'cymbal' || id === 'bigdrum') {
         const o = id === 'cymbal' ? opt.cymbal : opt.drum;
         if (o && o.on && !seen.has(id)) { seen.add(id); players.push({ drum: id === 'cymbal' ? 'cymbal' : 'drum', density: o.density || 'max' }); }
-      } else if (singles > 0) { singles--; players.push({ channels: 1, inst: id || 'auto' }); }
+      } else if (singles > 0) { singles--; players.push({ channels: 1, inst: id || 'auto', mode: opt.rowModes ? opt.rowModes[ri] : undefined }); }
     }
-    while (singles-- > 0) players.push({ channels: 1, inst: 'auto' });
+    while (singles-- > 0) players.push({ channels: 1, inst: 'auto', mode: opt.rowModes ? 'context' : undefined });
     if (opt.cymbal && opt.cymbal.on && !seen.has('cymbal')) players.push({ drum: 'cymbal', density: opt.cymbal.density || 'max' });
     if (opt.drum && opt.drum.on && !seen.has('bigdrum')) players.push({ drum: 'drum', density: opt.drum.density || 'max' });
   }
   const mel = players.filter(p => !p.drum && p.channels > 0);
   if (!mel.length) throw new Error('선율 악기 주자가 한 명은 있어야 합니다.');
   mel.forEach((p, i) => { p.main = i === 0; });
+  // 주자별 기준: 하나라도 주어지면 모든 선율 주자에 값을 채운다(없는 주자는 문맥)
+  const MODES = ['part', 'blend', 'context'];
+  if (mel.some(p => MODES.includes(p.mode))) mel.forEach(p => { if (!MODES.includes(p.mode)) p.mode = 'context'; });
+  else mel.forEach(p => { delete p.mode; });
   return players.filter(p => p.drum || p.channels > 0);
 }
 const cp = (n, o) => Object.assign({}, n, o);
@@ -465,7 +475,7 @@ function drumLine(drumNotes, typeMap, outPitch, density, G, div, metric, barOf) 
 
 const ROLE_WEIGHT = { melody: 10, bass: 6, counter: 3.5 };
 const roleWeight = r => ROLE_WEIGHT[r] || Math.max(1, 4.5 - 0.7 * (+r.slice(7)));
-const ROLE_LABEL = r => r === 'melody' ? '주선율' : r === 'bass' ? '베이스' : r === 'counter' ? '대선율' : '화음 ' + r.slice(7);
+const ROLE_LABEL = r => r === 'melody' ? '주선율' : r === 'bass' ? '베이스' : r === 'counter' ? '대선율' : r === 'part' ? '악기 파트' : r === 'blend' ? '악기 파트 + 잇기' : '화음 ' + r.slice(7);
 const roleType = r => r.startsWith('harmony') ? 'harmony' : r;
 function densLabel(d) { return d === 'max' ? '최대' : d === 'mid' ? '중간' : '느슨'; }
 
@@ -551,14 +561,90 @@ function arrangeSource(src0, opt) {
   const sal = n => .5 * n.v / 127 + .5 * Math.min(n.e - n.s, 2 * div) / (2 * div) + (n.dup > 1 ? .15 : 0);
   const cells = Math.ceil(Math.max(...all.map(n => n.e)) / G) + 2;
 
+  // ---- 3b. 주자별 기준: '악기'·'균형' 주자가 원본에서 자기 악기 파트를 먼저 맡는다(MobiBard 확장)
+  const perPlayer = melPlayers.some(p => p.mode);
+  const claimedChans = [], taken = new Set();
+  if (perPlayer) {
+    const PMp = { W: 2 * barLen, G, trunc: 1.4, intFree: 5, intSlope: .06, intCap: 1.2, leap: .5, sw: 0 };
+    // 원본 파트 = MIDI 채널(같은 프로그램 묶음). 악기를 정한 주자는 그 악기로 기록된 채널 전부, 자동이면 채널 하나씩 고른다.
+    const partNotes = new Map();
+    for (const n of all) { if (!partNotes.has(n.ch)) partNotes.set(n.ch, []); partNotes.get(n.ch).push(n); }
+    const partKeys = [...partNotes.keys()];
+    const presetOfPart = ch => presetFromProgram(progs[ch]);
+    const leadOf = ch => partNotes.get(ch).reduce((a, n) => a + sal(n) * (.3 + chF[ch].lead), 0);
+    const sizeOf = ch => partNotes.get(ch).reduce((a, n) => a + (taken.has(n.id) ? 0 : sal(n)), 0);
+    const polyOf = ns => { let mx = 0; const ev = []; for (const n of ns) { ev.push([n.s, 1], [n.e, -1]); } ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]); let c = 0; for (const [, d] of ev) { c += d; if (c > mx) mx = c; } return mx; };
+    const mainCtx = melPlayers[0].mode === 'context';
+    const topLead = partKeys.slice().sort((a, b) => leadOf(b) - leadOf(a))[0];
+    // 성부 나누기: 채널 하나면 위 성부 한 줄, 여럿이면 높은 음부터 성부로. 못 담은 음은 문맥 주자에게 남는다.
+    const split = (ns, k) => {
+      if (k === 1) { const rk = sweepRank(ns, 1, () => true); return [trace(ns, ns.map((n, i) => (rk[i] === 0 ? 1 : rk[i] === 1 ? .2 : -.4) + .8 * sal(n)), PMp)]; }
+      return voices2(ns, k, div, { cut: 0, drop: 0, dropped: [] }, () => []);
+    };
+    for (const pl of melPlayers) {
+      if (pl.mode !== 'part' && pl.mode !== 'blend') continue;
+      const fixed = pl.inst && pl.inst !== 'auto' ? INST_BY_ID[pl.inst] : null;
+      const who = pl.main ? "메인 주자" : `주자 ${melPlayers.indexOf(pl) + 1}`;
+      const voicesOut = [];   // [{ line, part }]
+      let inst = fixed;
+      if (fixed) {
+        const parts = partKeys.filter(ch => presetOfPart(ch) === fixed.id && sizeOf(ch) > 0);
+        const own = parts.flatMap(ch => partNotes.get(ch)).filter(n => !taken.has(n.id)).sort((a, b) => a.s - b.s || b.p - a.p);
+        if (own.length) for (const v of split(own, pl.channels)) voicesOut.push({ line: v, parts: new Set(parts) });
+      } else {
+        // 악기가 자동이면: 메인은 가장 선율다운 파트부터, 나머지는 남은 것 중 큰 파트부터. 메인이 문맥이면 주선율 파트는 메인 몫으로 남긴다.
+        let left = pl.channels;
+        const used = new Set();
+        while (left > 0) {
+          const keys = partKeys.filter(ch => !used.has(ch) && sizeOf(ch) > 0 && !(mainCtx && ch === topLead && partKeys.length > 1));
+          if (!keys.length) break;
+          keys.sort((a, b) => pl.main ? leadOf(b) - leadOf(a) : sizeOf(b) - sizeOf(a));
+          const ch = keys[0]; used.add(ch);
+          const own = partNotes.get(ch).filter(n => !taken.has(n.id));
+          const k = Math.max(1, Math.min(left, polyOf(own)));
+          for (const v of split(own, k)) { voicesOut.push({ line: v, parts: new Set([ch]) }); for (const n of v) taken.add(n.id); }
+          left -= k;
+          if (!inst) inst = INST_BY_ID[presetOfPart(ch)] || INST_BY_ID.piano;
+        }
+        for (const vo of voicesOut) for (const n of vo.line) taken.delete(n.id);   // 아래에서 정리 후 다시 표시
+      }
+      if (!voicesOut.some(v => v.line.length)) { notices.push(`${who}: 맡을 원본 악기 파트${fixed ? `(${fixed.name})` : ''}가 없어 문맥으로 정리했습니다.`); pl.mode = 'context'; continue; }
+      for (const { line: v, parts } of voicesOut) {
+        let line = v.map(n => cp(n));
+        if (pl.mode === 'blend' && line.length) {
+          // 균형: 이 성부가 쉬는 자리를 음역이 가까운 다른 파트의 음으로 잇는다
+          const ps = line.map(n => n.p).sort((a, b) => a - b), med = ps[ps.length >> 1];
+          const cov = new Uint8Array(cells + 1);
+          for (const n of line) for (let k = n.s / G; k < n.e / G; k++) cov[k] = 1;
+          const gap = n => { for (let k = n.s / G; k < n.e / G; k++) if (cov[k]) return false; return true; };
+          const mine = new Set(line);
+          const others = all.filter(n => !taken.has(n.id) && !parts.has(n.ch) && Math.abs(n.p - med) <= 9 && gap(n)).map(n => cp(n));
+          const cands = line.concat(others).sort((a, b) => a.s - b.s || b.p - a.p);
+          line = trace(cands, cands.map(n => mine.has(n) ? 3 : .25 + .5 * sal(n) - .03 * Math.abs(n.p - med)), PMp);
+        }
+        line = clean(line);
+        for (const n of line) taken.add(n.id);
+        claimedChans.push({ slot: { player: pl, main: pl.main, inst, auto: !fixed }, role: pl.mode, line });
+      }
+      for (let i = voicesOut.length; i < pl.channels; i++) claimedChans.push({ slot: { player: pl, main: pl.main, inst, auto: !fixed }, role: null, line: [] });
+      pl.claimed = true;
+    }
+  }
+  const free = perPlayer ? all.filter(n => !taken.has(n.id)) : all;
+  const claimedAt = new Set();
+  for (const c of claimedChans) for (const n of c.line) claimedAt.add(n.s * 128 + n.p);
+  const freePlayers = melPlayers.filter(p => !p.claimed);
+  const Nfree = freePlayers.reduce((a, p) => a + p.channels, 0);
+
   // ---- 4. 주선율: 전체 경로 탐색
-  let cands = all.filter(n => chF[n.ch].bass < 1 && n.p >= 52);
-  if (!cands.length) cands = all.slice();
+  let cands = free.filter(n => chF[n.ch].bass < 1 && n.p >= 52);
+  if (!cands.length) cands = free.slice();
   const hasLead = cands.some(n => chF[n.ch].isLead);
   const leadCov = new Int32Array(cells + 1);
   for (const n of cands) if (chF[n.ch].isLead) for (let k = n.s / G; k < n.e / G; k++) leadCov[k + 1] = 1;
   for (let k = 1; k <= cells; k++) leadCov[k] += leadCov[k - 1];
-  const T = opt.trust == null ? 1 : opt.trust;   // 1 = 기록된 악기를 믿음, 0 = 문맥만 봄
+  // 1 = 기록된 악기를 믿음, 0 = 문맥만 봄. 주자별 기준을 쓰면 여기서 정리하는 주자는 모두 '문맥' 주자다.
+  const T = perPlayer ? 0 : opt.trust == null ? 1 : opt.trust;
   const leadOver = n => leadCov[Math.min(cells, n.e / G)] - leadCov[n.s / G] > 0;
   const leadNear = n => { const a = Math.max(0, (n.s - div) / G), b = Math.min(cells, (n.e + div) / G); return leadCov[b] - leadCov[a] > 0; };
   const PM = { W: 2 * barLen, G, trunc: 1.4, intFree: 5, intSlope: .06, intCap: 1.2, leap: .5, sw: .05 + .2 * T };
@@ -583,7 +669,7 @@ function arrangeSource(src0, opt) {
   }
 
   // ---- 6. 베이스
-  const bc = all.filter(n => !used.has(n.id) && n.p < 60);
+  const bc = free.filter(n => !used.has(n.id) && n.p < 60);
   const rkb = sweepRank(bc, -1, () => true);
   const bnode = bc.map((n, i) => (rkb[i] === 0 ? 1 : rkb[i] === 1 ? -.2 : -.8) + .6 * sal(n) + (.4 + .9 * T) * chF[n.ch].bass + .2 * (1 - T) - .9 + (barPos(n.s) === 0 ? .4 : barPos(n.s) % div === 0 ? .25 : 0));
   let bass = clean(trace(bc, bnode, { W: 2 * barLen, G, trunc: 1.2, intFree: 7, intSlope: .03, intCap: .8, leap: 0, sw: .2 }).map(n => cp(n)));
@@ -612,10 +698,10 @@ function arrangeSource(src0, opt) {
   }
 
   // ---- 7. 역할 목록
-  const restExists = all.some(n => !used.has(n.id) && !ctrIds.has(n.id) && n.p >= 40);
+  const restExists = free.some(n => !used.has(n.id) && !ctrIds.has(n.id) && n.p >= 40);
   const harmAvail = restExists || counter.length > 0;
   const roleList = []; let hk = 0;
-  for (let i = 0; roleList.length < Nmel && i < Nmel + 4; i++) {   // 채널 수만큼 화음 성부를 늘림
+  for (let i = 0; roleList.length < Nfree && i < Nfree + 4; i++) {   // 채널 수만큼 화음 성부를 늘림
     const r = ['melody', 'bass', 'h', 'counter'][i] || 'h';
     if (r === 'h') { if (harmAvail && (restExists || !roleList.includes('counter'))) roleList.push('harmony' + (++hk)); }
     else if (r === 'melody' ? melody.length : r === 'bass' ? bass.length : counter.length) roleList.push(r);
@@ -624,12 +710,13 @@ function arrangeSource(src0, opt) {
 
   // ---- 8. 화음: 주선율 아래로 모으고, 성부로 나눔
   const pool = [];
-  for (const n of all) {
+  for (const n of free) {
     if (used.has(n.id) || (counterPlaced && ctrIds.has(n.id)) || n.p < 40) continue;
     const m = melAt.get(n.s / G), b = bassAt.get(n.s / G); let p = n.p;
     if (m != null) { if (p === m) continue; while (p >= m) p -= 12; }
     if (b != null) { while (p <= b) p += 12; if (m != null && p >= m) continue; }
     if (p < 40) continue;
+    if (claimedAt.has(n.s * 128 + p)) continue;   // 악기·균형 주자가 같은 때 같은 음을 이미 친다
     pool.push(cp(n, { p }));
   }
   const vstat = { cut: 0, drop: 0, dropped: [] };
@@ -642,7 +729,7 @@ function arrangeSource(src0, opt) {
 
   // ---- 9. 역할 → 채널 배정 (주자 수·주자별 채널 수 제한 없음)
   const slots = [];
-  for (const pl of melPlayers) for (let i = 0; i < pl.channels; i++)
+  for (const pl of freePlayers) for (let i = 0; i < pl.channels; i++)
     slots.push({ player: pl, main: pl.main, inst: pl.inst && pl.inst !== 'auto' ? INST_BY_ID[pl.inst] : null });
   const domPreset = {};
   for (const r of roleList) {
@@ -660,12 +747,13 @@ function arrangeSource(src0, opt) {
   const fit = (slot, r) => slot.inst ? instFit(slot.inst, r, !!slot.player.autoPick) : autoBest(r).score;
   const gain = (slot, r) => roleWeight(r) * fit(slot, r) + (r === 'melody' && slot.main ? 6 : 0);
   const solve = () => {
+    if (!roleList.length || !slots.length) return [[], 0];
     const a = hungarian(roleList.map(r => slots.map(s => -gain(s, r))));
     let sc = 0; roleList.forEach((r, j) => { sc += gain(slots[a[j]], r); });
     return [a, sc];
   };
   // 여러 채널을 쓰는 주자의 악기가 자동이면: 맡게 될 역할들에 가장 잘 맞는 악기를 고름
-  for (const pl of melPlayers) {
+  for (const pl of freePlayers) {
     if (!(pl.main || pl.channels > 1) || (pl.inst && pl.inst !== 'auto')) continue;
     const mine = slots.filter(s => s.player === pl); let bi = null, bs = -Infinity; pl.autoPick = true;
     for (const inst of INSTRUMENTS) { mine.forEach(s => { s.inst = inst; }); const sc = solve()[1]; if (sc > bs + 1e-9) { bs = sc; bi = inst; } }
@@ -676,18 +764,19 @@ function arrangeSource(src0, opt) {
   roleList.forEach((r, j) => { slotRole[assign[j]] = r; });
   slots.forEach((s, i) => { if (!s.inst) { s.inst = slotRole[i] ? autoBest(slotRole[i]).inst : INST_BY_ID.piano; s.auto = true; } });
   const avgP = r => { const l = (r && lines[r]) || []; return l.length ? l.reduce((a, n) => a + n.p, 0) / l.length : -1; };
-  for (const pl of melPlayers) {      // 같은 주자 안에서는 주선율 → 높은 음 역할 순으로 채널 정렬
+  for (const pl of freePlayers) {      // 같은 주자 안에서는 주선율 → 높은 음 역할 순으로 채널 정렬
     const ix = slots.map((s, i) => s.player === pl ? i : -1).filter(i => i >= 0); if (ix.length < 2) continue;
     const sorted = ix.map(i => slotRole[i]).sort((a, b) => (b === 'melody') - (a === 'melody') || avgP(b) - avgP(a));
     ix.forEach((i, k) => { slotRole[i] = sorted[k]; });
   }
   const melSlot = slotRole.indexOf('melody');
-  if (melSlot >= 0 && !slots[melSlot].main) notices.push(`메인 악기(${slots[0].inst.name})가 주선율 음역·성격에 맞지 않아 주선율을 다른 주자에게 보냈습니다.`);
+  if (melSlot >= 0 && !slots[melSlot].main && !perPlayer) notices.push(`메인 악기(${slots[0].inst.name})가 주선율 음역·성격에 맞지 않아 주선율을 다른 주자에게 보냈습니다.`);
 
   const chans = slots.map((s, i) => {
     const r = slotRole[i], f = fold(clean((r ? lines[r] : []).map(n => cp(n))), s.inst);
     return { slot: s, role: r, line: f.line.map((n, k) => Object.assign(n, { oe: n.oe })), shift: f.shift, moved: f.moved, fills: 0 };
   });
+  for (const c of claimedChans) { const f = fold(c.line, c.slot.inst); chans.push({ slot: c.slot, role: c.role, line: f.line, shift: f.shift, moved: f.moved, fills: 0 }); }
 
   // ---- 10. 남는 음을 쉬는 자리에 (주선율 채널 제외), 잘린 음은 자리가 비면 원래 길이까지 늘임
   if (leftovers.length) {
@@ -697,7 +786,7 @@ function arrangeSource(src0, opt) {
     for (const n of dedupe(leftovers).sort((a, b) => b.v - a.v)) {
       let bk = -1, bd = 99;
       chans.forEach((c, k) => {
-        if (!c.role || c.role === 'melody' || c.role === 'counter' || med[k] == null) return;
+        if (!c.role || c.role === 'melody' || c.role === 'counter' || c.role === 'part' || c.role === 'blend' || med[k] == null) return;
         if (c.role === 'bass' && n.p >= 60) return;
         const p = n.p + c.shift; if (p < c.slot.inst.lo || p > c.slot.inst.hi) return;
         const d = Math.abs(p - med[k]);

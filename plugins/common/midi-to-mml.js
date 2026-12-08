@@ -1847,6 +1847,10 @@
     }
     const rowLimit = Math.max(0, clampInt(options.channelCount ?? 3, 1, 6) - clampInt(options.mainCount ?? 3, 1, Math.min(3, clampInt(options.channelCount ?? 3, 1, 6))));
     const rows = Array.isArray(options.rows) ? options.rows.slice(0, rowLimit).map(id => String(id || "auto")) : null;
+    // 주자별 기준(선택): mainMode, rowModes[] = "part"(악기) | "blend"(균형) | "context"(문맥). 없으면 trust 하나로 곡 전체를 정리(예전 동작).
+    const ARRANGE_MODES = ["part", "blend", "context"];
+    const perPlayer = ARRANGE_MODES.includes(options.mainMode) || (Array.isArray(options.rowModes) && options.rowModes.some(m => ARRANGE_MODES.includes(m)));
+    const rowModes = perPlayer ? Array.from({ length: rowLimit }, (_, i) => ARRANGE_MODES.includes(options.rowModes?.[i]) ? options.rowModes[i] : "context") : null;
     const cymbalOn = Boolean(rows && rows.includes("cymbal"));
     const drumOn = Boolean(rows && rows.includes("bigdrum"));
     const useDrums = cymbalOn || drumOn;
@@ -1882,6 +1886,7 @@
       mainInst: String(options.mainInst || "auto"),
       trust: Number.isFinite(Number(options.trust)) ? Number(options.trust) : 0.5,
       rows: rows ? rows.slice(0, Math.max(0, channelCount - mainCount)) : Array.from({ length: Math.max(0, channelCount - mainCount) }, () => "auto"),
+      ...(perPlayer ? { mainMode: ARRANGE_MODES.includes(options.mainMode) ? options.mainMode : "context", rowModes: rowModes.slice(0, Math.max(0, channelCount - mainCount)) } : {}),
       cymbal: { on: cymbalOn, density: String(options.cymbalDensity || "max") },
       drum: { on: drumOn, density: String(options.drumDensity || "max") },
       gridPerBeat: quantizeDivision === 32 ? 8 : 16,

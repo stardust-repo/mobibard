@@ -17699,6 +17699,8 @@
 
   async function prepareUnifiedImportFile(file) {
     if (!file) return false;
+    // 오디오 전사 중에 새로 불러오면 진행 중인 전사를 멈추고 새 파일을 연다.
+    if (state.midiImport.busy && cancelAudioToMidiImport()) state.midiImport.busy = false;
     const name = String(file.name || "");
     const extension = (name.match(/\.([^.]+)$/)?.[1] || "").toLowerCase();
     if (["json", "mmlproj"].includes(extension) || /\.mmlproj\.json$/i.test(name)) {

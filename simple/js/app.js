@@ -411,23 +411,36 @@
     return t(keys[name] || name, values);
   }
 
+  // 전사 중에 새 파일을 불러오면 진행 중인 전사를 멈춘다(작업자를 끝내서 계산도 멈춘다).
+  let audioAiAbort = null;
+  function cancelAudioAiTranscription() {
+    if (!audioAiAbort) return;
+    audioAiAbort.abort();
+    audioAiAbort = null;
+    window.MobibardWave2Midi?.hideProgressNotice?.();
+  }
+
   async function transcribeAudioToMidiBytes(file, isCurrent) {
     const api = window.MobibardWave2Midi;
     if (!api?.isSupported?.()) throw Object.assign(new Error("unsupported"), { code: "unsupported" });
+    cancelAudioAiTranscription();
+    const controller = new AbortController();
+    audioAiAbort = controller;
     api.showProgressNotice(`${file.name} · ${audioAiText("preparing")}`, null);
     try {
       const result = await api.transcribe(file, {
+        signal: controller.signal,
         maxSeconds: AUDIO_AI_MAX_MINUTES * 60,
         fingerprint: true, // same-sounding notes get one instrument (see plugins/ai/wave2midi/README.md)
         onProgress: (event) => {
-          if (!isCurrent()) return;
+          if (!isCurrent() || controller.signal.aborted) return;
           api.showProgressNotice(`${file.name} · ${api.progressText(event, audioAiText)}`, api.progressFraction(event));
         },
       });
       if (!result.notes.length) throw Object.assign(new Error("no notes"), { code: "no-notes" });
       return { midiBytes: result.midi, result };
     } finally {
-      api.hideProgressNotice();
+      if (audioAiAbort === controller) { audioAiAbort = null; api.hideProgressNotice(); }
     }
   }
 
@@ -439,6 +452,7 @@
 
   async function selectFile(file) {
     const selectToken = ++fileSelectionSerial;
+    cancelAudioAiTranscription();
     conversionSerial++;
     if (conversionTimer) clearTimeout(conversionTimer);
     conversionTimer = 0;

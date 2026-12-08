@@ -10266,6 +10266,29 @@ a[class*="button"]:hover {
   gap: 6px 10px;
 }
 .player-ui #midiConvertDialog .wb15-arr-row > .wb15-arr-segmented { grid-column: 2; }
+/* 주자 악기 부분: 제목 + 한 줄 설명, 아래로 채널 이름 · 판단 기준(악기·균형·문맥, 북·심벌은 밀도) · 악기 */
+.player-ui #midiConvertDialog .wb15-arr-section { display: grid; gap: 6px; padding: 8px 10px 6px; }
+.player-ui #midiConvertDialog .wb15-arr-section-title { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: baseline; column-gap: 12px; min-height: 22px; }
+.player-ui #midiConvertDialog .wb15-arr-section-title strong { color: var(--wb4-accent); font-size: 11px; font-weight: 700; }
+.player-ui #midiConvertDialog .wb15-arr-section-title span { color: var(--wb4-muted); font-size: 10.5px; font-weight: 600; }
+.player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row { grid-template-columns: 150px 230px minmax(0, 1fr); column-gap: 12px; }
+.player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row-name { text-align: left; }
+/* 메뉴얼: 채널 이름 · 노트 배치 · 노트 길이 보호 (제목 줄의 두 칸이 열 이름) */
+.player-ui #midiConvertDialog .wb15-arr-section-title.wb15-manual-title,
+.player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row.wb15-manual-row { grid-template-columns: 150px minmax(0, 3fr) minmax(0, 4fr); column-gap: 12px; }
+.player-ui #midiConvertDialog .wb15-manual-row .wb15-arr-segmented .wb4-segment { flex: 1 1 0; min-width: 0; padding: 0 4px; white-space: nowrap; }
+/* 채널 줄의 버튼은 그 채널 색으로 (6채널·메뉴얼 공통) */
+.player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row .wb4-segment.active {
+  background: color-mix(in srgb, var(--wb15-channel-color) 13%, var(--wb4-surface));
+  color: var(--wb15-channel-color);
+  box-shadow: inset 0 -2px 0 var(--wb15-channel-color);
+}
+.player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row .wb15-arr-segmented { border-color: color-mix(in srgb, var(--wb15-channel-color) 45%, var(--wb4-line)); }
+.player-ui #midiConvertDialog .wb15-manual-row > .wb15-manual-role { grid-column: 2; grid-row: 1; }
+.player-ui #midiConvertDialog .wb15-manual-row > .wb15-manual-merge { grid-column: 3; grid-row: 1; }
+.player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row > .wb15-arr-mode { grid-column: 2; grid-row: 1; min-height: 34px; }
+.player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row > .wb15-arr-select { grid-column: 3; grid-row: 1; }
+.player-ui #midiConvertDialog .wb15-arr-mode .wb4-segment { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: nowrap; }
 .player-ui #midiConvertDialog .wb15-arr-row-name { color: var(--wb15-channel-color); font-size: 11px; font-weight: 800; }
 .player-ui #midiConvertDialog .wb15-arr-row .wb15-arr-select { border-color: color-mix(in srgb, var(--wb15-channel-color) 45%, var(--wb4-line)); }
 
@@ -10415,6 +10438,20 @@ a[class*="button"]:hover {
 @media (max-width: 640px) {
   .player-ui #midiConvertDialog .wb15-arr-field { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
   .player-ui #midiConvertDialog .wb15-arr-label { min-height: 0; }
+  /* 좁은 화면: 채널 이름은 위 줄, 판단 기준·악기는 아래 줄에 반씩 */
+  .player-ui #midiConvertDialog .wb15-arr-section-title { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  .player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 8px; }
+  .player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row > .wb15-arr-row-name { grid-column: 1 / -1; grid-row: 1; }
+  .player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row > .wb15-arr-mode { grid-column: 1; grid-row: 2; }
+  .player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row > .wb15-arr-select { grid-column: 2; grid-row: 2; }
+  .player-ui #midiConvertDialog .wb15-arr-mode .wb4-segment { padding: 0 2px; font-size: 10px; white-space: normal; line-height: 1.15; }
+  .player-ui #midiConvertDialog .wb15-arr-section-title.wb15-manual-title { grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); column-gap: 8px; }
+  .player-ui #midiConvertDialog .wb15-manual-title > strong { grid-column: 1 / -1; }
+  .player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row.wb15-manual-row { grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); gap: 4px 8px; }
+  .player-ui #midiConvertDialog .wb15-manual-row > .wb15-arr-row-name { grid-column: 1 / -1; }
+  .player-ui #midiConvertDialog .wb15-manual-row .wb15-arr-segmented .wb4-segment { padding: 0 2px; font-size: 10px; }
+  .player-ui #midiConvertDialog .wb15-manual-row > .wb15-manual-role { grid-column: 1; grid-row: 2; }
+  .player-ui #midiConvertDialog .wb15-manual-row > .wb15-manual-merge { grid-column: 2; grid-row: 2; }
 }
 .player-ui #midiConvertDialog #midiChannelList.midi-channel-list {
   display: grid !important;
