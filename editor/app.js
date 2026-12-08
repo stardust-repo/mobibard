@@ -32394,6 +32394,11 @@
     // 슬러: 앞 음이 아직 울리고 있으면 새로 울리지 않고 그 소리의 음높이만 바꾼다.
     if (note.slurPrevKey) {
       const previous = state.playback.voiceRecords.get(note.slurPrevKey)?.voice;
+      // 게임과 같이: 앞 음의 소리가 이미 다 사그라들어 끝났으면(ADSR·샘플 끝) 이어진 음도 새로 울리지 않고 조용히 지나간다.
+      if (previous && previous.ended) {
+        trackPlaybackVoice(note, previous);
+        return true;
+      }
       if (previous && typeof previous.slurTo === "function" && previous.slurTo(note.pitch, startAt, startAt + duration)) {
         trackPlaybackVoice(note, previous);
         return true;
