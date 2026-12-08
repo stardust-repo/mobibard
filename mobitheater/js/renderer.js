@@ -318,7 +318,7 @@
     let vp = null, eye = [0, 0, 0], laneTop = 20, unitsPerSec = 8, tilt = [1, 0];
     let lookahead = 2.6;
     // 플레이 방식: "keys" = 위에서 떨어지는 노트, "roll3d" = 바닥을 따라 다가오는 3D 피아노롤
-    const STYLES = ["keys", "roll3d", "roll3d-side", "stage"];
+    const STYLES = ["keys", "roll3d", "roll3d-side", "stage", "pianist"];
     let style = STYLES.includes(options.style) ? options.style : "keys";
     const isRoll = () => style === "roll3d" || style === "roll3d-side";
     // 오케스트라 스테이지(stage.js): 같은 WebGL 컨텍스트를 나눠 쓴다. 처음 고를 때 만든다.
@@ -328,6 +328,15 @@
       stageSys = window.MobiTheaterStage.create(gl, { perspective, lookAt, mul, drawBackground });
       stageSys.setNotes(rawNotes);
       return stageSys;
+    }
+    // 1인칭 피아니스트(pianist.js): 같은 WebGL 컨텍스트를 나눠 쓴다. 처음 고를 때 만든다.
+    let pianistSys = null;
+    function ensurePianist() {
+      if (pianistSys || !window.MobiTheaterPianist) return pianistSys;
+      try { pianistSys = window.MobiTheaterPianist.create(gl, { partColor: p => partColor(p) }); }
+      catch (err) { console.error(err); pianistSys = null; return null; }
+      pianistSys.setNotes(rawNotes);
+      return pianistSys;
     }
     // 3D 롤 좌표: U=음높이 축, V=노트가 오는 방향(시간), N=노트 두께 방향
     const LANE_W = 0.6;
@@ -382,6 +391,7 @@
       for (const n of notes) { if (n.midi < mn) mn = n.midi; if (n.midi > mx) mx = n.midi; }
       rawNotes = notes;
       stageSys?.setNotes(notes);
+      pianistSys?.setNotes(notes);
       setRange(notes.length ? mn : NaN, notes.length ? mx : NaN);
       particles.length = 0; keyPress.clear(); prevTime = null;
     }
@@ -396,6 +406,7 @@
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
       const aspect = width / height;
       if (style === "stage") { if (ensureStage()) stageSys.layout(width, height, orbit); vp = vp || I_VP; return; }
+      if (style === "pianist") { if (ensurePianist()) pianistSys.layout(width, height, orbit); vp = vp || I_VP; return; }
       if (isRoll()) { layoutRoll(aspect); return; }
       fog = [0, 1, 0];
       const fov = 30 * Math.PI / 180;
@@ -528,6 +539,7 @@
       const jumped = prevTime != null && (time < prevTime - 0.001 || time > prevTime + 0.25);
       const t0 = prevTime == null || jumped ? time : prevTime;
       if (style === "stage" && ensureStage()) { stageSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
+      if (style === "pianist" && ensurePianist()) { pianistSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
       if (isRoll()) { renderRoll(time, playing, now, realDt, jumped, t0); return; }
 
       // ---- 노트 · 눌린 건반 ----
@@ -858,7 +870,15 @@
       setStyle(next) { const v = STYLES.includes(next) ? next : "keys"; if (v === style) return; style = v; orbit = { ...ORBIT_DEFAULT }; keyPress.clear(); particles.length = 0; layout(); },
       get style() { return style; },
       // 3D 피아노롤 시점: 끌기(dx, dy 픽셀)로 돌리고, 배율로 확대·축소한다.
-      orbitBy(dx, dy) { if (style === "keys") return; orbit.yaw -= dx * 0.005; orbit.pitch += dy * 0.004; orbit.yaw = Math.max(-1.4, Math.min(1.4, orbit.yaw)); orbit.pitch = Math.max(-0.42, Math.min(0.94, orbit.pitch)); layout(); },
+      orbitBy(dx, dy) {
+        if (style === "keys") return;
+        // 1인칭 피아니스트: 고개를 천천히 돌리듯 덜 민감하게, 좌우 약 37°, 위 35°·아래 15°까지
+        const pianist = style === "pianist";
+        orbit.yaw -= dx * (pianist ? 0.003 : 0.005); orbit.pitch += dy * (pianist ? 0.0025 : 0.004);
+        orbit.yaw = Math.max(pianist ? -0.65 : -1.4, Math.min(pianist ? 0.65 : 1.4, orbit.yaw));
+        orbit.pitch = Math.max(pianist ? -0.62 : -0.42, Math.min(pianist ? 0.27 : 0.94, orbit.pitch));
+        layout();
+      },
       zoomBy(f) { if (style === "keys") return; orbit.zoom = Math.max(0.35, Math.min(2.6, orbit.zoom * f)); layout(); },
       resetView() { orbit = { ...ORBIT_DEFAULT }; layout(); },
       getOrbit: () => ({ ...orbit }),
