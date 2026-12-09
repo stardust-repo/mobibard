@@ -17315,8 +17315,12 @@
     const voices = result.voices.map((voice) => voice
       .slice()
       .sort((a, b) => a.startGrid - b.startGrid || a.endGrid - b.endGrid || a.midi - b.midi)
-      .map((gridNote) => {
+      .map((gridNote, index, sortedVoice) => {
         const entry = lookup.get(gridNote.id);
+        // MABI_MAX_SUSTAIN: 판단용으로 3초까지로 봤던 음은 같은 채널의 다음 음 시작 전까지 원래 길이로 되돌린다(소리 길이는 그대로).
+        const nextStartGrid = index + 1 < sortedVoice.length ? sortedVoice[index + 1].startGrid : Infinity;
+        const restoredEnd = Math.min(entry.originalEndGrid, nextStartGrid);
+        if (restoredEnd > gridNote.endGrid) gridNote.endGrid = restoredEnd;
         const item = entry.item;
         const trimmed = gridNote.endGrid < entry.originalEndGrid;
         const startBeat = Number((Number(item.startBeat) || 0).toFixed(6));
@@ -18316,15 +18320,39 @@
   // 채널 나누기. 드럼은 킥/스네어/하이햇… 종류별로 나눈 뒤 같은 종류 안에서 겹치는 노트만 다시 나누고(상한 없음),
   // 그 밖의 악기는 options.arrange가 켜져 있으면 신형 분류기가 악기별 채널 수에 맞춰 자동으로 정리합니다.
   // 꺼져 있거나(MIDI 입력 기록·옛 프로젝트 복원처럼 원본 그대로 둬야 할 때) 분류기를 못 쓸 때는 겹치지 않게 나누는 기본 방식을 씁니다.
+  // MABI_MAX_SUSTAIN: 마비노기 규칙이면 나누는 동안만 3초를 넘는 음을 3초까지로 보고(그 뒤는 다른 음이 들어올 빈자리),
+  // 나눈 뒤에는 같은 채널의 다음 음 시작 전까지 원래 길이로 되돌린다(소리 길이는 그대로). options.tempos = 원본 템포, 없으면 지금 템포.
   function splitMidiGroupIntoVoices(group, options = {}) {
-    // MABI_MAX_SUSTAIN: 마비노기 규칙이면 나누기 전에 3초를 넘는 음을 잘라 둔다(options.tempos = 원본 템포, 없으면 지금 템포).
-    if (isMabiSustainRuleActive() && group?.notes?.length) {
-      const tempos = Array.isArray(options.tempos) && options.tempos.length ? options.tempos : getSortedTempos();
-      group = { ...group, notes: group.notes.map((note) => {
-        const durationBeat = capMabiSustainBeat(Number(note.startBeat) || 0, Number(note.durationBeat) || 0, tempos);
-        return durationBeat === Number(note.durationBeat) ? note : { ...note, durationBeat };
-      }) };
+    if (!isMabiSustainRuleActive() || !group?.notes?.length) return splitMidiGroupIntoVoicesRaw(group, options);
+    const tempos = Array.isArray(options.tempos) && options.tempos.length ? options.tempos : getSortedTempos();
+    const fullByKey = new Map();
+    let cappedAny = false;
+    const cappedNotes = group.notes.map((note) => {
+      const full = Number(note.durationBeat) || 0;
+      const durationBeat = capMabiSustainBeat(Number(note.startBeat) || 0, full, tempos);
+      if (durationBeat === full) return note;
+      cappedAny = true;
+      const key = `${((Math.round(Number(note.pitch) || 0) % 12) + 12) % 12}|${(Number(note.startBeat) || 0).toFixed(4)}`;
+      fullByKey.set(key, Math.max(fullByKey.get(key) || 0, full));
+      return { ...note, durationBeat };
+    });
+    if (!cappedAny) return splitMidiGroupIntoVoicesRaw(group, options);
+    const voices = splitMidiGroupIntoVoicesRaw({ ...group, notes: cappedNotes }, options);
+    for (const voice of voices || []) {
+      const sorted = voice.slice().sort((left, right) => left.startBeat - right.startBeat);
+      sorted.forEach((note, index) => {
+        const key = `${((Math.round(Number(note.pitch) || 0) % 12) + 12) % 12}|${(Number(note.startBeat) || 0).toFixed(4)}`;
+        const full = fullByKey.get(key);
+        if (!(full > note.durationBeat)) return;
+        const limit = index + 1 < sorted.length ? sorted[index + 1].startBeat - note.startBeat : Infinity;
+        const restored = Math.min(full, limit);
+        if (restored > note.durationBeat + 1e-7) note.durationBeat = Number(restored.toFixed(6));
+      });
     }
+    return voices;
+  }
+
+  function splitMidiGroupIntoVoicesRaw(group, options = {}) {
     const notes = group?.notes || [];
     const quantizeUnit = 4 / (Number(options.quantizeDivision) === 32 ? 32 : 64);
     if (!isMidiGroupDrums(group)) {
@@ -25194,7 +25222,7 @@
     for (let index = 0; index < monophonic.length; index += 1) {
       const candidate = monophonic[index];
       const next = monophonic[index + 1] || null;
-      let durationBeat = capMabiSustainBeat(candidate.startBeat, candidate.durationBeat);   // MABI_MAX_SUSTAIN
+      let durationBeat = candidate.durationBeat;
       if (next && next.startBeat < candidate.startBeat + durationBeat - 1e-7) {
         const available = next.startBeat - candidate.startBeat;
         if (available < CONFIG.minimumNoteBeat - 1e-7) continue;

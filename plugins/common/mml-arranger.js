@@ -536,7 +536,9 @@ function arrangeSource(src0, opt) {
   for (const n of src.notes) {
     if (n.ch !== 9 && n.v < 30 && n.e - n.s <= div / 8) continue;    // 잡음성 음 (32분음표 이하로 짧고 약한 음)
     let a = q(n.s), b = q(n.e); if (b <= a) b = a + G;
-    qn.push({ s: a, e: b, p: n.p, v: n.v, ch: n.ch, oe: b, dup: 1 });
+    // n.fe: 판단용으로 줄이기 전의 원래 끝(MABI_MAX_SUSTAIN). 마지막 단계에서 다음 음 시작 전까지 이 길이로 되살린다.
+    const ob = n.fe != null ? Math.max(b, q(n.fe)) : b;
+    qn.push({ s: a, e: b, p: n.p, v: n.v, ch: n.ch, oe: ob, dup: 1 });
   }
   const drumNotes = qn.filter(n => n.ch === 9), pitched = qn.filter(n => n.ch !== 9);
 
@@ -557,7 +559,7 @@ function arrangeSource(src0, opt) {
     if (!o) { mm.set(k, n); continue; }
     const pref = x => n.p < 55 ? chF[x.ch].bass : chF[x.ch].lead;
     if (pref(n) > pref(o)) o.ch = n.ch;
-    o.e = Math.max(o.e, n.e); o.oe = o.e; o.v = Math.max(o.v, n.v); o.dup++;
+    o.e = Math.max(o.e, n.e); o.oe = Math.max(o.oe || 0, n.oe || 0, o.e); o.v = Math.max(o.v, n.v); o.dup++;
   }
   const all = [...mm.values()].sort((a, b) => a.s - b.s || b.p - a.p);
   all.forEach((n, i) => { n.id = i; });

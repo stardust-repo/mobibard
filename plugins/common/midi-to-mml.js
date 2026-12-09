@@ -714,18 +714,32 @@
       pos = nextGrid; bpm = tempos[i].bpm; i++;
     }
   }
-  // 격자 노트: 3초를 넘는 음은 3초 지점(격자 단위로 내림)에서 자른다. 자른 뒤 빈자리는 다른 음이 쓸 수 있다.
+  // 격자 노트: 채널 배정 동안만 3초를 넘는 음을 3초 지점(격자 단위로 내림)까지로 본다. 그 뒤는 다른 음이 들어올 수 있는 빈자리로 친다.
+  // 원래 끝은 fullEndGrid에 두고, 배정이 끝나면 restoreSustainCappedVoices가 다음 음 시작 전까지 원래 길이를 되살린다(소리 길이는 그대로).
   function capGridNotesSustain(notes, tempoEvents, step = 1) {
     const tempos = normalizeGridTempos(tempoEvents || []);
     const unit = Math.max(1, Math.round(Number(step) || 1));
     let capped = 0;
     for (const n of notes || []) {
       const cap = n.startGrid + Math.max(unit, Math.floor((sustainCapGrid(n.startGrid, tempos) - n.startGrid + 1e-6) / unit) * unit);
-      if (n.endGrid > cap) { n.endGrid = cap; if ("durGrid" in n) n.durGrid = cap - n.startGrid; capped++; }
+      if (n.endGrid > cap) { n.fullEndGrid = n.endGrid; n.endGrid = cap; if ("durGrid" in n) n.durGrid = cap - n.startGrid; capped++; }
     }
     return capped;
   }
-  // 틱 노트({s, e}): tempos = [[틱, 4분음표당 마이크로초], ...]
+  // 배정이 끝난 채널: 판단용으로 줄였던 음을 원래 길이로 되돌리되, 같은 채널의 다음 음 시작을 넘지 않는다.
+  function restoreSustainCappedVoices(voices) {
+    for (const voice of voices || []) {
+      const sorted = voice.slice().sort((a, b) => a.startGrid - b.startGrid || a.endGrid - b.endGrid);
+      sorted.forEach((n, i) => {
+        if (!(n.fullEndGrid > n.endGrid)) return;
+        const limit = i + 1 < sorted.length ? sorted[i + 1].startGrid : Infinity;
+        const end = Math.min(n.fullEndGrid, limit);
+        if (end > n.endGrid) { n.endGrid = end; if ("durGrid" in n) n.durGrid = end - n.startGrid; }
+      });
+    }
+  }
+  // 틱 노트({s, e}): tempos = [[틱, 4분음표당 마이크로초], ...]. 편곡 엔진 판단용으로만 e를 줄이고 원래 끝은 fe에 둔다
+  // (엔진이 마지막에 다음 음 시작 전까지 fe로 되살린다).
   function capTickNotesSustain(notes, tempos, ppq) {
     const list = (tempos || []).slice().sort((a, b) => a[0] - b[0]);
     if (!list.length || list[0][0] > 0) list.unshift([0, 500000]);
@@ -744,7 +758,7 @@
         remain -= (next - pos) * secPerTick;
         pos = next; mpqn = list[i][1]; i++;
       }
-      if (n.e > cap) n.e = Math.max(n.s + 1, Math.floor(cap));
+      if (n.e > cap) { n.fe = n.e; n.e = Math.max(n.s + 1, Math.floor(cap)); }
     }
   }
   // 슬러 묶음이 첫 음 시작부터 지금 위치까지 3초에 닿았는가(닿았으면 다음 음을 &로 잇지 않는다)
@@ -855,7 +869,7 @@
       .filter(Boolean);
 
     if (!rawNotes.length) throw new Error(tr("midi.err_selected_no_notes"));
-    // MABI_MAX_SUSTAIN: 채널에 나눠 담기 전에 3초를 넘는 음을 잘라 둔다(그 뒤로는 다른 음이 그 자리를 쓸 수 있다).
+    // MABI_MAX_SUSTAIN: 채널에 나눠 담는 동안만 3초를 넘는 음을 3초까지로 본다(그 뒤로는 다른 음이 그 자리를 쓸 수 있다).
     capGridNotesSustain(rawNotes, tempoGridEvents, gridStep);
 
     // Player 메뉴얼 모드(options.smartAuto): 신형 노트 분류기로 음마다 주선율/대선율/베이스/화음을 표시하고,
@@ -878,6 +892,7 @@
       ignorableOverlapGrid: Math.max(IGNORABLE_OVERLAP_GRID, gridStep)
     });
     const { voices, skipped, placed, overlapMerged } = assignment;
+    restoreSustainCappedVoices(voices);   // 소리 길이는 원래대로(다음 음 전까지)
     // 채널별 후처리: 이 채널의 양자화(없으면 전체 값)가 기준보다 굵으면 다시 맞추고, 켜 둔 유형의 자동 슬러를 붙인다.
     const slurStats = [];
     voices.forEach((v, i) => {
@@ -1079,7 +1094,7 @@
     const tempos = normalizeMidiTempos(midi.tempoEvents)
       .map(t => [Math.max(0, Math.round(t.tick || 0)), Math.max(1, Math.round(Number(t.mpqn) || 60000000 / (Number(t.bpm) || 120)))]);
     if (!tempos.length) tempos.push([0, 500000]);
-    // MABI_MAX_SUSTAIN: 편곡 엔진이 채널을 나누기 전에 3초를 넘는 음을 잘라 둔다.
+    // MABI_MAX_SUSTAIN: 편곡 엔진이 채널을 나누는 동안만 3초를 넘는 음을 3초까지로 본다(끝에서 원래 길이로 되살린다).
     capTickNotesSustain(notes, tempos, ppq);
     const tsigs = (midi.timeSignatures || []).map(ts => [Math.max(0, ts.tick || 0), ts.numerator || 4, ts.denominator || 4]);
     let result;
@@ -1998,7 +2013,7 @@
     const tempos = normalizeMidiTempos(midi.tempoEvents)
       .map(t => [Math.max(0, Math.round(t.tick || 0)), Math.max(1, Math.round(Number(t.mpqn) || 60000000 / (Number(t.bpm) || 120)))]);
     if (!tempos.length) tempos.push([0, 500000]);
-    // MABI_MAX_SUSTAIN: 편곡 엔진이 채널을 나누기 전에 3초를 넘는 음을 잘라 둔다.
+    // MABI_MAX_SUSTAIN: 편곡 엔진이 채널을 나누는 동안만 3초를 넘는 음을 3초까지로 본다(끝에서 원래 길이로 되살린다).
     capTickNotesSustain(notes, tempos, ppq);
     const tsigs = (midi.timeSignatures || []).map(ts => [Math.max(0, ts.tick || 0), ts.numerator || 4, ts.denominator || 4]);
 
