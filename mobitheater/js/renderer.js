@@ -334,8 +334,8 @@
     }
     let vp = null, eye = [0, 0, 0], laneTop = 20, unitsPerSec = 8, tilt = [1, 0];
     let lookahead = 2.6;
-    // 플레이 방식: "keys" = 위에서 떨어지는 노트, "stage" · "pianist" · "organ" = 3D 장면(각각 별도 모듈)
-    const STYLES = ["keys", "stage", "pianist", "organ"];
+    // 플레이 방식: "keys" = 위에서 떨어지는 노트, "stage" · "pianist" · "organ" · "foto" = 3D 장면(각각 별도 모듈)
+    const STYLES = ["keys", "stage", "pianist", "organ", "foto"];
     let style = STYLES.includes(options.style) ? options.style : "keys";
     // 오케스트라 스테이지(stage.js): 같은 WebGL 컨텍스트를 나눠 쓴다. 처음 고를 때 만든다.
     let stageSys = null, rawNotes = [];
@@ -355,6 +355,15 @@
       catch (err) { console.error(err); organSys = null; return null; }
       organSys.setNotes(rawNotes);
       return organSys;
+    }
+    // 포토플레이어(fotoplayer.js): 같은 WebGL 컨텍스트를 나눠 쓴다. 처음 고를 때 만든다.
+    let fotoSys = null;
+    function ensureFoto() {
+      if (fotoSys || !window.MobiTheaterFoto) return fotoSys;
+      try { fotoSys = window.MobiTheaterFoto.create(gl, { partColor: p => partColor(p) }); }
+      catch (err) { console.error(err); fotoSys = null; return null; }
+      fotoSys.setNotes(rawNotes);
+      return fotoSys;
     }
     function ensurePianist() {
       if (pianistSys || !window.MobiTheaterPianist) return pianistSys;
@@ -414,6 +423,7 @@
       stageSys?.setNotes(notes);
       pianistSys?.setNotes(notes);
       organSys?.setNotes(notes);
+      fotoSys?.setNotes(notes);
       setRange(notes.length ? mn : NaN, notes.length ? mx : NaN);
       particles.length = 0; keyPress.clear(); prevTime = null;
       perf.pending = true;   // 새 곡: 연주를 시작하면 해상도를 다시 평가한다
@@ -434,6 +444,7 @@
       if (style === "stage") { if (ensureStage()) stageSys.layout(width, height, orbit); vp = vp || I_VP; return; }
       if (style === "pianist") { if (ensurePianist()) pianistSys.layout(width, height, orbit); vp = vp || I_VP; return; }
       if (style === "organ") { if (ensureOrgan()) organSys.layout(width, height, orbit); vp = vp || I_VP; return; }
+      if (style === "foto") { if (ensureFoto()) fotoSys.layout(width, height, orbit); vp = vp || I_VP; return; }
       const fov = 30 * Math.PI / 180;
       const cx = nWhite / 2;
       const elev = 26 * Math.PI / 180;
@@ -507,6 +518,7 @@
       if (style === "stage" && ensureStage()) { stageSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
       if (style === "pianist" && ensurePianist()) { pianistSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
       if (style === "organ" && ensureOrgan()) { organSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
+      if (style === "foto" && ensureFoto()) { fotoSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
 
       // ---- 노트 · 눌린 건반 ----
       let qi = 0;
