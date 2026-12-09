@@ -199,9 +199,12 @@
       if (chainStart < 0) chainStart = i;
       const first = seq[chainStart];
       const next = seq[i + 1];
+      // options.sustainBlocked(첫 음 시작, 지금 음 끝, 다음 음 시작, 다음 음 끝): 이어 온 길이가 게임 최대 지속(T120 L1+L2, 3초)에 닿았거나
+      //   다음 음이 그 3초 안에서 절반도 못 울리면 더 잇지 않는다.
       const ok = canSlur(first.midi, next.midi)
         && Math.abs(next.velocity - first.velocity) <= MAX_VEL_DIFF
-        && next.endGrid - first.startGrid <= MAX_CHAIN_GRID;
+        && next.endGrid - first.startGrid <= MAX_CHAIN_GRID
+        && !(typeof options.sustainBlocked === "function" && options.sustainBlocked(first.startGrid, seq[i].endGrid, next.startGrid, next.endGrid));
       if (!ok) { chainStart = -1; continue; }
       if (!next.slur) stats.linked++;
       next.slur = true;

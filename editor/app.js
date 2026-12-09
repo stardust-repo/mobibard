@@ -17205,6 +17205,54 @@
   //  channelSpecs: [{ role: "auto"|"high"|"low", overlapMergeMode: "all"|"half"|"none" }]
   //  반환: { voices: [[{ item, startBeat, durationBeat }]], skipped, overlapMerged }
   // 분류기는 MIDI 채널(0~15, 9번은 드럼)별 성격을 보므로, 모으는 원본 채널 순번을 드럼 번호를 피해 채널 번호로 바꿉니다.
+  // ---- MABI_MAX_SUSTAIN(utils.js 참고, 마비노기 규칙일 때만) ----
+  // 게임은 T120 L1 + L2(3초) 지점에서 모든 악기를 release하므로, 분류기(채널 나누기 · 모으기)는 한 음을 3초까지만 살리고
+  // MML 내보내기의 슬러(&)는 이어 온 길이가 3초에 닿으면 더 잇지 않는다.
+  function isMabiSustainRuleActive() {
+    return Boolean(window.MabiUtils?.isMabinogiMmlRule?.());
+  }
+  function getMabiSustainSeconds() {
+    return Number(window.MabiUtils?.MABI_MAX_SUSTAIN_SECONDS) || 3;
+  }
+  // startBeat에서 3초가 지나는 박 위치(템포 변화 반영). tempos: [{ beat, bpm }]
+  function getMabiSustainEndBeat(startBeat, tempos = getSortedTempos()) {
+    const list = (tempos || []).filter((tempo) => Number.isFinite(Number(tempo?.beat)) && Number(tempo?.bpm) > 0)
+      .map((tempo) => ({ beat: Number(tempo.beat), bpm: Number(tempo.bpm) }))
+      .sort((left, right) => left.beat - right.beat);
+    let remain = getMabiSustainSeconds();
+    let pos = Number(startBeat) || 0;
+    let index = 0;
+    let bpm = list[0]?.bpm || 120;
+    while (index < list.length && list[index].beat <= pos + 1e-9) { bpm = list[index].bpm; index += 1; }
+    for (;;) {
+      const secondsPerBeat = 60 / bpm;
+      const next = index < list.length ? list[index].beat : Infinity;
+      const reach = pos + remain / secondsPerBeat;
+      if (reach <= next + 1e-9) return reach;
+      remain -= (next - pos) * secondsPerBeat;
+      pos = next; bpm = list[index].bpm; index += 1;
+    }
+  }
+  // 마비노기 규칙이면 3초를 넘는 길이를 3초(최소 노트 단위로 내림)까지 줄인다.
+  function capMabiSustainBeat(startBeat, durationBeat, tempos) {
+    const duration = Number(durationBeat) || 0;
+    if (!isMabiSustainRuleActive()) return duration;
+    const unit = CONFIG.minimumNoteBeat;
+    const limit = Math.max(unit, Math.floor((getMabiSustainEndBeat(startBeat, tempos) - startBeat + 1e-7) / unit) * unit);
+    return duration > limit + 1e-7 ? Number(limit.toFixed(6)) : duration;
+  }
+  // 슬러로 잇지 말아야 하는가(마비노기 규칙일 때만): 묶음 첫 음 시작부터 이 음 시작까지 이미 3초에 닿았거나,
+  // 이 음을 이으면 3초를 넘는데 3초 범위 안에서 울리는 부분이 이 음 길이의 50% 미만일 때
+  function isMabiSlurSustainBlocked(chainStartBeat, startBeat, endBeat) {
+    if (!isMabiSustainRuleActive() || !Number.isFinite(chainStartBeat)) return false;
+    const limit = beatToSeconds(chainStartBeat) + getMabiSustainSeconds();
+    const start = beatToSeconds(startBeat);
+    if (start >= limit - 1e-6) return true;
+    const end = beatToSeconds(endBeat);
+    if (end <= limit + 1e-6 || end <= start) return false;
+    return (limit - start) / (end - start) < 0.5 - 1e-9;
+  }
+
   function toArrangerSourceChannel(index) {
     const channel = Math.max(0, Math.round(Number(index) || 0)) % 15;
     return channel >= 9 ? channel + 1 : channel;
@@ -17220,7 +17268,9 @@
     let nextId = 1;
     for (const item of items || []) {
       const startGrid = Math.max(0, Math.round((Number(item.startBeat) || 0) / GRID_BEAT));
-      const durGrid = Math.max(minGrid, Math.round((Number(item.durationBeat) || CONFIG.minimumNoteBeat) / GRID_BEAT));
+      const fullDurGrid = Math.max(minGrid, Math.round((Number(item.durationBeat) || CONFIG.minimumNoteBeat) / GRID_BEAT));
+      // MABI_MAX_SUSTAIN: 3초를 넘는 음은 3초까지만 자리를 차지한다(뒤로는 다른 음이 들어올 수 있다).
+      const durGrid = Math.max(minGrid, Math.min(fullDurGrid, Math.floor(capMabiSustainBeat(Number(item.startBeat) || 0, fullDurGrid * GRID_BEAT) / GRID_BEAT + 1e-6)));
       const velocity = Math.max(1, Math.min(127, Math.round(Number(item.velocity) || 100)));
       const midi = clamp(Math.round(Number(item.pitch) || 60), 0, 127);
       const choiceId = `allow:${(item.allowed || []).join(",")}`;
@@ -17238,7 +17288,7 @@
         program: Number.isFinite(item.program) ? item.program : undefined,
       };
       best.set(dedupeKey, gridNote);
-      lookup.set(id, { item, gridNote, originalEndGrid: gridNote.endGrid });
+      lookup.set(id, { item, gridNote, originalEndGrid: startGrid + fullDurGrid });
     }
     const gridNotes = [...best.values()].sort((a, b) => a.startGrid - b.startGrid || b.midi - a.midi || b.velocity - a.velocity);
     const choiceByChannel = channelSpecs.map(() => []);
@@ -17281,7 +17331,7 @@
   function overwriteEditorChannelsFromMidiDocument(parsed) {
     const descriptors = [];
     for (const group of parsed.groups || []) {
-      const voices = splitMidiGroupIntoVoices(group, { arrange: true, quantizeDivision: parsed?.quantizeDivision, timeSignatures: parsed?.timeSignatures });
+      const voices = splitMidiGroupIntoVoices(group, { arrange: true, quantizeDivision: parsed?.quantizeDivision, timeSignatures: parsed?.timeSignatures, tempos: parsed?.tempoEvents });
       voices.forEach((notes, voiceIndex) => {
         descriptors.push({
           name: isMidiGroupDrums(group) ? (`Ch10 · ${getDrumVoiceRoleName(notes)}`) : (voices.length > 1 ? `${group.name} ${voiceIndex + 1}` : group.name),
@@ -17440,6 +17490,7 @@
         overlapToleranceBeat,
         quantizeDivision: parsed?.quantizeDivision,
         timeSignatures: parsed?.timeSignatures,
+        tempos: parsed?.tempoEvents,
         maxChannels: maxChannelsPerInstrument,
       });
       if (voices.limited) {
@@ -18266,6 +18317,14 @@
   // 그 밖의 악기는 options.arrange가 켜져 있으면 신형 분류기가 악기별 채널 수에 맞춰 자동으로 정리합니다.
   // 꺼져 있거나(MIDI 입력 기록·옛 프로젝트 복원처럼 원본 그대로 둬야 할 때) 분류기를 못 쓸 때는 겹치지 않게 나누는 기본 방식을 씁니다.
   function splitMidiGroupIntoVoices(group, options = {}) {
+    // MABI_MAX_SUSTAIN: 마비노기 규칙이면 나누기 전에 3초를 넘는 음을 잘라 둔다(options.tempos = 원본 템포, 없으면 지금 템포).
+    if (isMabiSustainRuleActive() && group?.notes?.length) {
+      const tempos = Array.isArray(options.tempos) && options.tempos.length ? options.tempos : getSortedTempos();
+      group = { ...group, notes: group.notes.map((note) => {
+        const durationBeat = capMabiSustainBeat(Number(note.startBeat) || 0, Number(note.durationBeat) || 0, tempos);
+        return durationBeat === Number(note.durationBeat) ? note : { ...note, durationBeat };
+      }) };
+    }
     const notes = group?.notes || [];
     const quantizeUnit = 4 / (Number(options.quantizeDivision) === 32 ? 32 : 64);
     if (!isMidiGroupDrums(group)) {
@@ -18348,7 +18407,7 @@
         hueByInstrument.set(instrumentKey, getMidiGroupHue(group, sourceIndex));
       }
       const copyHue = hueByInstrument.get(instrumentKey);
-      const voices = splitMidiGroupIntoVoices(group, { arrange: true, quantizeDivision: document?.quantizeDivision, timeSignatures: document?.timeSignatures });
+      const voices = splitMidiGroupIntoVoices(group, { arrange: true, quantizeDivision: document?.quantizeDivision, timeSignatures: document?.timeSignatures, tempos: document?.tempoEvents });
       voices.forEach((voiceNotes, voiceIndex) => {
         if (!voiceNotes.length) return;
         const channel = makeEditorChannelFromMidiVoice(group, voiceNotes, {
@@ -25135,7 +25194,7 @@
     for (let index = 0; index < monophonic.length; index += 1) {
       const candidate = monophonic[index];
       const next = monophonic[index + 1] || null;
-      let durationBeat = candidate.durationBeat;
+      let durationBeat = capMabiSustainBeat(candidate.startBeat, candidate.durationBeat);   // MABI_MAX_SUSTAIN
       if (next && next.startBeat < candidate.startBeat + durationBeat - 1e-7) {
         const available = next.startBeat - candidate.startBeat;
         if (available < CONFIG.minimumNoteBeat - 1e-7) continue;
@@ -28969,6 +29028,7 @@
     let velocity = null;
     let previousNote = null;
     let chainStartPitch = null;
+    let chainStartBeat = null;
     let inSlurChain = false;
     const output = [];
     for (const note of notes) {
@@ -28980,9 +29040,11 @@
       // 슬러: 앞 음에 바로 붙어 있고 음높이가 다른 음은 & 로 이어서 내보낸다(내보내기 옵션으로 생략 가능).
       // SLUR_WINDOW_RULE(임시, utils.js 참고): 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서만 음 이름으로 정해지므로, 창을 벗어나면 슬러를 끊는다.
       // 이어진 음에는 o·v를 쓰지 않는다(게임이 이어진 동안은 무시하므로 상태도 바꾸지 않는다).
+      // MABI_MAX_SUSTAIN: 마비노기 규칙이면 슬러로 이어 온 길이가 3초에 닿았거나 이 음이 3초 안에서 절반도 못 울리면 잇지 않는다.
       const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat)
         && chainStartPitch != null
-        && window.MabiUtils.canSlurMidi(chainStartPitch, note.pitch);
+        && window.MabiUtils.canSlurMidi(chainStartPitch, note.pitch)
+        && !isMabiSlurSustainBlocked(chainStartBeat, startBeat, endBeat);
       if (startBeat > cursorBeat + 1e-7) {
         output.push(...beatLengthToMmlTokens(startBeat - cursorBeat, "r"));
       }
@@ -28999,6 +29061,7 @@
         continue;
       }
       chainStartPitch = note.pitch;
+      chainStartBeat = startBeat;
       if (inSlurChain) {
         // 슬러가 끝난 뒤 새로 시작하는 음에는 o·v를 반드시 다시 쓴다.
         octave = null;
@@ -30118,6 +30181,7 @@
     let velocity = null;
     let previousNote = null;
     let chainStartPitch = null;
+    let chainStartBeat = null;
     let inSlurChain = false;
 
     const emitTempoEventsThrough = (targetBeat) => {
@@ -30146,14 +30210,15 @@
       // 이어진 음에는 o·v를 쓰지 않고, 슬러가 끝난 뒤 새로 시작하는 음에는 o·v를 반드시 다시 쓴다.
       const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat)
         && chainStartPitch != null
-        && window.MabiUtils.canSlurMidi(chainStartPitch, note.pitch);
+        && window.MabiUtils.canSlurMidi(chainStartPitch, note.pitch)
+        && !isMabiSlurSustainBlocked(chainStartBeat, startBeat, noteEndBeat);   // MABI_MAX_SUSTAIN
       previousNote = note;
       emitTempoEventsThrough(startBeat);
 
       if (slurredFromPrevious && window.MabiUtils.isMabinogiMmlRule()) {
         inSlurChain = true;
       } else {
-        if (!slurredFromPrevious) chainStartPitch = note.pitch;
+        if (!slurredFromPrevious) { chainStartPitch = note.pitch; chainStartBeat = startBeat; }
         else output.push("&"); // 스탠다드 규칙: & 뒤에 제 o·v를 쓴다.
         if (inSlurChain) {
           octave = null;

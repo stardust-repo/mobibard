@@ -696,6 +696,75 @@
     };
   }
 
+  // ---- MABI_MAX_SUSTAIN(utils.js 참고): 한 음은 T120 L1 + L2(3초)까지만 살린다 ----
+  const maxSustainSeconds = () => Number(window.MabiUtils?.MABI_MAX_SUSTAIN_SECONDS) || 3;
+  // startGrid에서 3초가 지나는 격자 위치(템포 변화 반영). tempos = normalizeGridTempos 결과.
+  function sustainCapGrid(startGrid, tempos) {
+    let remain = maxSustainSeconds();
+    let pos = startGrid;
+    let i = 0;
+    let bpm = tempos[0]?.bpm || 120;
+    while (i < tempos.length && tempos[i].grid <= pos) { bpm = tempos[i].bpm; i++; }
+    for (;;) {
+      const secPerGrid = 60 / bpm / 16;
+      const nextGrid = i < tempos.length ? tempos[i].grid : Infinity;
+      const reach = pos + remain / secPerGrid;
+      if (reach <= nextGrid) return reach;
+      remain -= (nextGrid - pos) * secPerGrid;
+      pos = nextGrid; bpm = tempos[i].bpm; i++;
+    }
+  }
+  // 격자 노트: 3초를 넘는 음은 3초 지점(격자 단위로 내림)에서 자른다. 자른 뒤 빈자리는 다른 음이 쓸 수 있다.
+  function capGridNotesSustain(notes, tempoEvents, step = 1) {
+    const tempos = normalizeGridTempos(tempoEvents || []);
+    const unit = Math.max(1, Math.round(Number(step) || 1));
+    let capped = 0;
+    for (const n of notes || []) {
+      const cap = n.startGrid + Math.max(unit, Math.floor((sustainCapGrid(n.startGrid, tempos) - n.startGrid + 1e-6) / unit) * unit);
+      if (n.endGrid > cap) { n.endGrid = cap; if ("durGrid" in n) n.durGrid = cap - n.startGrid; capped++; }
+    }
+    return capped;
+  }
+  // 틱 노트({s, e}): tempos = [[틱, 4분음표당 마이크로초], ...]
+  function capTickNotesSustain(notes, tempos, ppq) {
+    const list = (tempos || []).slice().sort((a, b) => a[0] - b[0]);
+    if (!list.length || list[0][0] > 0) list.unshift([0, 500000]);
+    for (const n of notes || []) {
+      let remain = maxSustainSeconds();
+      let pos = n.s;
+      let i = 0;
+      let mpqn = list[0][1];
+      while (i < list.length && list[i][0] <= pos) { mpqn = list[i][1]; i++; }
+      let cap;
+      for (;;) {
+        const secPerTick = mpqn / 1e6 / ppq;
+        const next = i < list.length ? list[i][0] : Infinity;
+        const reach = pos + remain / secPerTick;
+        if (reach <= next) { cap = reach; break; }
+        remain -= (next - pos) * secPerTick;
+        pos = next; mpqn = list[i][1]; i++;
+      }
+      if (n.e > cap) n.e = Math.max(n.s + 1, Math.floor(cap));
+    }
+  }
+  // 슬러 묶음이 첫 음 시작부터 지금 위치까지 3초에 닿았는가(닿았으면 다음 음을 &로 잇지 않는다)
+  function sustainReached(fromGrid, toGrid, tempoEvents) {
+    return gridToSeconds(toGrid, tempoEvents) - gridToSeconds(fromGrid, tempoEvents) >= maxSustainSeconds() - 1e-6;
+  }
+  // 다음 음을 이으면 3초를 넘는 경우: 그 음이 3초 범위(묶음 첫 음 시작부터) 안에서 울리는 부분이 음 길이의 50% 미만이면 잇지 않는다.
+  function slurOverflowTooShort(chainStartGrid, nextStartGrid, nextEndGrid, tempoEvents) {
+    const limit = gridToSeconds(chainStartGrid, tempoEvents) + maxSustainSeconds();
+    const start = gridToSeconds(nextStartGrid, tempoEvents);
+    const end = gridToSeconds(nextEndGrid, tempoEvents);
+    if (end <= limit + 1e-6 || end <= start) return false;
+    return Math.max(0, limit - start) / (end - start) < 0.5 - 1e-9;
+  }
+  // 슬러로 잇지 말아야 하는가: 이미 3초에 닿았거나, 다음 음이 3초 안에서 절반도 못 울릴 때
+  function slurSustainBlocked(chainStartGrid, currentEndGrid, nextStartGrid, nextEndGrid, tempoEvents) {
+    return sustainReached(chainStartGrid, currentEndGrid, tempoEvents)
+      || slurOverflowTooShort(chainStartGrid, nextStartGrid, nextEndGrid, tempoEvents);
+  }
+
   function gridToSeconds(grid, tempoEvents) {
     const target = Math.max(0, Math.round(Number(grid) || 0));
     const events = normalizeGridTempos(tempoEvents || []);
@@ -786,6 +855,8 @@
       .filter(Boolean);
 
     if (!rawNotes.length) throw new Error(tr("midi.err_selected_no_notes"));
+    // MABI_MAX_SUSTAIN: 채널에 나눠 담기 전에 3초를 넘는 음을 잘라 둔다(그 뒤로는 다른 음이 그 자리를 쓸 수 있다).
+    capGridNotesSustain(rawNotes, tempoGridEvents, gridStep);
 
     // Player 메뉴얼 모드(options.smartAuto): 신형 노트 분류기로 음마다 주선율/대선율/베이스/화음을 표시하고,
     // "자동" 노트 배치 채널이 맡을 역할과 "자동" 겹침 병합 판단에 쓴다. 다른 호출(에디터 등)은 예전 그대로다.
@@ -815,10 +886,10 @@
       const step = division === 16 ? 4 : division === 32 ? 2 : 1;
       if (step > gridStep) requantizeVoiceNotes(v, step);
       const slurTypes = cfg.slurTypes?.length ? cfg.slurTypes : channelSlurList[i];
-      slurStats[i] = slurTypes?.length && window.MabiAutoSlur && !v.some(n => n.isBeat) ? window.MabiAutoSlur.apply(v, slurTypes) : null;
+      slurStats[i] = slurTypes?.length && window.MabiAutoSlur && !v.some(n => n.isBeat) ? window.MabiAutoSlur.apply(v, slurTypes, { sustainBlocked: (first, curEnd, nextStart, nextEnd) => slurSustainBlocked(first, curEnd, nextStart, nextEnd, tempoGridEvents) }) : null;
     });
     const finalEndGrid = Math.max(maxEndGrid, ...voices.flatMap(v => v.map(n => n.endGrid || 0)), 0);
-    let parts = voices.map((v, i) => voiceToMml64(v, i === 0 ? tempoGridEvents : [], i === 0 ? finalEndGrid : 0));
+    let parts = voices.map((v, i) => voiceToMml64(v, i === 0 ? tempoGridEvents : [], i === 0 ? finalEndGrid : 0, tempoGridEvents));
     // 채널별 볼륨 간소화: 전체를 같은 규칙으로 간소화한 뒤 켠 채널의 결과만 가져온다.
     if (exportChannels.some(ch => ch.volumeSimplify) && window.MabiOptimizer?.simplifyVolumesMml) {
       const simplified = window.MabiOptimizer.simplifyVolumesMml(`MML@${parts.join(",")};`, { partCount: Math.max(1, Math.min(6, parts.length)), maxDelta: 1 });
@@ -1008,6 +1079,8 @@
     const tempos = normalizeMidiTempos(midi.tempoEvents)
       .map(t => [Math.max(0, Math.round(t.tick || 0)), Math.max(1, Math.round(Number(t.mpqn) || 60000000 / (Number(t.bpm) || 120)))]);
     if (!tempos.length) tempos.push([0, 500000]);
+    // MABI_MAX_SUSTAIN: 편곡 엔진이 채널을 나누기 전에 3초를 넘는 음을 잘라 둔다.
+    capTickNotesSustain(notes, tempos, ppq);
     const tsigs = (midi.timeSignatures || []).map(ts => [Math.max(0, ts.tick || 0), ts.numerator || 4, ts.denominator || 4]);
     let result;
     try {
@@ -1726,7 +1799,8 @@
     return 0;
   }
 
-  function voiceToMml64(notes, tempoEvents = [], finalGrid = 0) {
+  // sustainTempos: 슬러 길이(3초) 판단용 템포. 템포 명령은 첫 채널에만 쓰지만 판단은 모든 채널이 같은 템포로 한다.
+  function voiceToMml64(notes, tempoEvents = [], finalGrid = 0, sustainTempos = tempoEvents) {
     let out = "";
     let pos = 0;
     let octave = 4;
@@ -1772,12 +1846,15 @@
 
     let previousNote = null;
     let chainStartMidi = null;
+    let chainStartGrid = 0;
     let afterSlurChain = false;
     for (const n of playableNotes) {
       // SLUR_WINDOW_RULE(임시, utils.js 참고): 슬러로 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서만 음 이름으로 정해지므로 창을 벗어나면 잇지 않는다.
       // 이어진 음에는 V·O를 쓰지 않는다(게임이 이어진 동안은 무시). T는 이어진 동안에도 먹으므로 & 뒤에 둔다.
       const adjacentSlur = Boolean(n.slur) && previousNote && previousNote.midi !== n.midi && n.startGrid === pos && previousNote.endGrid === pos
-        && chainStartMidi != null && window.MabiUtils.canSlurMidi(chainStartMidi, n.midi);
+        && chainStartMidi != null && window.MabiUtils.canSlurMidi(chainStartMidi, n.midi)
+        // MABI_MAX_SUSTAIN: 슬러로 이어 온 길이가 3초에 닿았거나, 이 음이 3초 안에서 절반도 못 울리면 잇지 않고 새로 울린다.
+        && !slurSustainBlocked(chainStartGrid, pos, n.startGrid, n.endGrid, sustainTempos);
       if (n.startGrid <= pos && n.endGrid <= pos) continue;
       if (n.startGrid > pos) emitRestTo(n.startGrid);
       else {
@@ -1796,6 +1873,7 @@
         if (slurOct !== octave) { out += `O${slurOct}`; octave = slurOct; }
       } else {
         chainStartMidi = n.midi;
+        chainStartGrid = Math.max(pos, n.startGrid);
         // 슬러가 끝난 뒤 새로 시작하는 음에는 V·O를 반드시 다시 쓴다.
         if (afterSlurChain) { volume = null; octave = null; afterSlurChain = false; }
         if (n.velocity !== volume) { out += `V${n.velocity}`; volume = n.velocity; }
@@ -1920,6 +1998,8 @@
     const tempos = normalizeMidiTempos(midi.tempoEvents)
       .map(t => [Math.max(0, Math.round(t.tick || 0)), Math.max(1, Math.round(Number(t.mpqn) || 60000000 / (Number(t.bpm) || 120)))]);
     if (!tempos.length) tempos.push([0, 500000]);
+    // MABI_MAX_SUSTAIN: 편곡 엔진이 채널을 나누기 전에 3초를 넘는 음을 잘라 둔다.
+    capTickNotesSustain(notes, tempos, ppq);
     const tsigs = (midi.timeSignatures || []).map(ts => [Math.max(0, ts.tick || 0), ts.numerator || 4, ts.denominator || 4]);
 
     const channelCount = clampInt(options.channelCount ?? 3, 1, 6);
@@ -1964,20 +2044,19 @@
       const step = division === 16 ? 4 : division === 32 ? 2 : 1;
       if (step > gridStep) requantizeVoiceNotes(voice, step);
     });
-    // 채널별 자동 슬러(드럼 채널 제외)
-    const channelSlurList = normalizeChannelSlurOption(options.channelSlur);
-    const slurStats = cleanVoices.map((voice, i) => {
-      const isDrum = Boolean(voiceChannels[i]?.drum);
-      return channelSlurList[i]?.length && window.MabiAutoSlur && !isDrum ? window.MabiAutoSlur.apply(voice, channelSlurList[i]) : null;
-    });
-
     const srcTicksPerGrid = ppq / 16;
     const tempoGridEvents = normalizeGridTempos(normalizeMidiTempos(midi.tempoEvents).map(t => ({
       grid: quantizeGridValue(t.tick / srcTicksPerGrid, gridStep, 0),
       bpm: t.bpm
     })));
+    // 채널별 자동 슬러(드럼 채널 제외)
+    const channelSlurList = normalizeChannelSlurOption(options.channelSlur);
+    const slurStats = cleanVoices.map((voice, i) => {
+      const isDrum = Boolean(voiceChannels[i]?.drum);
+      return channelSlurList[i]?.length && window.MabiAutoSlur && !isDrum ? window.MabiAutoSlur.apply(voice, channelSlurList[i], { sustainBlocked: (first, curEnd, nextStart, nextEnd) => slurSustainBlocked(first, curEnd, nextStart, nextEnd, tempoGridEvents) }) : null;
+    });
     const finalEndGrid = Math.max(0, ...cleanVoices.flatMap(v => v.map(n => n.endGrid)));
-    const parts = cleanVoices.map((v, i) => voiceToMml64(v, i === 0 ? tempoGridEvents : [], i === 0 ? finalEndGrid : 0));
+    const parts = cleanVoices.map((v, i) => voiceToMml64(v, i === 0 ? tempoGridEvents : [], i === 0 ? finalEndGrid : 0, tempoGridEvents));
     const mml = `MML@${parts.join(",")};`;
     return {
       mml, parts, partCount: channelCount, warnings: warnings.concat(result.warnings || []), notices: result.notices || [],

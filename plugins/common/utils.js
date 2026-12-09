@@ -607,6 +607,9 @@
   // 예) O0C → O2C, O1D → O2D, O7F → O6F. 게임이 바뀌면 MABINOGI_SOUND_RANGE를 검색해 함께 걷어낸다.
   const MABINOGI_SOUND_MIN_MIDI = 28;
   const MABINOGI_SOUND_MAX_MIDI = 100;
+  // MABI_MAX_SUSTAIN: 게임에서는 음원의 감쇠가 더 길어도 T120 기준 L1 + L2(점온음표, 3초) 지점에서 모든 악기가 release된다.
+  // 그래서 분류기(채널 배정 · 병합)는 한 음을 이 길이까지만 살리고, 슬러(&)는 이어진 길이가 이 길이에 닿으면 더 잇지 않는다.
+  const MABI_MAX_SUSTAIN_SECONDS = 3;
   function isMabinogiSoundRange(midi) {
     const m = Number(midi);
     return mmlRule !== "mabinogi" || (m >= MABINOGI_SOUND_MIN_MIDI && m <= MABINOGI_SOUND_MAX_MIDI);
@@ -666,6 +669,7 @@
     mabinogiSoundMidi,
     MABINOGI_SOUND_MIN_MIDI,
     MABINOGI_SOUND_MAX_MIDI,
+    MABI_MAX_SUSTAIN_SECONDS,
     getMmlRule,
     setMmlRule,
     isMabinogiMmlRule,
