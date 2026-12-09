@@ -164,14 +164,15 @@
 
   // ---- 설정(노트 속도 · 시작/끝 공백) ----
   const RES_MODES = ["auto", "native", "2160", "1440", "1080", "720"];
-  const settings = { noteSpeed: 1, lead: 3, tail: 3, keys: "auto", style: "keys", orbit: null, res: "auto", camera: "fixed" };
+  const settings = { noteSpeed: 1, lead: 3, tail: 3, keys: "auto", style: "keys", orbit: null, res: "auto", camera: "auto" };
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
     if (saved && typeof saved === "object") {
       if (NOTE_SPEEDS.includes(Number(saved.noteSpeed))) settings.noteSpeed = Number(saved.noteSpeed);
       if (saved.keys === "full") settings.keys = "full";
       if (RES_MODES.includes(String(saved.res))) settings.res = String(saved.res);
-      if (saved.camera === "auto") settings.camera = "auto";
+      // 기본은 자동 연출. v3 이전에 저장된 값은 예전 기본값(고정)이 그대로 저장된 것이라 따르지 않는다.
+      if ((Number(saved.v) || 0) >= 3 && (saved.camera === "fixed" || saved.camera === "auto")) settings.camera = saved.camera;
       if (["stage", "pianist", "organ", "foto", "electone"].includes(saved.style)) settings.style = saved.style;   // 예전 3D 롤 설정은 피아노 건반으로
       if (saved.orbit && typeof saved.orbit === "object") settings.orbit = { yaw: Number(saved.orbit.yaw) || 0, pitch: Number(saved.orbit.pitch) || 0, zoom: Number(saved.orbit.zoom) || 1 };
       for (const k of ["lead", "tail"]) if (Number.isFinite(Number(saved[k]))) settings[k] = Math.max(0, Math.min(30, Number(saved[k])));
@@ -179,7 +180,7 @@
       if (!saved.v) for (const k of ["lead", "tail"]) if (settings[k] === 2) settings[k] = 3;
     }
   } catch (_) {}
-  const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ v: 2, ...settings })); } catch (_) {} };
+  const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ v: 3, ...settings })); } catch (_) {} };
 
   // 첫 노트가 '시작 공백' 초에 오고, 마지막 노트 뒤로 '끝 공백' 초가 남도록 시간축을 맞춘다(원본 노트는 raw에 둔다).
   function applyTiming(s) {
@@ -1355,7 +1356,7 @@
     els.setKeyRange.closest(".menu-row").hidden = noNotes;
     els.setNoteSpeed.closest(".menu-row").hidden = noNotes;
   }
-  // 카메라 연출: 고정(지금처럼 직접 조작) / 자동 연출(곡 흐름에 맞춰 각도를 옮겨 다닌다). 자동이어도 끌어서 시점을 덧붙일 수 있다.
+  // 카메라 연출(기본: 자동 연출): 고정(지금처럼 직접 조작) / 자동 연출(곡 흐름에 맞춰 각도를 옮겨 다닌다). 자동이어도 끌어서 시점을 덧붙일 수 있다.
   for (const [v, key] of [["fixed", "cameraFixed"], ["auto", "cameraAuto"]]) {
     const o = document.createElement("option"); o.value = v; o.textContent = t(key); els.setCamera.appendChild(o);
   }

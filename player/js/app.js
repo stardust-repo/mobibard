@@ -10494,6 +10494,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   // passive: MML 계열 소스에서 만든 가상 MIDI. 탭을 옮기거나 불러오자마자 변환하지 않고 악기 탭만 켜 둔다.
   function openMidiConvertDialog(importData, { passive = false } = {}) {
     pendingMidiImport = importData;
+    midiArrangeAutoPick = null;
     pendingMidiStartsNewSource = !passive;
     midiLastAppliedSignature = "";
     midiConvertQueued = false;
@@ -10839,6 +10840,71 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     );
   }
 
+  // "자동" 옆 괄호의 악기 이름: 지금 악기 구성(확정 전 변경 포함)으로 적용하면 "자동"이 고르게 될 악기를 보여 준다.
+  //  - 자동인 칸: 지금 구성 그대로의 결과
+  //  - 악기를 직접 고른 칸: 그 칸만 자동으로 바꿨을 때의 결과(드롭박스에서 자동을 고르면 될 악기)
+  // 구성이 바뀌면 잠시 뒤 편곡 엔진을 돌려 다시 계산하고, 선택 상자 글자만 바꾼다. 새 MIDI를 열면 비운다.
+  let midiArrangeAutoPick = null;   // { sig, ids, alt: { [채널]: 악기 id } }
+  let midiArrangeAutoPickTimer = 0;
+  function arrangeAutoPickSignature() {
+    return pendingMidiImport && pendingMidiSettings ? getMidiChannelSettingsSignature(pendingMidiSettings) : "";
+  }
+  function arrangeAutoPickLabel(channelIndex, current = "auto") {
+    const sig = arrangeAutoPickSignature();
+    if (!sig) return "";
+    if (midiArrangeAutoPick?.sig !== sig) { scheduleArrangeAutoPick(); return ""; }
+    const id = current === "auto" ? midiArrangeAutoPick.ids?.[channelIndex] : midiArrangeAutoPick.alt?.[channelIndex];
+    if (!id) return "";
+    const label = arrangeInstLabel(id);
+    return label && !label.startsWith("arrange.") ? label : "";
+  }
+  function runArrangeAutoPick(patch) {
+    try {
+      const options = collectMidiConvertOptions();
+      if (options?.manual || typeof window.MabiMidi?.arrangeMidiToMml !== "function") return null;
+      patch?.(options);
+      return window.MabiMidi.arrangeMidiToMml(pendingMidiImport.bytes, pendingMidiImport.name, options).instIds?.slice(0, 6) || null;
+    } catch (_) { return null; }
+  }
+  // 직접 고른 칸들: 하나씩 "그 칸만 자동"으로 바꿔 계산한다(구성이 다시 바뀌면 멈춘다).
+  function queueArrangeAltPicks(sig) {
+    const arrange = normalizeArrangeSettings(pendingMidiSettings?.arrange);
+    if (arrange.manual) return;
+    const jobs = [];
+    if (arrange.mainInst !== "auto") jobs.push({ channel: 0, patch: options => { options.mainInst = "auto"; } });
+    arrangeActiveRows(arrange).forEach((id, index) => {
+      if (id !== "auto") jobs.push({ channel: arrange.mainCount + index, patch: options => { if (Array.isArray(options.rows)) options.rows[index] = "auto"; } });
+    });
+    const step = () => {
+      const job = jobs.shift();
+      if (!job || midiArrangeAutoPick?.sig !== sig || arrangeAutoPickSignature() !== sig) return;
+      const ids = runArrangeAutoPick(job.patch);
+      if (midiArrangeAutoPick?.sig !== sig) return;
+      if (ids?.[job.channel]) midiArrangeAutoPick.alt[job.channel] = ids[job.channel];
+      refreshArrangeAutoPickLabels();
+      setTimeout(step, 0);
+    };
+    setTimeout(step, 0);
+  }
+  function scheduleArrangeAutoPick() {
+    clearTimeout(midiArrangeAutoPickTimer);
+    midiArrangeAutoPickTimer = setTimeout(() => {
+      const sig = arrangeAutoPickSignature();
+      if (!sig || midiArrangeAutoPick?.sig === sig) return;
+      midiArrangeAutoPick = { sig, ids: runArrangeAutoPick(null), alt: {} };
+      refreshArrangeAutoPickLabels();
+      queueArrangeAltPicks(sig);
+    }, 180);
+  }
+  function refreshArrangeAutoPickLabels() {
+    document.querySelectorAll(".wb15-arr-select[data-auto-channel]").forEach(select => {
+      const option = [...select.options].find(item => item.value === "auto");
+      if (!option) return;
+      const pick = arrangeAutoPickLabel(Number(select.dataset.autoChannel), select.value);
+      option.textContent = pick ? `${arrangeInstLabel("auto")} (${pick})` : arrangeInstLabel("auto");
+    });
+  }
+
   function arrangeInstLabel(id) {
     return id === "auto" ? i18nText("arrange.auto") : i18nText(`arrange.inst_${id}`);
   }
@@ -10868,12 +10934,15 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return group;
   }
 
-  function renderArrangeSelect(values, current, onPick, ariaLabel, isDisabled = null) {
+  function renderArrangeSelect(values, current, onPick, ariaLabel, isDisabled = null, autoChannel = null) {
     const select = document.createElement("select");
     select.className = "wb15-arr-select";
     select.setAttribute("aria-label", ariaLabel);
+    const autoPick = autoChannel == null ? "" : arrangeAutoPickLabel(autoChannel, current);
+    if (autoChannel != null) select.dataset.autoChannel = String(autoChannel);
     for (const value of values) {
-      const option = new Option(arrangeInstLabel(value), value, false, value === current);
+      const text = value === "auto" && autoPick ? `${arrangeInstLabel(value)} (${autoPick})` : arrangeInstLabel(value);
+      const option = new Option(text, value, false, value === current);
       if (isDisabled?.(value)) option.disabled = true;
       select.appendChild(option);
     }
@@ -10977,7 +11046,9 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       renderArrangeSelect(
         ["auto", ...ARRANGE_MELODIC_IDS], arrange.mainInst,
         value => updateArrangeSetting(next => { next.mainInst = value; }),
-        i18nText("arrange.main_inst")
+        i18nText("arrange.main_inst"),
+        null,
+        0
       )
     );
     mainRows.appendChild(mainRow);
@@ -11014,7 +11085,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         ["auto", ...ARRANGE_MELODIC_IDS, ...ARRANGE_DRUM_IDS], id,
         value => updateArrangeSetting(next => { next.rows[arrange.mainCount - 1 + index] = value; }),
         `${i18nText("arrange.rest_inst")} · ${label}`,
-        usedElsewhere
+        usedElsewhere,
+        channelIndex
       ));
       rowsHost.appendChild(row);
     });
@@ -12181,6 +12253,11 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       rememberSuggestedMmlSaveFileName(pendingMidiImport.name);
       googleDriveMmlFileName = "";
       rememberMidiPartSoundPreset(midiSoundPresetKeys);
+      // 적용한 변환 결과는 지금 구성의 "자동 (악기명)" 값으로 그대로 쓴다(따로 다시 계산하지 않는다).
+      if (!options?.manual && Array.isArray(result.instIds)) {
+        midiArrangeAutoPick = { sig: arrangeAutoPickSignature(), ids: result.instIds.slice(0, 6), alt: {} };
+        queueArrangeAltPicks(midiArrangeAutoPick.sig);
+      }
       const midiGroupCount = Number(pendingMidiSettings?.groups?.length || 0);
       const saved = Math.max(0, Number(normalized.saved) || 0);
       midiLastAppliedSignature = requestSignature;
@@ -12192,6 +12269,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       }
       pendingMidiStartsNewSource = false;
       const instrumentDraftPending = hasPendingMidiInstrumentChanges();
+      if (!options?.manual) renderMidiRoleList();   // 적용이 끝나면 "자동 (악기명)"을 새 결과로 보여 준다
 
       setMidiConvertBusy(false);
       try {
