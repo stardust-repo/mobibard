@@ -620,7 +620,44 @@
   }
   function canSlurMidi(startMidi, midi) { return mmlRule !== "mabinogi" || slurFoldMidi(startMidi, midi) === Number(midi); }
 
+  // DRUM_SIMPLIFY: 드럼 간소화(공용 · 플레이어와 에디터가 함께 쓴다).
+  // 드럼 채널(MIDI 드럼, 마비노기 북 · 심벌즈)은 음높이와 상관없이 같은 소리가 나므로
+  // 옥타브 코드(oN, <, >)를 모두 지우고 첫 음 앞에 o2 하나만 둔다. 음 이름 · 길이 · 쉼표 · 볼륨 · 템포는 그대로 둔다.
+  // part는 MML 한 파트(쉼표로 나뉜 한 칸, "MML@"과 ";" 없이)다.
+  const DRUM_SIMPLIFY_OCTAVE = 2;
+  function countDrumOctaveCodes(part) {
+    const text = String(part || "");
+    return (text.match(/o\s*\d+/gi) || []).length + (text.match(/[<>]/g) || []).length;
+  }
+  function simplifyDrumPartMml(part, octave = DRUM_SIMPLIFY_OCTAVE) {
+    const text = String(part || "");
+    const stripped = text.replace(/o\s*\d+/gi, "").replace(/[<>]/g, "");
+    const first = stripped.search(/[a-gn]/i);   // 첫 음(음 이름 또는 n 코드) 앞에 옥타브를 한 번만 둔다
+    if (first < 0) return stripped;
+    return `${stripped.slice(0, first)}o${Math.max(0, Math.min(8, Math.round(Number(octave) || 0)))}${stripped.slice(first)}`;
+  }
+  // 전체 MML("MML@a,b,c;")에서 drumMask[i]가 참인 파트만 간소화한다. 결과와 지운 옥타브 코드 수를 돌려준다.
+  function simplifyDrumMml(mml, drumMask, octave = DRUM_SIMPLIFY_OCTAVE) {
+    const source = String(mml || "");
+    const mask = Array.from(drumMask || []);
+    const match = source.match(/^(\s*MML\s*@)([\s\S]*?)(;?\s*)$/i);
+    if (!match || !mask.some(Boolean)) return { mml: source, removed: 0 };
+    let removed = 0;
+    const parts = match[2].split(",").map((part, index) => {
+      if (!mask[index]) return part;
+      const before = countDrumOctaveCodes(part);
+      const next = simplifyDrumPartMml(part, octave);
+      removed += Math.max(0, before - countDrumOctaveCodes(next));
+      return next;
+    });
+    return { mml: `${match[1]}${parts.join(",")}${match[3]}`, removed };
+  }
+
   root.MabiUtils = Object.freeze({
+    countDrumOctaveCodes,
+    simplifyDrumPartMml,
+    simplifyDrumMml,
+    DRUM_SIMPLIFY_OCTAVE,
     getNCodeC4Base,
     slurFoldMidi,
     canSlurMidi,

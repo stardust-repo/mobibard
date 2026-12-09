@@ -266,6 +266,7 @@ window.__MOBIBARD_LOCALES__["ko"] = {
     "ui.detail_pane": "상세 내용",
     "mml_export.summary_mode": "글자수 요약",
     "mml_export.omit_slur": "슬러(&) 생략",
+    "mml_export.drum_simplify": "드럼 간소화",
     "note.slur_connect": "슬러 이음",
     "note.slur_release": "슬러 해제",
     "note.slur_none": "이을 수 있는 인접 노트(음높이가 다른 맞닿은 노트)가 없습니다.",

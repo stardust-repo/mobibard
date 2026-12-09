@@ -266,6 +266,7 @@ window.__MOBIBARD_LOCALES__["zh-TW"] = {
     "ui.detail_pane": "詳細內容",
     "mml_export.summary_mode": "字數摘要",
     "mml_export.omit_slur": "省略連音(&)",
+    "mml_export.drum_simplify": "簡化鼓",
     "note.slur_connect": "連接連音",
     "note.slur_release": "解除連音",
     "note.slur_none": "沒有可連接的相鄰音符(音高不同)。",

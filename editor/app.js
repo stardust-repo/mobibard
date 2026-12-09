@@ -458,6 +458,7 @@
     mmlExportPanel: document.querySelector("#mmlExportPanel"),
     mmlExportSummaryMode: document.querySelector("#mmlExportSummaryMode"),
     mmlExportOmitSlur: document.querySelector("#mmlExportOmitSlur"),
+    mmlExportDrumSimplify: document.querySelector("#mmlExportDrumSimplify"),
     inlineDetailPane: document.querySelector("#inlineDetailPane"),
     channelVolumeDetail: document.querySelector("#channelVolumeDetail"),
     mmlExportDetail: document.querySelector("#mmlExportDetail"),
@@ -28949,7 +28950,20 @@
     return voices.map((voice) => voice.notes);
   }
 
-  function buildNoteVoiceMml(notes, originBeat, { applyTimelineFade = true } = {}) {
+  // 드럼 간소화(MML 내보내기 옵션): 드럼 채널 보이스에는 voice.drum 표시를 붙이고, 만든 MML에서 옥타브 코드를 지워 o2로 고정한다(공용 MabiUtils).
+  let mmlDrumSimplifyActive = false;
+  function markMmlDrumVoices(channel, voices) {
+    if (mmlDrumSimplifyActive && channel && isChannelPercussionInstrument(channel)) (voices || []).forEach((voice) => { if (voice) voice.drum = true; });
+    return voices;
+  }
+  function finishMmlDrumVoice(notes, text) {
+    return notes?.drum && text && window.MabiUtils?.simplifyDrumPartMml ? window.MabiUtils.simplifyDrumPartMml(text) : text;
+  }
+  function buildNoteVoiceMml(notes, ...rest) {
+    return finishMmlDrumVoice(notes, buildNoteVoiceMmlRaw(notes, ...rest));
+  }
+
+  function buildNoteVoiceMmlRaw(notes, originBeat, { applyTimelineFade = true } = {}) {
     let cursorBeat = originBeat;
     let octave = null;
     let velocity = null;
@@ -29022,10 +29036,13 @@
       && Math.abs(startBeat - cursorBeat) < 1e-7,
     );
   }
+  // MML 내보내기 옵션(슬러 생략 · 드럼 간소화)을 켠 채로 callback을 돈다.
   function withMmlSlurOmitted(callback) {
     const before = mmlSlurOmitActive;
+    const beforeDrum = mmlDrumSimplifyActive;
     mmlSlurOmitActive = Boolean(mmlExportOmitSlur);
-    try { return callback(); } finally { mmlSlurOmitActive = before; }
+    mmlDrumSimplifyActive = Boolean(mmlExportDrumSimplify);
+    try { return callback(); } finally { mmlSlurOmitActive = before; mmlDrumSimplifyActive = beforeDrum; }
   }
 
   function getTempoAtBeatFromCollection(beat, tempos) {
@@ -29718,7 +29735,7 @@
       startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat)),
       durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.minimumNoteBeat)),
     }));
-    const partitioned = partitionNotesIntoMmlVoices(normalized);
+    const partitioned = markMmlDrumVoices(channel, partitionNotesIntoMmlVoices(normalized));
     const channelEndBeat = normalized.reduce(
       (maximum, note) => Math.max(maximum, note.startBeat + note.durationBeat),
       0,
@@ -29763,6 +29780,9 @@
   // 내보내기 옵션: 슬러(음높이가 다른 음을 잇는 &)를 빼고 내보낸다. 저장해 둔 값을 쓴다.
   const MML_EXPORT_OMIT_SLUR_KEY = "mobibard-mml-export-omit-slur";
   let mmlExportOmitSlur = (() => { try { return localStorage.getItem(MML_EXPORT_OMIT_SLUR_KEY) === "1"; } catch { return false; } })();
+  // 내보내기 옵션: 드럼 간소화(드럼 채널의 옥타브 코드를 지우고 o2로 고정). 처음에는 꺼져 있고, 고른 값을 저장해 둔다.
+  const MML_EXPORT_DRUM_SIMPLIFY_KEY = "mobibard-mml-export-drum-simplify";
+  let mmlExportDrumSimplify = (() => { try { return localStorage.getItem(MML_EXPORT_DRUM_SIMPLIFY_KEY) === "1"; } catch { return false; } })();
 
   function formatMmlExportLengthValues(values) {
     const lengths = values.map((length) => Number(length) || 0);
@@ -29802,7 +29822,7 @@
         startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat)),
         durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.minimumNoteBeat)),
       }));
-      partitionNotesIntoMmlVoices(normalized).forEach((voice) => fullVoices.push(voice));
+      markMmlDrumVoices(channel, partitionNotesIntoMmlVoices(normalized)).forEach((voice) => fullVoices.push(voice));
     }
     if (!fullVoices.length) return "";
 
@@ -29821,6 +29841,7 @@
           durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, clippedEnd - clippedStart).toFixed(6)),
         }];
       });
+      if (voice.drum) clipped.drum = true;
       if (voiceIndex === 0 && includeTempo) return buildTempoIntegratedNoteVoiceMml(clipped, tempos, start, end);
       return clipped.length ? buildNoteVoiceMml(clipped, start) : "";
     });
@@ -30082,7 +30103,11 @@
     return tokens.length > 0;
   }
 
-  function buildTempoIntegratedNoteVoiceMml(notes, tempos, originBeat, endBeat, { applyTimelineFade = true } = {}) {
+  function buildTempoIntegratedNoteVoiceMml(notes, ...rest) {
+    return finishMmlDrumVoice(notes, buildTempoIntegratedNoteVoiceMmlRaw(notes, ...rest));
+  }
+
+  function buildTempoIntegratedNoteVoiceMmlRaw(notes, tempos, originBeat, endBeat, { applyTimelineFade = true } = {}) {
     const sortedNotes = notes.slice().sort((left, right) => left.startBeat - right.startBeat || left.pitch - right.pitch);
     const sortedTempos = tempos.slice().sort((left, right) => left.beat - right.beat);
     const tempoEvents = sortedTempos.filter((tempo) => tempo.beat > originBeat + 1e-7 && tempo.beat <= endBeat + 1e-7);
@@ -30195,7 +30220,7 @@
       return {
         channel,
         normalized,
-        voices: partitionNotesIntoMmlVoices(normalized),
+        voices: markMmlDrumVoices(channel, partitionNotesIntoMmlVoices(normalized)),
         endBeat: normalized.reduce((maximum, note) => Math.max(maximum, note.startBeat + note.durationBeat), firstBeat),
       };
     });
@@ -30247,7 +30272,7 @@
         startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat)),
         durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.minimumNoteBeat)),
       }));
-      const raw = withMmlSlurOmitted(() => partitionNotesIntoMmlVoices(normalized)
+      const raw = withMmlSlurOmitted(() => markMmlDrumVoices(channel, partitionNotesIntoMmlVoices(normalized))
         .map((voice) => buildNoteVoiceMml(voice, 0))
         .filter(Boolean));
       if (!raw.length) return;
@@ -38743,6 +38768,12 @@
       mmlExportOmitSlur = Boolean(elements.mmlExportOmitSlur.checked);
       try { localStorage.setItem(MML_EXPORT_OMIT_SLUR_KEY, mmlExportOmitSlur ? "1" : "0"); } catch {}
       // 글자 수와 복사 내용이 달라지므로 목록과 요약을 다시 만든다.
+      renderMmlExportChannelList();
+    });
+    if (elements.mmlExportDrumSimplify) elements.mmlExportDrumSimplify.checked = mmlExportDrumSimplify;
+    elements.mmlExportDrumSimplify?.addEventListener("change", () => {
+      mmlExportDrumSimplify = Boolean(elements.mmlExportDrumSimplify.checked);
+      try { localStorage.setItem(MML_EXPORT_DRUM_SIMPLIFY_KEY, mmlExportDrumSimplify ? "1" : "0"); } catch {}
       renderMmlExportChannelList();
     });
 

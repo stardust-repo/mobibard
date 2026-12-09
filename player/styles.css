@@ -10988,3 +10988,13 @@ a[class*="button"]:hover {
 .player-ui .wb16-slur-bulk { display: flex; gap: 6px; }
 .player-ui .wb16-slur-bulk-button { min-height: 28px; padding: 0 12px; border: 1px solid var(--wb4-line); border-radius: 999px; background: var(--wb4-surface); color: var(--wb4-text); font-size: 12px; font-weight: 750; cursor: pointer; }
 .player-ui .wb16-slur-bulk-button:hover { border-color: var(--wb4-accent); color: var(--wb4-accent); }
+
+/* 하위 탭 좌우 이동 버튼(시험): 양 끝에 작은 화살표, 가운데 하위 탭은 같은 폭 */
+.player-ui .wb16-subtabs.wb17-has-nav { display: flex !important; align-items: stretch; }
+.player-ui .wb16-subtabs.wb17-has-nav > .wb8-feature-tab { flex: 1 1 0; min-width: 0; }
+.player-ui .wb16-subtabs .wb17-subtab-nav {
+  flex: 0 0 28px; display: grid; place-items: center; padding: 0; border: 0; background: transparent;
+  color: var(--wb4-muted, #5c6170); font-size: 20px; font-weight: 700; line-height: 1; cursor: pointer;
+}
+.player-ui .wb16-subtabs .wb17-subtab-nav:hover:not(:disabled) { color: var(--wb4-accent); background: color-mix(in srgb, var(--wb4-accent) 8%, transparent); }
+.player-ui .wb16-subtabs .wb17-subtab-nav:disabled { opacity: .25; cursor: default; }

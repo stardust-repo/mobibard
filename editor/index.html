@@ -66,7 +66,7 @@
   document.documentElement.setAttribute("data-i18n-pending", "");
   window.__MOBIBARD_I18N_FAILSAFE__ = setTimeout(() => document.documentElement.removeAttribute("data-i18n-pending"), 3000);
   try { if (!querySelected && !storedSelected) localStorage.setItem(PREF_KEY, selected); } catch (_) {}
-  const suffix = location.protocol === "file:" ? "" : "?v=6.0.0&rev=20261209-vd2";
+  const suffix = location.protocol === "file:" ? "" : "?v=6.0.0&rev=20261209-drm1";
   const writeLocale = (language) => document.write('<script src="locale/' + FILES[language] + suffix + '"></' + 'script>');
   writeLocale(DEFAULT_LANGUAGE);
   if (selected !== DEFAULT_LANGUAGE) writeLocale(selected);
@@ -588,6 +588,7 @@
   <section class="inline-detail-section" id="mmlExportDetail" hidden>
     <label class="mml-export-summary-row"><input id="mmlExportSummaryMode" type="checkbox"/><span data-i18n="mml_export.summary_mode">글자수 요약</span></label>
     <label class="mml-export-summary-row"><input id="mmlExportOmitSlur" type="checkbox"/><span data-i18n="mml_export.omit_slur">슬러(&amp;) 생략</span></label>
+    <label class="mml-export-summary-row"><input id="mmlExportDrumSimplify" type="checkbox"/><span data-i18n="mml_export.drum_simplify">드럼 간소화</span></label>
     <div class="mml-export-copy-panel" id="mmlExportCopyPanel">
       <div class="mml-export-copy-row">
         <button data-i18n="mml_export.copy_all" disabled="" id="mmlExportCopyAllButton" type="button">전체 복사</button>
@@ -841,7 +842,7 @@
 <div class="context-menu" hidden="" id="contextMenu" role="menu"></div>
 <div aria-live="polite" class="toast" id="toast" role="status"></div>
 <script src="../plugins/common/spatial-audio.js?v=1.2.0&amp;rev=20261201-sp14"></script><script src="../plugins/common/spatial-room.js?v=1.10.0&amp;rev=20261201-sp23"></script>
-<script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261130-ovl2"></script>
+<script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261209-drm1"></script>
 <script src="../plugins/common/note-timing.js?v=1.0.0&amp;rev=20261130-ovl2"></script>
 <script src="../plugins/common/split-search.js?v=1.0.0"></script><script src="../plugins/common/mml-optimizer.js?v=5.1.0&amp;rev=20261201-ch1"></script>
 <script src="../plugins/formats/vendor/pako_inflate.min.js?v=2.1.0"></script>
@@ -895,7 +896,7 @@
 <script src="../plugins/google/firebase-analytics.js?v=5.1.0&amp;rev=20260907-i18n-ready1" type="module"></script>
 <script src="js/item-tree.js?rev=20261003-unified-tree-v1"></script>
 <script src="../plugins/ai/wave2midi/wave2midi.js?v=2.1.0&amp;rev=npu1"></script>
-<script src="app.js?v=6.0.0&amp;rev=20261209-vd4"></script>
+<script src="app.js?v=6.0.0&amp;rev=20261209-drm1"></script>
 <script src="js/account-drive.js?v=6.0.0&amp;rev=20261130-spsync1" type="module"></script>
 </body>
 </html>

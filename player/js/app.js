@@ -87,6 +87,7 @@
     pipelineCache: { sourceVersion: -1, stages: [] },
     tempoCleanCount: 0,
     volumeSimplifyCount: 0,
+    drumSimplifyCount: 0,
     tempoOverrides: [],
     copySplitCache: { mml: "", maxChars: 0, searchPercent: 0, pages: null },
     copySplitPlan: { sourceVersion: -1, maxChars: 0, searchPercent: 0, geometrySignature: "", pages: null },
@@ -123,6 +124,7 @@
       fade: { inSeconds: 0, outSeconds: 0 },
       trim: { startSeconds: 0, endSeconds: null },
       tempo: { scale: 100, simplify: true },
+      drumSimplify: true,
       volumeSimplify: true,
       volumeSimplifyChannels: [true, true, true, true, true, true],
       dynamics: { genre: "" },
@@ -912,6 +914,8 @@
       fade: state.options.fade,
       trim: state.options.trim,
       tempo: state.options.tempo,
+      drumSimplify: state.options.drumSimplify,
+      drumParts: state.options.drumSimplify ? getDrumSimplifyMask() : null,
       volumeSimplify: state.options.volumeSimplify,
       volumeSimplifyChannels: state.options.volumeSimplifyChannels,
       tempoOverrides: state.tempoOverrides,
@@ -1028,6 +1032,7 @@
         scale: Math.max(50, Math.min(200, Math.round(Number(saved.tempo?.scale) || 100))),
         simplify: saved.tempo?.simplify !== false
       },
+      drumSimplify: saved.drumSimplify !== false,
       volumeSimplify: Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels.slice(0, 6).some(Boolean) : saved.volumeSimplify === true,
       volumeSimplifyChannels: Array.from({ length: 6 }, (_, index) => Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels[index] === true : saved.volumeSimplify === true),
       dynamics: cloneDynamicsOption(saved.dynamics),
@@ -1616,6 +1621,7 @@
       }), out);
     }
 
+    if (state.options.drumSimplify && window.MabiUtils?.simplifyDrumMml) out = window.MabiUtils.simplifyDrumMml(out, getDrumSimplifyMask()).mml;
     const leadingBeats = Math.max(0, Math.round((Number(state.options.leading.beats) || 0) * 2) / 2);
     if (leadingBeats > 0 && optimizer.addLeadingSilenceMml) {
       out = resultMml(optimizer.addLeadingSilenceMml(out, { partCount: 6, beats: leadingBeats }), out);
@@ -1730,7 +1736,7 @@
     if (!force && signature === state.lastApplySignature) return;
 
     const startedAt = performance.now();
-    const transformCalls = { dynamics: 0, rest: 0, volumeFixed: 0, volume: 0, octave: 0, leading: 0, tempoClean: 0, volumeSimplify: 0, tempoScale: 0, fade: 0, tempoOverride: 0 };
+    const transformCalls = { dynamics: 0, rest: 0, volumeFixed: 0, volume: 0, octave: 0, drumSimplify: 0, leading: 0, tempoClean: 0, volumeSimplify: 0, tempoScale: 0, fade: 0, tempoOverride: 0 };
     const diagnostics = { cacheHits: 0, stageDurations: {} };
     let out = String(state.sourceMml);
     let previousKey = `source:${state.sourceVersion}`;
@@ -1815,6 +1821,19 @@
           partCount: 6,
           partOctaves: octaveDeltas
         }), input);
+      }, diagnostics);
+      out = stage.output;
+      previousKey = stage.key;
+
+      // 드럼 간소화: 드럼 채널(MIDI 드럼, 마비노기 북 · 심벌즈)의 옥타브 코드를 지우고 첫 음 앞에 o2만 둔다(공용 MabiUtils).
+      const drumMask = state.options.drumSimplify ? getDrumSimplifyMask() : [false, false, false, false, false, false];
+      const drumResult = drumMask.some(Boolean) && window.MabiUtils?.simplifyDrumMml ? window.MabiUtils.simplifyDrumMml(out, drumMask) : null;
+      state.drumSimplifyCount = Math.max(0, Number(drumResult?.removed) || 0);
+      updateDrumSimplifyButton();
+      stage = pipelineStage(stageIndex++, previousKey, "drumSimplify", drumMask, out, input => {
+        if (!drumResult) return input;
+        transformCalls.drumSimplify += 1;
+        return drumResult.mml;
       }, diagnostics);
       out = stage.output;
       previousKey = stage.key;
@@ -3736,6 +3755,8 @@
 
   function installGlobalHandling() {
     window.addEventListener("mobibard:source-baseline", event => receiveSourceBaseline(event.detail || {}));
+    // 채널 악기가 바뀌면 드럼 간소화 대상도 바뀔 수 있다(대상이 같으면 적용 서명이 같아 다시 계산하지 않는다).
+    window.addEventListener("mobibard:part-instruments-changed", () => queueApply({ userEdit: false }));
     window.addEventListener("mobibard:tempo-edit-committed", event => recordTempoOverride(event.detail || {}));
     window.addEventListener("mobibard:midi-settings-dirty", () => {
       queueMicrotask(() => refreshInstrumentDirtyState());
@@ -4462,6 +4483,36 @@
     return panel;
   }
 
+  // 노트 → 소리 → 볼륨 순서로 이어 붙인 하위 탭 목록에서 한 칸 옮긴다.
+  function subtabSequence() {
+    return ["note", "sound", "volume"].flatMap(tab => OPTION_FEATURE_GROUPS[tab].map(feature => [tab, feature]));
+  }
+  function currentSubtabIndex() {
+    return subtabSequence().findIndex(([tab, feature]) => tab === state.activeWorkspaceTab && feature === state.activeOptionFeature);
+  }
+  function stepOptionFeature(dir) {
+    const list = subtabSequence();
+    const index = currentSubtabIndex();
+    const target = list[index + dir];
+    if (index < 0 || !target) return;
+    const [tab, feature] = target;
+    if (tab === state.activeWorkspaceTab) { activateOptionFeature(feature); return; }
+    state.activeFeatureByTab = { ...state.activeFeatureByTab, [tab]: feature };
+    activateWorkspaceTab(tab);
+  }
+  function syncSubtabNav() {
+    const prev = state.ui.subtabNavPrev, next = state.ui.subtabNavNext;
+    if (!prev || !next) return;
+    const list = subtabSequence();
+    const index = currentSubtabIndex();
+    const label = item => item ? t(state.ui.subtabFeatureKeyOf?.[item[1]] || item[1]) : "";
+    [[prev, list[index - 1]], [next, list[index + 1]]].forEach(([button, item]) => {
+      button.disabled = index < 0 || !item;
+      button.title = label(item);
+      button.setAttribute("aria-label", button.title || button.textContent);
+    });
+  }
+
   function activateOptionFeature(name) {
     const group = OPTION_FEATURE_GROUPS[state.activeWorkspaceTab] || OPTION_FEATURE_GROUPS.note;
     const next = group.includes(name) ? name : group[0];
@@ -4483,6 +4534,7 @@
       button.tabIndex = active ? 0 : -1;
     });
     state.ui.featurePanels?.forEach(panel => { panel.hidden = panel.dataset.optionFeaturePanel !== next; });
+    syncSubtabNav();
     if (next === "rest" || next === "volume" || next === "octave") scheduleOptionMetricsUpdate();
     // 양자화·간소화는 채널 초안과 무관한 전체 옵션이라 적용 막대를 숨긴다.
     if (state.ui.channelApplyBar) state.ui.channelApplyBar.hidden = next === "track";
@@ -4518,6 +4570,19 @@
       tabs.append(button);
       state.ui.featureTabs.push(button);
     });
+    // 하위 탭 좌우 이동 버튼(시험): 노트 · 소리 · 볼륨의 하위 탭을 한 줄로 이어 보고, 끝에 닿으면 이웃 상위 탭으로 넘어간다.
+    const featureKeyOf = Object.fromEntries(definitions);
+    const makeNav = (dir) => {
+      const nav = el("button", `wb17-subtab-nav wb17-subtab-nav-${dir < 0 ? "prev" : "next"}`, { type: "button", text: dir < 0 ? "‹" : "›" });
+      nav.addEventListener("click", () => stepOptionFeature(dir));
+      return nav;
+    };
+    state.ui.subtabNavPrev = makeNav(-1);
+    state.ui.subtabNavNext = makeNav(1);
+    state.ui.subtabFeatureKeyOf = featureKeyOf;
+    tabs.classList.add("wb17-has-nav");
+    tabs.prepend(state.ui.subtabNavPrev);
+    tabs.append(state.ui.subtabNavNext);
     state.ui.featureControls = {};
     state.ui.channelPanels = [];
     const commonFeaturePanel = (name, content) => {
@@ -4679,6 +4744,19 @@
     button.setAttribute("aria-pressed", enabled ? "true" : "false");
   }
 
+  // 드럼 간소화를 적용할 파트(0~5): 소리 설정 쪽(아래 레거시 구역)이 채널 악기 · 수동 배정 혼합 여부로 판단한다.
+  function getDrumSimplifyMask() {
+    try {
+      const mask = window.MobibardPlayerDrumParts?.();
+      if (Array.isArray(mask)) return Array.from({ length: 6 }, (_, index) => Boolean(mask[index]));
+    } catch (_) {}
+    return [false, false, false, false, false, false];
+  }
+
+  function updateDrumSimplifyButton() {
+    updateSimplifyButton(state.ui.drumSimplifyButton, state.options.drumSimplify, state.drumSimplifyCount, "drumSimplifyShort", "tempoCleanEnabledCount");
+  }
+
   function updateTempoCleanButton() {
     updateSimplifyButton(state.ui.tempoCleanButton, state.options.tempo.simplify, state.tempoCleanCount, "tempoCleanShort", "tempoCleanEnabledCount");
     syncVolumeSimplifyControls();
@@ -4739,20 +4817,9 @@
     return holder;
   }
 
-  // 노트 > 트랙 하위 탭: 정보 · 시작 공백 / 템포 · 템포 배율 / 페이드 인 · 페이드 아웃
+  // 노트 > 트랙 하위 탭: 템포 간소화 · 템포 배율 / 드럼 간소화 · 시작 공백 / 페이드 인 · 페이드 아웃
   function buildCommonOptions() {
     const common = el("div", "wb4-common-options wb6-common-options wb7-common-options wb8-common-options wb9-common-options wb16-track-options");
-    state.ui.trackInfo = el("div", "wb16-track-info", { text: "—" });
-    common.append(optionRow("trackInfo", state.ui.trackInfo, "", "wb16-common-info"));
-    updateTrackInfo();
-
-    const leadingStepper = wb9NumberControl({ min: 0, max: 300, step: 0.25, value: state.options.leading.beats * 0.5, suffix: t("seconds"), label: t("leading"), onChange: value => {
-      state.options.leading.beats = Math.round(value * 4) / 2;
-      queueApply();
-    }});
-    state.ui.leadingControl = leadingStepper;
-    common.append(optionRow("leading", withOutsideUnit(leadingStepper), "", "wb6-common-leading wb8-common-leading wb9-common-leading"));
-
     state.ui.tempoCleanButton = el("button", "wb9-tempo-clean-button", {
       type: "button",
       "aria-pressed": state.options.tempo.simplify ? "true" : "false"
@@ -4771,6 +4838,26 @@
     }});
     state.ui.tempoScaleControl = tempoScale;
     common.append(optionRow("tempoScale", withOutsideUnit(tempoScale), "", "wb6-common-tempo wb8-common-tempo-scale wb9-common-tempo-scale"));
+
+    // 드럼 간소화(정보 칸 자리, 기본 켬): 드럼 채널의 옥타브 코드를 지우고 o2로 고정한다.
+    state.ui.drumSimplifyButton = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button", {
+      type: "button",
+      "aria-pressed": state.options.drumSimplify ? "true" : "false"
+    });
+    state.ui.drumSimplifyButton.addEventListener("click", () => {
+      state.options.drumSimplify = !state.options.drumSimplify;
+      updateDrumSimplifyButton();
+      queueApply();
+    });
+    updateDrumSimplifyButton();
+    common.append(optionRow("drumSimplifyRow", state.ui.drumSimplifyButton, "", "wb9-common-simplify wb17-common-drum-simplify"));
+
+    const leadingStepper = wb9NumberControl({ min: 0, max: 300, step: 0.25, value: state.options.leading.beats * 0.5, suffix: t("seconds"), label: t("leading"), onChange: value => {
+      state.options.leading.beats = Math.round(value * 4) / 2;
+      queueApply();
+    }});
+    state.ui.leadingControl = leadingStepper;
+    common.append(optionRow("leading", withOutsideUnit(leadingStepper), "", "wb6-common-leading wb8-common-leading wb9-common-leading"));
 
     const fadeSecondsDefs = FADE_SECOND_OPTIONS.map(value => [String(value), String(value)]);
     const fadeInSegments = segmented(fadeSecondsDefs, String(normalizeFadeSeconds(state.options.fade?.inSeconds)), value => {
@@ -6532,13 +6619,51 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       partPresetKeys = normalizePresetKeyArray(arr);
     } catch (_) {
       partPresetKeys = defaultPartPresetKeys();
-    }
+    }    notifyPartInstrumentsChanged();
   }
 
   function savePartSoundPrefs() {
     partPresetKeys = normalizePresetKeyArray(partPresetKeys);
     writePref("partPresetKeys", JSON.stringify(partPresetKeys));
+    notifyPartInstrumentsChanged();
   }
+
+  // 채널 악기가 바뀌었음을 옵션 쪽(위 구역)에 알린다. 한 번에 여러 번 바뀌어도 한 번만 알린다.
+  let partInstrumentsNotifyPending = false;
+  function notifyPartInstrumentsChanged() {
+    if (partInstrumentsNotifyPending) return;
+    partInstrumentsNotifyPending = true;
+    setTimeout(() => {
+      partInstrumentsNotifyPending = false;
+      try { window.dispatchEvent(new CustomEvent("mobibard:part-instruments-changed")); } catch (_) {}
+    }, 0);
+  }
+
+  // 드럼 간소화 대상 파트(0~5): 채널 악기가 드럼(뱅크 128) 또는 기본 음색의 마비노기 북(12) · 심벌즈(13)이면 대상.
+  // 단, MIDI 수동 배정에서 드럼 그룹과 일반 악기 그룹을 섞어 고른 채널은 빼낸다.
+  function getDrumSimplifyPartMask() {
+    const keys = normalizePresetKeyArray(partPresetKeys);
+    const mobibard = soundFontUsesMobibardMapping();
+    const mixed = [false, false, false, false, false, false];
+    const snapshot = midiAppliedSettingsSnapshot;
+    if (pendingMidiImport && snapshot && normalizeArrangeSettings(snapshot.arrange).manual) {
+      const groupMap = new Map((snapshot.groups || []).map(group => [String(group.id), group]));
+      const isDrumGroup = group => Boolean(group?.isBeat || group?.isDrumNoteGroup || Number.isInteger(group?.drumMidi));
+      getMidiExportChannelConfigs(snapshot).slice(0, 6).forEach((channel, index) => {
+        const selected = (channel.selectedInstrumentGroups || []).map(id => groupMap.get(String(id))).filter(Boolean);
+        const drums = selected.filter(isDrumGroup).length;
+        mixed[index] = drums > 0 && drums < selected.length;
+      });
+    }
+    return keys.map((key, index) => {
+      if (mixed[index]) return false;
+      const m = /^(\d+):(\d+)/.exec(String(key || ""));
+      if (!m) return false;
+      const bank = Number(m[1]), program = Number(m[2]);
+      return bank === 128 || (mobibard && bank === 0 && (program === 12 || program === 13));
+    });
+  }
+  window.MobibardPlayerDrumParts = getDrumSimplifyPartMask;
 
   function loadMidiPartSoundPresetPrefs() {
     const saved = readPref("midiPartPresetKeys");
@@ -8292,7 +8417,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   function reloadPreferencesFromStorage() {
-    partPresetKeys = defaultPartPresetKeys();
+    partPresetKeys = defaultPartPresetKeys(); notifyPartInstrumentsChanged();
     midiPartPresetKeys = null;
     midiPartPresetName = defaultMidiSoundPresetLabel();
     userSoundPresets = [];
@@ -12223,7 +12348,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     if (!isPlaying || !Array.isArray(draftPartPresetKeys)) return false;
     const next = normalizePresetKeyArray(draftPartPresetKeys);
     if (next.join("|") === normalizePresetKeyArray(partPresetKeys).join("|")) return true;
-    partPresetKeys = next;
+    partPresetKeys = next; notifyPartInstrumentsChanged();
     rebuildSchedulePreviewSilently();
     restartPlaybackAfterSoundChange();
     return true;
@@ -12234,7 +12359,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const original = normalizePresetKeyArray(partSoundOriginalKeys);
     partSoundOriginalKeys = null;
     if (original.join("|") === normalizePresetKeyArray(partPresetKeys).join("|")) return;
-    partPresetKeys = original;
+    partPresetKeys = original; notifyPartInstrumentsChanged();
     rebuildSchedulePreviewSilently();
     restartPlaybackAfterSoundChange();
   }
@@ -12378,7 +12503,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     if (!Array.isArray(draftPartPresetKeys)) draftPartPresetKeys = defaultPartPresetKeys();
     const next = normalizePresetKeyArray(draftPartPresetKeys);
     const alreadyLive = next.join("|") === normalizePresetKeyArray(partPresetKeys).join("|");
-    partPresetKeys = next;
+    partPresetKeys = next; notifyPartInstrumentsChanged();
     partSoundCommitted = true;
     partSoundOriginalKeys = null;
     savePartSoundPrefs();

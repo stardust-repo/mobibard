@@ -393,6 +393,50 @@
     return clampInt(2 + Math.floor((velocity - 2) / 9), 2, 15);
   }
 
+  // DRUM_HIT_VOLUME: 드럼 · 심벌 노트의 MML 볼륨. 가장 크게 나야 할 소리(킥, 크래시)를 V13으로 두고,
+  // GM 드럼 키(타악기 종류)마다 실제 음량 경향에 맞춰 낮춘다. 세기(velocity)는 강세로만 -3~+1 반영하고 V13을 넘지 않는다.
+  const DRUM_HIT_BASE = (() => {
+    const table = {};
+    const set = (keys, volume) => keys.forEach(key => { table[key] = volume; });
+    set([27, 28, 29, 30, 31, 32, 33, 34], 7);   // 효과음 · 스틱 · 메트로놈
+    set([35, 36], 13);                           // 킥
+    set([38, 40], 12);                           // 스네어
+    set([39], 11);                               // 클랩
+    set([37], 9);                                // 사이드 스틱
+    set([41, 43, 45, 47], 11);                   // 플로어 · 로우 탐
+    set([48, 50], 10);                           // 하이 탐
+    set([49, 57], 13);                           // 크래시
+    set([52], 12);                               // 차이나
+    set([55], 11);                               // 스플래시
+    set([53], 11);                               // 라이드 벨
+    set([51, 59], 10);                           // 라이드
+    set([46], 10);                               // 오픈 하이햇
+    set([42], 8);                                // 클로즈 하이햇
+    set([44], 7);                                // 페달 하이햇
+    set([54, 56], 9);                            // 탬버린 · 카우벨
+    set([58], 8);                                // 비브라슬랩
+    set([60, 61, 62, 63, 64], 9);                // 봉고 · 콩가
+    set([65, 66], 10);                           // 팀발레스
+    set([67, 68, 71, 72, 75, 76, 77], 9);        // 아고고 · 휘슬 · 클라베스 · 우드블록
+    set([73, 74, 78, 79, 81, 83, 84, 85], 8);    // 귀로 · 쿠이카 · 오픈 트라이앵글 · 징글벨 · 벨트리 · 캐스터네츠
+    set([69, 70, 80, 82], 7);                    // 카바사 · 마라카스 · 뮤트 트라이앵글 · 셰이커
+    set([86], 10);                               // 뮤트 수르도
+    set([87], 11);                               // 오픈 수르도
+    return table;
+  })();
+  const DRUM_HIT_MAX = 13;
+  function drumHitVolume(key, velocity) {
+    const v = clampInt(Math.round(Number(velocity) || 0), 0, 127);
+    if (v <= 0) return 0;
+    const base = DRUM_HIT_BASE[Math.trunc(Number(key))] ?? 9;
+    const accent = Math.max(-3, Math.min(1, Math.round((v - 100) / 25)));   // 세기 100 기준: 127 → +1, 75 → -1, 50 → -2
+    return clampInt(base + accent, 1, DRUM_HIT_MAX);
+  }
+  // 드럼 노트는 종류별 볼륨, 그 밖의 노트는 세기를 그대로 볼륨으로 바꾼다.
+  function noteMmlVolume(note, velocity) {
+    return note?.isBeat ? drumHitVolume(note.midi, velocity) : midiVelocityToMmlVolume(velocity);
+  }
+
   function playbackVelocity(note) {
     const value = Number(note?.effectiveVelocity);
     if (Number.isFinite(value)) return clampInt(Math.round(value), 0, 127);
@@ -723,7 +767,7 @@
           endGrid: startGrid + durGrid,
           durGrid,
           midiVelocity: playbackVelocity(n),
-          velocity: midiVelocityToMmlVolume(playbackVelocity(n)),
+          velocity: (choice?.isBeat || sourceInfo.isBeat) ? drumHitVolume(n.midi, playbackVelocity(n)) : midiVelocityToMmlVolume(playbackVelocity(n)),
           startTick: n.startTick,
           endTick: n.endTick,
           slur: Boolean(n.legato) && window.MobibardImportSlur !== false,
@@ -1128,7 +1172,7 @@
         ...n,
         id: n.sourceCount > 1 ? `merged-${nextMergedId++}` : n.id,
         midiVelocity: mergedMidiVelocity,
-        velocity: midiVelocityToMmlVolume(mergedMidiVelocity),
+        velocity: noteMmlVolume(n, mergedMidiVelocity),
         durGrid: Math.max(1, n.endGrid - n.startGrid)
       };
     });
@@ -1902,7 +1946,11 @@
     const voices = voiceChannels.map(c => c.notes.map(n => {
       const startGrid = quantizeGridValue(n.s / ticksPerGrid, gridStep, 0);
       const endGrid = Math.max(startGrid + gridStep, quantizeGridValue(n.e / ticksPerGrid, gridStep, 0));
-      return { midi: fold(n.p), startGrid, endGrid, durGrid: endGrid - startGrid, velocity: midiVelocityToMmlVolume(n.v) };
+      // 드럼 북 · 심벌 채널: 같은 자리에서 친 원본 타악기들 중 가장 큰 종류별 볼륨을 쓴다.
+      const velocity = Array.isArray(n.src) && n.src.length
+        ? Math.max(...n.src.map(([key, v]) => drumHitVolume(key, v)))
+        : midiVelocityToMmlVolume(n.v);
+      return { midi: fold(n.p), startGrid, endGrid, durGrid: endGrid - startGrid, velocity };
     }).sort((a, b) => a.startGrid - b.startGrid));
     for (const voice of voices) for (let i = 1; i < voice.length; i++) {
       if (voice[i - 1].endGrid > voice[i].startGrid) { voice[i - 1].endGrid = voice[i].startGrid; voice[i - 1].durGrid = voice[i - 1].endGrid - voice[i - 1].startGrid; }
@@ -1939,5 +1987,5 @@
     };
   }
 
-  window.MabiMidi = Object.freeze({ version: "5.1.0", instrumentGroupOf: getInstrumentGroupInfo, midiToMml, arrangeMidiToMml, analyzeMidi, buildMidiInstrumentPreview, buildMidiFilePreview, parseMidiFile, assignNotesToVoices, recommendInstrumentAssignment, applySmartAutoToGridNotes });
+  window.MabiMidi = Object.freeze({ version: "5.1.0", drumHitVolume, instrumentGroupOf: getInstrumentGroupInfo, midiToMml, arrangeMidiToMml, analyzeMidi, buildMidiInstrumentPreview, buildMidiFilePreview, parseMidiFile, assignNotesToVoices, recommendInstrumentAssignment, applySmartAutoToGridNotes });
 })();

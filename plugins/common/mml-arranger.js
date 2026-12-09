@@ -447,7 +447,10 @@ function drumLine(drumNotes, typeMap, outPitch, density, G, div, metric, barOf) 
     const w = typeMap[n.p]; if (w == null) continue;
     const sc = .45 * w + .35 * metric(n.s) + .2 * n.v / 127;
     const o = hits.get(n.s);
-    if (!o || sc > o.sc) hits.set(n.s, { t: n.s, v: Math.max(n.v, o ? o.v : 0), sc });
+    // src: 이 자리에서 친 원본 타악기 [GM 키, 세기] 목록(볼륨을 종류별로 정할 때 쓴다)
+    const src = o ? o.src.concat([[n.p, n.v]]) : [[n.p, n.v]];
+    if (!o || sc > o.sc) hits.set(n.s, { t: n.s, v: Math.max(n.v, o ? o.v : 0), sc, src });
+    else o.src = src;
   }
   let arr = [...hits.values()].sort((a, b) => a.t - b.t); const total = arr.length;
   if (density !== 'max') {
@@ -470,7 +473,7 @@ function drumLine(drumNotes, typeMap, outPitch, density, G, div, metric, barOf) 
       if (l && h.t - l.t < gap) { if (h.sc > l.sc) arr[arr.length - 1] = h; } else arr.push(h);
     }
   }
-  return { line: arr.map(h => ({ s: h.t, e: h.t + G, p: outPitch, v: h.v, ch: 9 })), total };
+  return { line: arr.map(h => ({ s: h.t, e: h.t + G, p: outPitch, v: h.v, ch: 9, src: h.src })), total };
 }
 
 const ROLE_WEIGHT = { melody: 10, bass: 6, counter: 3.5 };

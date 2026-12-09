@@ -266,6 +266,7 @@ window.__MOBIBARD_LOCALES__["en"] = {
     "ui.detail_pane": "Details",
     "mml_export.summary_mode": "Character count summary",
     "mml_export.omit_slur": "Omit slurs (&)",
+    "mml_export.drum_simplify": "Simplify drums",
     "note.slur_connect": "Connect slur",
     "note.slur_release": "Release slur",
     "note.slur_none": "No adjacent notes with different pitch to connect.",

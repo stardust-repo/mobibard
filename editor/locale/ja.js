@@ -266,6 +266,7 @@ window.__MOBIBARD_LOCALES__["ja"] = {
     "ui.detail_pane": "詳細",
     "mml_export.summary_mode": "文字数の要約",
     "mml_export.omit_slur": "スラー(&)を省略",
+    "mml_export.drum_simplify": "ドラム簡略化",
     "note.slur_connect": "スラー接続",
     "note.slur_release": "スラー解除",
     "note.slur_none": "接続できる隣接ノート(音高が異なる)がありません。",
