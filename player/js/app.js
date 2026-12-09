@@ -3550,7 +3550,7 @@
     );
     if (state.ui.tutorialImage) {
       state.ui.tutorialImage.hidden = false;
-      state.ui.tutorialImage.src = `assets/tutorial/${folder}/${step.image}?rev=20261208-tutorial-tabs4`;
+      state.ui.tutorialImage.src = `assets/tutorial/${folder}/${step.image}?rev=20261209-tutorial-tabs5`;
       state.ui.tutorialImage.alt = tutorialFormat("tutorial.image_alt", [title], `${title} screen example`);
     }
     if (state.ui.tutorialImageFallback) state.ui.tutorialImageFallback.hidden = true;
@@ -3571,7 +3571,7 @@
     const next = TUTORIAL_STEPS[tutorialStepIndex + 1];
     if (next) {
       const preload = new Image();
-      preload.src = `assets/tutorial/${folder}/${next.image}?rev=20261208-tutorial-tabs4`;
+      preload.src = `assets/tutorial/${folder}/${next.image}?rev=20261209-tutorial-tabs5`;
     }
   }
 

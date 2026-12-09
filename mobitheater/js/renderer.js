@@ -387,6 +387,77 @@
     // (기본 yaw - 한계) ~ (기본 yaw + 한계)로 잡는다. 기본 yaw · 한계는 각 장면 파일의 카메라 값과 같아야 한다.
     const YAW_VIEW = { stage: [0, 1.4], pianist: [0, 0.65], organ: [0.40, 1.4], foto: [0.18, 1.4], electone: [0.78, 1.6] };
     const clampOrbitYaw = (v) => { const [b, l] = YAW_VIEW[style] || [0, 1.4]; return Math.max(b - l, Math.min(b + l, v)); };
+
+    // ---- 카메라 연출: "fixed" = 사용자가 정한 시점 그대로, "auto" = 곡 흐름에 맞춰 여러 각도로 천천히 옮겨 다닌다 ----
+    // 3D 장면 모듈에는 viewOrbit을 넘긴다(모듈은 이 객체를 매 프레임 읽는다). 고정이면 orbit과 같고, 자동이면 연출 시점 + 사용자 조작.
+    let camMode = "fixed";
+    const viewOrbit = { yaw: 0, pitch: 0, zoom: 1 };
+    // 장면별 시점 목록 [정면 기준 좌우 각(rad), 높이(+ 위에서), 거리 배율(작을수록 가까이)]. 첫 칸은 기본 시점.
+    const SHOT_TABLE = {
+      stage:    [[0, 0, 1], [0.70, 0.12, 0.80], [-0.70, 0.12, 0.80], [0.25, 0.45, 1.15], [-0.30, -0.12, 0.70], [0, 0.25, 0.75]],
+      organ:    [[0.40, 0, 1], [-0.60, 0.10, 0.88], [0.95, 0.05, 0.85], [0, 0.38, 1.20], [0.20, -0.12, 0.80], [-0.25, 0.05, 0.82]],
+      foto:     [[0.18, 0, 1], [0.80, 0.10, 0.75], [-0.80, 0.10, 0.75], [0, 0.32, 1.18], [0.30, -0.12, 0.66], [-0.40, 0, 0.68]],
+      electone: [[0.78, 0, 1], [0, 0.10, 0.90], [1.30, 0.05, 0.80], [-0.70, 0.15, 0.82], [0.40, 0.35, 1.15], [0.95, -0.10, 0.68]],
+      pianist:  [[0, 0, 1], [-0.30, -0.10, 0.92], [0.30, -0.10, 0.92], [0, -0.30, 1.15], [-0.15, 0.12, 0.85]],
+    };
+    const SHOT_MIN = 6, SHOT_MAX = 10, SHOT_MOVE = 1.8;   // 한 시점 6~10초, 옮겨 가는 데 1.8초
+    let shotCuts = [0];
+    // 시점을 바꿀 때: 앞 시점에서 6~10초 사이 중 화음이 가장 두꺼운(가장 많은 음이 함께 시작하는) 순간. 없으면 8초마다.
+    function buildShotCuts(notes) {
+      shotCuts = [0];
+      if (!notes.length) return;
+      const end = notes.reduce((m, n) => Math.max(m, n.end), 0);
+      const onset = new Map();
+      for (const n of notes) { const k = Math.round(n.start * 20) / 20; onset.set(k, (onset.get(k) || 0) + 1); }
+      const list = [...onset].sort((a, b) => a[0] - b[0]);
+      let t = 0;
+      for (let guard = 0; guard < 2000; guard++) {
+        if (t + SHOT_MIN >= end - 3) break;
+        let best = null;
+        for (const [time, count] of list) {
+          if (time < t + SHOT_MIN) continue;
+          if (time > t + SHOT_MAX) break;
+          if (!best || count > best[1] || (count === best[1] && Math.abs(time - t - 8) < Math.abs(best[0] - t - 8))) best = [time, count];
+        }
+        t = best ? best[0] : t + 8;
+        shotCuts.push(t);
+      }
+    }
+    // k번째 시점이 쓸 목록 칸: 첫 시점은 기본 시점, 그다음은 바로 앞과 겹치지 않게 정해진 순서로 고른다(녹화마다 같다).
+    function shotSlot(k, n) {
+      if (k <= 0 || n < 2) return 0;
+      const prev = shotSlot(k - 1, n);
+      let h = Math.imul(k + 7, 2654435761) >>> 0;
+      const pick = 1 + (h % (n - 1));
+      return pick === prev ? (pick % (n - 1)) + 1 : pick;
+    }
+    function shotPose(k, p) {
+      const table = SHOT_TABLE[style];
+      const [yaw, pitch, zoom] = table[shotSlot(k, table.length)];
+      const dir = k % 2 ? 1 : -1;
+      return [yaw + dir * 0.06 * (p - 0.5), pitch, zoom * (1 - 0.05 * p)];   // 한 시점 안에서도 살짝 돌며 다가간다
+    }
+    const smoother = x => x * x * x * (x * (x * 6 - 15) + 10);
+    function updateAutoCamera(time) {
+      const table = SHOT_TABLE[style];
+      if (!table) { Object.assign(viewOrbit, orbit); return; }
+      const t = Math.max(0, Number(time) || 0);
+      let lo = 0, hi = shotCuts.length - 1;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (shotCuts[mid] <= t) lo = mid; else hi = mid - 1; }
+      const k = lo, start = shotCuts[k], next = shotCuts[k + 1] ?? start + SHOT_MAX;
+      const p = Math.max(0, Math.min(1, (t - start) / Math.max(1, next - start)));
+      let pose = shotPose(k, p);
+      if (k > 0 && t - start < SHOT_MOVE) {
+        const from = shotPose(k - 1, 1), e = smoother((t - start) / SHOT_MOVE);
+        pose = pose.map((v, i) => from[i] + (v - from[i]) * e);
+      }
+      const base = (YAW_VIEW[style] || [0])[0];
+      const shotYaw = style === "stage" ? pose[0] : base - pose[0];   // 오케스트라만 orbit.yaw가 곧 화면 각, 나머지는 기본 각 - orbit.yaw
+      const pianist = style === "pianist";
+      viewOrbit.yaw = clampOrbitYaw(shotYaw + (orbit.yaw || 0));
+      viewOrbit.pitch = Math.max(pianist ? -0.62 : -0.42, Math.min(pianist ? 0.27 : 0.94, pose[1] + (orbit.pitch || 0)));
+      viewOrbit.zoom = Math.max(0.35, Math.min(2.6, pose[2] * (orbit.zoom || 1)));
+    }
     let orbit = { ...ORBIT_DEFAULT };
     let keyData = new Float32Array(0);
     let quadData = new Float32Array(QUAD_STRIDE * 4096);
@@ -433,6 +504,7 @@
       let mn = Infinity, mx = -Infinity;
       for (const n of notes) { if (n.midi < mn) mn = n.midi; if (n.midi > mx) mx = n.midi; }
       rawNotes = notes;
+      buildShotCuts(notes);
       stageSys?.setNotes(notes);
       pianistSys?.setNotes(notes);
       organSys?.setNotes(notes);
@@ -455,11 +527,12 @@
       }
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
       const aspect = width / height;
-      if (style === "stage") { if (ensureStage()) stageSys.layout(width, height, orbit); vp = vp || I_VP; return; }
-      if (style === "pianist") { if (ensurePianist()) pianistSys.layout(width, height, orbit); vp = vp || I_VP; return; }
-      if (style === "organ") { if (ensureOrgan()) organSys.layout(width, height, orbit); vp = vp || I_VP; return; }
-      if (style === "foto") { if (ensureFoto()) fotoSys.layout(width, height, orbit); vp = vp || I_VP; return; }
-      if (style === "electone") { if (ensureElectone()) elecSys.layout(width, height, orbit); vp = vp || I_VP; return; }
+      if (camMode !== "auto") Object.assign(viewOrbit, orbit);
+      if (style === "stage") { if (ensureStage()) stageSys.layout(width, height, viewOrbit); vp = vp || I_VP; return; }
+      if (style === "pianist") { if (ensurePianist()) pianistSys.layout(width, height, viewOrbit); vp = vp || I_VP; return; }
+      if (style === "organ") { if (ensureOrgan()) organSys.layout(width, height, viewOrbit); vp = vp || I_VP; return; }
+      if (style === "foto") { if (ensureFoto()) fotoSys.layout(width, height, viewOrbit); vp = vp || I_VP; return; }
+      if (style === "electone") { if (ensureElectone()) elecSys.layout(width, height, viewOrbit); vp = vp || I_VP; return; }
       const fov = 30 * Math.PI / 180;
       const cx = nWhite / 2;
       const elev = 26 * Math.PI / 180;
@@ -530,6 +603,10 @@
       render._last = now;
       const jumped = prevTime != null && (time < prevTime - 0.001 || time > prevTime + 0.25);
       const t0 = prevTime == null || jumped ? time : prevTime;
+      if (camMode === "auto" && style !== "keys") {
+        updateAutoCamera(time);
+        if (style === "stage" && stageSys) stageSys.layout(width, height, viewOrbit);   // 오케스트라는 시점을 layout에서만 읽는다
+      }
       if (style === "stage" && ensureStage()) { stageSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
       if (style === "pianist" && ensurePianist()) { pianistSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
       if (style === "organ" && ensureOrgan()) { organSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
@@ -719,6 +796,8 @@
       zoomBy(f) { if (style === "keys") return; orbit.zoom = Math.max(0.35, Math.min(2.6, orbit.zoom * f)); layout(); },
       resetView() { orbit = { ...ORBIT_DEFAULT }; layout(); },
       getOrbit: () => ({ ...orbit }),
+      setCameraMode(m) { camMode = m === "auto" ? "auto" : "fixed"; Object.assign(viewOrbit, orbit); layout(); },
+      getCameraMode: () => camMode,
       setOrbit(o) { if (o && typeof o === "object") { orbit = { yaw: clampOrbitYaw(Number(o.yaw) || 0), pitch: Number(o.pitch) || 0, zoom: Number(o.zoom) || 1 }; layout(); } },
       setFullKeyboard(on) { const v = Boolean(on); if (v === fullKeys) return; fullKeys = v; setRange(rangeMin, rangeMax); keyPress.clear(); },
       setLookahead(sec) { lookahead = Math.max(0.8, Math.min(8, Number(sec) || 2.6)); layout(); },

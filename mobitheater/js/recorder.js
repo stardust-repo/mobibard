@@ -282,6 +282,7 @@
     r.setFullKeyboard?.(Boolean(opts.fullKeyboard));
     r.setStyle?.(opts.style);
     if (opts.orbit) r.setOrbit?.(opts.orbit);
+    r.setCameraMode?.(opts.camera);
     r.setNotes(opts.song.notes);
     // 인트로가 보이는 동안에만 시어터 화면 위에 인트로를 겹쳐 그릴 2D 캔버스
     let comp = null, cctx = null;
