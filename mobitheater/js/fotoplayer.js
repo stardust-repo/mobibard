@@ -1182,7 +1182,8 @@
       const aspect = width / height;
       const drift = Math.sin(now * 0.09) * 0.04;
       const dc = typeof window !== "undefined" ? window.__fotoDebugCam : null;
-      const yaw = (dc ? dc.yaw : 0.18) + drift - clamp(orbit.yaw || 0, -1.4, 1.4);
+      // 좌우 시점은 정면(yaw 0) 기준 좌우 대칭 ±1.4까지
+      const yaw = clamp((dc ? dc.yaw : 0.18) - (orbit.yaw || 0), -1.4, 1.4) + drift;
       const pitch = (dc ? dc.pitch : 0.20) + clamp(orbit.pitch || 0, -0.3, 0.9) * 0.7;
       const dist = (dc ? dc.dist : 5.0) * clamp(orbit.zoom || 1, 0.4, 2.0) * (aspect < 0.8 ? 1.0 : 1);
       const target = dc && dc.t ? dc.t : [0.0, 1.05, 0.0];

@@ -945,7 +945,8 @@
       const aspect = width / height;
       const drift = Math.sin(now * 0.11) * 0.05;
       const dc = typeof window !== "undefined" ? window.__organDebugCam : null;
-      const yaw = (dc ? dc.yaw : 0.40) + drift - clamp(orbit.yaw || 0, -1.4, 1.4);
+      // 좌우 시점은 정면(yaw 0) 기준 좌우 대칭 ±1.4까지(기본 시점이 비스듬해도 양쪽으로 같은 각까지 돈다)
+      const yaw = clamp((dc ? dc.yaw : 0.40) - (orbit.yaw || 0), -1.4, 1.4) + drift;
       const pitch = (dc ? dc.pitch : 0.42) + clamp(orbit.pitch || 0, -0.42, 0.94) * 0.7;
       const dist = (dc ? dc.dist : 1.65) * clamp(orbit.zoom || 1, 0.45, 2.2) * (aspect < 0.8 ? 1.15 : 1);
       const target = [0.10, CY0 + CH * 0.85, -0.08];

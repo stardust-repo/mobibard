@@ -383,6 +383,10 @@
     }
     // 3D 장면 시점(마우스로 돌리기·확대): yaw/pitch는 라디안, zoom은 거리 배율
     const ORBIT_DEFAULT = { yaw: 0, pitch: 0, zoom: 1 };
+    // 좌우 끌기 범위: 화면 각도가 정면(0) 기준 좌우 대칭이 되도록, 기본 시점이 비스듬한 장면은
+    // (기본 yaw - 한계) ~ (기본 yaw + 한계)로 잡는다. 기본 yaw · 한계는 각 장면 파일의 카메라 값과 같아야 한다.
+    const YAW_VIEW = { stage: [0, 1.4], pianist: [0, 0.65], organ: [0.40, 1.4], foto: [0.18, 1.4], electone: [0.78, 1.6] };
+    const clampOrbitYaw = (v) => { const [b, l] = YAW_VIEW[style] || [0, 1.4]; return Math.max(b - l, Math.min(b + l, v)); };
     let orbit = { ...ORBIT_DEFAULT };
     let keyData = new Float32Array(0);
     let quadData = new Float32Array(QUAD_STRIDE * 4096);
@@ -708,14 +712,14 @@
         // 1인칭 피아니스트: 고개를 천천히 돌리듯 덜 민감하게, 좌우 약 37°, 위 35°·아래 15°까지
         const pianist = style === "pianist";
         orbit.yaw -= dx * (pianist ? 0.003 : 0.005); orbit.pitch += dy * (pianist ? 0.0025 : 0.004);
-        orbit.yaw = Math.max(pianist ? -0.65 : -1.4, Math.min(pianist ? 0.65 : 1.4, orbit.yaw));
+        orbit.yaw = clampOrbitYaw(orbit.yaw);
         orbit.pitch = Math.max(pianist ? -0.62 : -0.42, Math.min(pianist ? 0.27 : 0.94, orbit.pitch));
         layout();
       },
       zoomBy(f) { if (style === "keys") return; orbit.zoom = Math.max(0.35, Math.min(2.6, orbit.zoom * f)); layout(); },
       resetView() { orbit = { ...ORBIT_DEFAULT }; layout(); },
       getOrbit: () => ({ ...orbit }),
-      setOrbit(o) { if (o && typeof o === "object") { orbit = { yaw: Number(o.yaw) || 0, pitch: Number(o.pitch) || 0, zoom: Number(o.zoom) || 1 }; layout(); } },
+      setOrbit(o) { if (o && typeof o === "object") { orbit = { yaw: clampOrbitYaw(Number(o.yaw) || 0), pitch: Number(o.pitch) || 0, zoom: Number(o.zoom) || 1 }; layout(); } },
       setFullKeyboard(on) { const v = Boolean(on); if (v === fullKeys) return; fullKeys = v; setRange(rangeMin, rangeMax); keyPress.clear(); },
       setLookahead(sec) { lookahead = Math.max(0.8, Math.min(8, Number(sec) || 2.6)); layout(); },
       partColor: part => { const c = partColor(part); return `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`; },
