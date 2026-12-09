@@ -231,8 +231,14 @@ select.menu-input { min-width: 108px; cursor: pointer; }
 .rec-intro-preview canvas { max-height: 170px; }
 .rec-bg-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rec-bg-label { font-size: 12.5px; color: var(--muted); }
-.rec-swatches { display: flex; gap: 6px; }
-.rec-swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .28); cursor: pointer; }
+.rec-swatch-grid { display: flex; flex-direction: column; gap: 6px; }
+.rec-swatch-row { display: flex; align-items: center; gap: 8px; }
+.rec-swatch-label { min-width: 34px; font-size: 11.5px; color: var(--muted); }
+.rec-swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+.rec-swatch.auto { position: relative; background: conic-gradient(#e44, #ed4, #4d6, #4dd, #46e, #d4d, #e44); margin-right: 4px; }
+.rec-swatch.auto::after { content: "A"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 9px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px rgba(0, 0, 0, .8); }
+.rec-swatch.auto:disabled { opacity: .3; cursor: not-allowed; }
+.rec-swatch { width: 17px; height: 17px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .28); cursor: pointer; }
 .rec-swatch[aria-checked="true"] { outline: 2px solid #fff; outline-offset: 2px; }
 .rec-bg-row { margin-top: 10px; }
 .menu-row[hidden] { display: none; }

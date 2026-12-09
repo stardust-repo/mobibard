@@ -18,8 +18,8 @@
       language: "언어",
       soundfont: "사운드폰트", soundfontOpen: "설정",
       eq: "이퀄라이저", eqTitle: "이퀄라이저", eqPreset: "프리셋", eqOff: "기본", eqCustom: "사용자 정의", eqReset: "초기화", eqBass: "저음 강조", eqTreble: "고음 강조", eqVocal: "중음 강조", eqWarm: "부드럽게", eqClear: "선명하게", eqLoud: "라우드니스", eqNote: "재생과 MP4 영상 오디오에 함께 적용됩니다. 높이는 대역이 있으면 소리가 깨지지 않도록 전체 볼륨이 자동으로 조금 낮아집니다.", eqBand: "{0} 대역", eqName: "프리셋 이름", eqSave: "저장", eqDelete: "삭제", eqMine: "내 프리셋",
-      aspectRatio: "화면 비율", landscape: "가로형", portrait: "세로형", estimate2: "{0} · 예상 크기 약 {1} · 길이 {2}", intro: "인트로", introNone: "없음", introSec: "{0}초 동안 보여 주기", introCover: "커버 이미지", introTitle: "제목", introDesc: "설명 (선택)", removeCover: "이미지 빼기", blurBg: "블러 배경색", bgBlack: "검정", bgNavy: "미드나잇 블루", bgPurple: "딥 퍼플", bgTeal: "딥 틸", record: "MP4 영상 만들기", recordTitle: "MP4 영상 만들기", resolution: "해상도", frameRate: "프레임", compression: "압축률", audio: "오디오", qualityHigh: "고화질 (파일 큼)", qualityStandard: "표준 (권장)", qualitySmall: "작은 파일", audioStandard: "포함 (192kbps)", audioHigh: "고음질 (320kbps)", audioNone: "없음", estimate: "예상 크기 약 {0} · 길이 {1}", recNote: "곡 처음부터 끝까지(시작·끝 공백 포함) 화면을 영상으로 만듭니다. 3D 공간 사운드가 켜져 있으면 그대로 담깁니다.", recStart: "만들기", recAudioStage: "오디오를 준비하는 중…", recAudioStage2: "오디오를 준비하는 중… {0}%", recVideoStage: "영상을 만드는 중… {0}% · 남은 시간 약 {1}", recDone: "완료했습니다. {0} ({1}) 파일을 저장했습니다.", recSaveAgain: "다시 저장", recCancelled: "영상 만들기를 취소했습니다.", recUnsupported: "이 브라우저에서는 MP4 만들기를 지원하지 않습니다. 최신 Chrome이나 Edge에서 열어 주세요.", recNoCodec: "이 기기에서는 이 해상도·프레임의 H.264 영상을 만들 수 없습니다. 더 낮은 해상도나 30fps를 골라 주세요.", recOpus: "이 브라우저는 AAC 오디오를 만들 수 없어 Opus로 담았습니다.", recNoAudio: "이 브라우저는 오디오 인코딩을 지원하지 않아 소리 없이 만들었습니다.", recFailed: "영상을 만들지 못했습니다: {0}", noSong: "먼저 곡을 불러와 주세요.",
-      playStyle: "플레이 방식", styleKeys: "피아노 건반", styleStage: "오케스트라 스테이지", stylePianist: "1인칭 피아니스트", styleOrgan: "스트릿 오르간", styleFoto: "포토플레이어", view3d: "3D 시점", view3dHint: "끌어서 회전 · 휠로 확대", viewReset: "시점 초기화", resAuto: "자동 (느리면 낮춤)", resNative: "원본 (화면 그대로)", keyRange: "건반 범위", keyAuto: "자동 (곡에 맞춤)", keyFull: "전체 (88건반)", settings: "설정", noteSpeed: "노트 속도", normal: "보통", leadIn: "시작 공백", tailOut: "끝 공백", seconds: "초", leadHint: "첫 노트 앞", tailHint: "마지막 노트 뒤", playlist: "재생목록", modeOnce: "1회 순차", modeShuffle: "셔플 반복", modeLoop: "루프 반복", modeOnceTip: "1회 순차 재생", modeShuffleTip: "셔플 반복 재생", modeLoopTip: "루프 반복 재생", addFiles: "파일 추가", clearAll: "모두 지우기", remove: "삭제", prev: "이전 곡 (Shift+P)", next: "다음 곡 (Shift+N)", playlistEmpty: "재생목록이 비어 있습니다.", countSongs: "{0}곡", added: "재생목록에 {0}곡을 추가했습니다.", close: "닫기",
+      aspectRatio: "화면 비율", landscape: "가로형", portrait: "세로형", estimate2: "{0} · 예상 크기 약 {1} · 길이 {2}", intro: "인트로", introNone: "없음", introSec: "{0}초 동안 보여 주기", introCover: "커버 이미지", introTitle: "제목", introDesc: "설명 (선택)", removeCover: "이미지 빼기", blurBg: "블러 배경색", blurHue: "색상", blurTone: "톤", hueNames: "빨강|노랑|초록|청록|파랑|자홍", toneNames: "아주 어둡게|어둡게|깊게|차분하게|산뜻하게|밝게", blurAuto: "자동 (커버 이미지 색)", record: "MP4 영상 만들기", recordTitle: "MP4 영상 만들기", resolution: "해상도", frameRate: "프레임", compression: "압축률", audio: "오디오", qualityHigh: "고화질 (파일 큼)", qualityStandard: "표준 (권장)", qualitySmall: "작은 파일", audioStandard: "포함 (192kbps)", audioHigh: "고음질 (320kbps)", audioNone: "없음", estimate: "예상 크기 약 {0} · 길이 {1}", recNote: "곡 처음부터 끝까지(시작·끝 공백 포함) 화면을 영상으로 만듭니다. 3D 공간 사운드가 켜져 있으면 그대로 담깁니다.", recStart: "만들기", recAudioStage: "오디오를 준비하는 중…", recAudioStage2: "오디오를 준비하는 중… {0}%", recVideoStage: "영상을 만드는 중… {0}% · 남은 시간 약 {1}", recDone: "완료했습니다. {0} ({1}) 파일을 저장했습니다.", recSaveAgain: "다시 저장", recCancelled: "영상 만들기를 취소했습니다.", recUnsupported: "이 브라우저에서는 MP4 만들기를 지원하지 않습니다. 최신 Chrome이나 Edge에서 열어 주세요.", recNoCodec: "이 기기에서는 이 해상도·프레임의 H.264 영상을 만들 수 없습니다. 더 낮은 해상도나 30fps를 골라 주세요.", recOpus: "이 브라우저는 AAC 오디오를 만들 수 없어 Opus로 담았습니다.", recNoAudio: "이 브라우저는 오디오 인코딩을 지원하지 않아 소리 없이 만들었습니다.", recFailed: "영상을 만들지 못했습니다: {0}", noSong: "먼저 곡을 불러와 주세요.",
+      playStyle: "플레이 방식", styleKeys: "피아노 건반", styleStage: "오케스트라 스테이지", stylePianist: "1인칭 피아니스트", styleOrgan: "스트릿 오르간", styleFoto: "포토플레이어", styleElectone: "엘렉톤", view3d: "3D 시점", view3dHint: "끌어서 회전 · 휠로 확대", viewReset: "시점 초기화", resAuto: "자동 (느리면 낮춤)", resNative: "원본 (화면 그대로)", keyRange: "건반 범위", keyAuto: "자동 (곡에 맞춤)", keyFull: "전체 (88건반)", settings: "설정", noteSpeed: "노트 속도", normal: "보통", leadIn: "시작 공백", tailOut: "끝 공백", seconds: "초", leadHint: "첫 노트 앞", tailHint: "마지막 노트 뒤", playlist: "재생목록", modeOnce: "1회 순차", modeShuffle: "셔플 반복", modeLoop: "루프 반복", modeOnceTip: "1회 순차 재생", modeShuffleTip: "셔플 반복 재생", modeLoopTip: "루프 반복 재생", addFiles: "파일 추가", clearAll: "모두 지우기", remove: "삭제", prev: "이전 곡 (Shift+P)", next: "다음 곡 (Shift+N)", playlistEmpty: "재생목록이 비어 있습니다.", countSongs: "{0}곡", added: "재생목록에 {0}곡을 추가했습니다.", close: "닫기",
       appName: "모비시어터", home: "MobiBard 홈", pageTitle: "모비바드 - MML 시어터", emptyTitle: "연주할 곡을 불러오세요",
       emptyDesc: "MML, MIDI, Editor 프로젝트 파일을 끌어다 놓거나 열어 주세요.",
       open: "파일 열기", paste: "MML 붙여넣기", pasteTitle: "MML 붙여넣기", load: "불러오기", cancel: "취소",
@@ -34,8 +34,8 @@
       language: "Language",
       soundfont: "SoundFont", soundfontOpen: "Manage",
       eq: "Equalizer", eqTitle: "Equalizer", eqPreset: "Preset", eqOff: "Flat", eqCustom: "Custom", eqReset: "Reset", eqBass: "Bass boost", eqTreble: "Treble boost", eqVocal: "Mid boost", eqWarm: "Warm", eqClear: "Clear", eqLoud: "Loudness", eqNote: "Applies to playback and to the audio of MP4 videos. When a band is boosted, the overall volume is lowered a little automatically to avoid distortion.", eqBand: "{0} band", eqName: "Preset name", eqSave: "Save", eqDelete: "Delete", eqMine: "My presets",
-      aspectRatio: "Aspect ratio", landscape: "Landscape", portrait: "Portrait", estimate2: "{0} · about {1} · {2} long", intro: "Intro", introNone: "None", introSec: "Show for {0}s", introCover: "Cover image", introTitle: "Title", introDesc: "Description (optional)", removeCover: "Remove image", blurBg: "Blur color", bgBlack: "Black", bgNavy: "Midnight blue", bgPurple: "Deep purple", bgTeal: "Deep teal", record: "Make MP4 video", recordTitle: "Make an MP4 video", resolution: "Resolution", frameRate: "Frame rate", compression: "Compression", audio: "Audio", qualityHigh: "High quality (larger file)", qualityStandard: "Standard (recommended)", qualitySmall: "Smaller file", audioStandard: "Include (192 kbps)", audioHigh: "High quality (320 kbps)", audioNone: "None", estimate: "About {0} · {1} long", recNote: "Renders the whole song (including lead-in and tail) as a video. 3D spatial sound is included when it is on.", recStart: "Make video", recAudioStage: "Preparing audio…", recAudioStage2: "Preparing audio… {0}%", recVideoStage: "Making the video… {0}% · about {1} left", recDone: "Done. Saved {0} ({1}).", recSaveAgain: "Save again", recCancelled: "Video making was cancelled.", recUnsupported: "This browser can't make MP4 videos. Please use a recent Chrome or Edge.", recNoCodec: "This device can't encode H.264 at this resolution and frame rate. Try a lower resolution or 30fps.", recOpus: "This browser can't encode AAC, so the audio was saved as Opus.", recNoAudio: "This browser can't encode audio, so the video has no sound.", recFailed: "Couldn't make the video: {0}", noSong: "Load a song first.",
-      playStyle: "Play style", styleKeys: "Piano keys", styleStage: "Orchestra stage", stylePianist: "First-person pianist", styleOrgan: "Street organ", styleFoto: "Photoplayer", view3d: "3D view", view3dHint: "Drag to rotate · wheel to zoom", viewReset: "Reset view", resAuto: "Auto (lowers when slow)", resNative: "Full (match screen)", keyRange: "Keyboard range", keyAuto: "Auto (fit the song)", keyFull: "Full (88 keys)", settings: "Settings", noteSpeed: "Note speed", normal: "Normal", leadIn: "Lead-in", tailOut: "Tail", seconds: "s", leadHint: "Before the first note", tailHint: "After the last note", playlist: "Playlist", modeOnce: "Once", modeShuffle: "Shuffle", modeLoop: "Loop", modeOnceTip: "Play once in order", modeShuffleTip: "Shuffle and repeat", modeLoopTip: "Loop the playlist", addFiles: "Add files", clearAll: "Clear all", remove: "Remove", prev: "Previous (Shift+P)", next: "Next (Shift+N)", playlistEmpty: "The playlist is empty.", countSongs: "{0} songs", added: "Added {0} song(s) to the playlist.", close: "Close",
+      aspectRatio: "Aspect ratio", landscape: "Landscape", portrait: "Portrait", estimate2: "{0} · about {1} · {2} long", intro: "Intro", introNone: "None", introSec: "Show for {0}s", introCover: "Cover image", introTitle: "Title", introDesc: "Description (optional)", removeCover: "Remove image", blurBg: "Blur color", blurHue: "Hue", blurTone: "Tone", hueNames: "Red|Yellow|Green|Cyan|Blue|Magenta", toneNames: "Darkest|Dark|Deep|Muted|Fresh|Bright", blurAuto: "Auto (from the cover image)", record: "Make MP4 video", recordTitle: "Make an MP4 video", resolution: "Resolution", frameRate: "Frame rate", compression: "Compression", audio: "Audio", qualityHigh: "High quality (larger file)", qualityStandard: "Standard (recommended)", qualitySmall: "Smaller file", audioStandard: "Include (192 kbps)", audioHigh: "High quality (320 kbps)", audioNone: "None", estimate: "About {0} · {1} long", recNote: "Renders the whole song (including lead-in and tail) as a video. 3D spatial sound is included when it is on.", recStart: "Make video", recAudioStage: "Preparing audio…", recAudioStage2: "Preparing audio… {0}%", recVideoStage: "Making the video… {0}% · about {1} left", recDone: "Done. Saved {0} ({1}).", recSaveAgain: "Save again", recCancelled: "Video making was cancelled.", recUnsupported: "This browser can't make MP4 videos. Please use a recent Chrome or Edge.", recNoCodec: "This device can't encode H.264 at this resolution and frame rate. Try a lower resolution or 30fps.", recOpus: "This browser can't encode AAC, so the audio was saved as Opus.", recNoAudio: "This browser can't encode audio, so the video has no sound.", recFailed: "Couldn't make the video: {0}", noSong: "Load a song first.",
+      playStyle: "Play style", styleKeys: "Piano keys", styleStage: "Orchestra stage", stylePianist: "First-person pianist", styleOrgan: "Street organ", styleFoto: "Photoplayer", styleElectone: "Electone", view3d: "3D view", view3dHint: "Drag to rotate · wheel to zoom", viewReset: "Reset view", resAuto: "Auto (lowers when slow)", resNative: "Full (match screen)", keyRange: "Keyboard range", keyAuto: "Auto (fit the song)", keyFull: "Full (88 keys)", settings: "Settings", noteSpeed: "Note speed", normal: "Normal", leadIn: "Lead-in", tailOut: "Tail", seconds: "s", leadHint: "Before the first note", tailHint: "After the last note", playlist: "Playlist", modeOnce: "Once", modeShuffle: "Shuffle", modeLoop: "Loop", modeOnceTip: "Play once in order", modeShuffleTip: "Shuffle and repeat", modeLoopTip: "Loop the playlist", addFiles: "Add files", clearAll: "Clear all", remove: "Remove", prev: "Previous (Shift+P)", next: "Next (Shift+N)", playlistEmpty: "The playlist is empty.", countSongs: "{0} songs", added: "Added {0} song(s) to the playlist.", close: "Close",
       appName: "MobiTheater", home: "MobiBard home", pageTitle: "Mobibard - MML Theater", emptyTitle: "Load a song to play",
       emptyDesc: "Drop or open an MML, MIDI or Editor project file.",
       open: "Open file", paste: "Paste MML", pasteTitle: "Paste MML", load: "Load", cancel: "Cancel",
@@ -50,8 +50,8 @@
       language: "言語",
       soundfont: "サウンドフォント", soundfontOpen: "設定",
       eq: "イコライザー", eqTitle: "イコライザー", eqPreset: "プリセット", eqOff: "フラット", eqCustom: "ユーザー設定", eqReset: "リセット", eqBass: "低音強調", eqTreble: "高音強調", eqVocal: "中音強調", eqWarm: "やわらかく", eqClear: "くっきり", eqLoud: "ラウドネス", eqNote: "再生と MP4 動画のオーディオの両方に適用されます。上げた帯域がある場合、音割れしないよう全体の音量が自動で少し下がります。", eqBand: "{0} 帯域", eqName: "プリセット名", eqSave: "保存", eqDelete: "削除", eqMine: "マイプリセット",
-      aspectRatio: "画面比率", landscape: "横長", portrait: "縦長", estimate2: "{0} · 予想サイズ 約{1} · 長さ {2}", intro: "イントロ", introNone: "なし", introSec: "{0}秒間表示", introCover: "カバー画像", introTitle: "タイトル", introDesc: "説明 (任意)", removeCover: "画像を外す", blurBg: "ぼかし背景色", bgBlack: "ブラック", bgNavy: "ミッドナイトブルー", bgPurple: "ディープパープル", bgTeal: "ディープティール", record: "MP4 動画を作成", recordTitle: "MP4 動画を作成", resolution: "解像度", frameRate: "フレームレート", compression: "圧縮率", audio: "オーディオ", qualityHigh: "高画質 (ファイル大)", qualityStandard: "標準 (おすすめ)", qualitySmall: "小さいファイル", audioStandard: "含める (192kbps)", audioHigh: "高音質 (320kbps)", audioNone: "なし", estimate: "予想サイズ 約{0} · 長さ {1}", recNote: "曲の最初から最後まで(開始・終わりの空白を含む)画面を動画にします。3D 空間サウンドがオンならそのまま入ります。", recStart: "作成", recAudioStage: "オーディオを準備中…", recAudioStage2: "オーディオを準備中… {0}%", recVideoStage: "動画を作成中… {0}% · 残り約 {1}", recDone: "完了しました。{0} ({1}) を保存しました。", recSaveAgain: "もう一度保存", recCancelled: "動画の作成をキャンセルしました。", recUnsupported: "このブラウザは MP4 作成に対応していません。最新の Chrome か Edge で開いてください。", recNoCodec: "この端末ではこの解像度・フレームレートの H.264 動画を作れません。低い解像度か 30fps を選んでください。", recOpus: "このブラウザは AAC を作れないため、オーディオを Opus で保存しました。", recNoAudio: "このブラウザはオーディオのエンコードに対応していないため、音なしで作成しました。", recFailed: "動画を作成できませんでした: {0}", noSong: "先に曲を読み込んでください。",
-      playStyle: "プレイ方式", styleKeys: "ピアノ鍵盤", styleStage: "オーケストラステージ", stylePianist: "一人称ピアニスト", styleOrgan: "ストリートオルガン", styleFoto: "フォトプレーヤー", view3d: "3D 視点", view3dHint: "ドラッグで回転・ホイールで拡大", viewReset: "視点をリセット", resAuto: "自動 (重いと下げる)", resNative: "等倍 (画面どおり)", keyRange: "鍵盤の範囲", keyAuto: "自動 (曲に合わせる)", keyFull: "全体 (88鍵)", settings: "設定", noteSpeed: "ノート速度", normal: "標準", leadIn: "開始の空白", tailOut: "終わりの空白", seconds: "秒", leadHint: "最初のノートの前", tailHint: "最後のノートの後", playlist: "再生リスト", modeOnce: "1回順番", modeShuffle: "シャッフル", modeLoop: "ループ", modeOnceTip: "1回順番に再生", modeShuffleTip: "シャッフル繰り返し再生", modeLoopTip: "ループ繰り返し再生", addFiles: "ファイルを追加", clearAll: "すべて削除", remove: "削除", prev: "前の曲 (Shift+P)", next: "次の曲 (Shift+N)", playlistEmpty: "再生リストは空です。", countSongs: "{0}曲", added: "再生リストに{0}曲を追加しました。", close: "閉じる",
+      aspectRatio: "画面比率", landscape: "横長", portrait: "縦長", estimate2: "{0} · 予想サイズ 約{1} · 長さ {2}", intro: "イントロ", introNone: "なし", introSec: "{0}秒間表示", introCover: "カバー画像", introTitle: "タイトル", introDesc: "説明 (任意)", removeCover: "画像を外す", blurBg: "ぼかし背景色", blurHue: "色相", blurTone: "トーン", hueNames: "レッド|イエロー|グリーン|シアン|ブルー|マゼンタ", toneNames: "最も暗い|暗い|深い|落ち着いた|さわやか|明るい", blurAuto: "自動 (カバー画像の色)", record: "MP4 動画を作成", recordTitle: "MP4 動画を作成", resolution: "解像度", frameRate: "フレームレート", compression: "圧縮率", audio: "オーディオ", qualityHigh: "高画質 (ファイル大)", qualityStandard: "標準 (おすすめ)", qualitySmall: "小さいファイル", audioStandard: "含める (192kbps)", audioHigh: "高音質 (320kbps)", audioNone: "なし", estimate: "予想サイズ 約{0} · 長さ {1}", recNote: "曲の最初から最後まで(開始・終わりの空白を含む)画面を動画にします。3D 空間サウンドがオンならそのまま入ります。", recStart: "作成", recAudioStage: "オーディオを準備中…", recAudioStage2: "オーディオを準備中… {0}%", recVideoStage: "動画を作成中… {0}% · 残り約 {1}", recDone: "完了しました。{0} ({1}) を保存しました。", recSaveAgain: "もう一度保存", recCancelled: "動画の作成をキャンセルしました。", recUnsupported: "このブラウザは MP4 作成に対応していません。最新の Chrome か Edge で開いてください。", recNoCodec: "この端末ではこの解像度・フレームレートの H.264 動画を作れません。低い解像度か 30fps を選んでください。", recOpus: "このブラウザは AAC を作れないため、オーディオを Opus で保存しました。", recNoAudio: "このブラウザはオーディオのエンコードに対応していないため、音なしで作成しました。", recFailed: "動画を作成できませんでした: {0}", noSong: "先に曲を読み込んでください。",
+      playStyle: "プレイ方式", styleKeys: "ピアノ鍵盤", styleStage: "オーケストラステージ", stylePianist: "一人称ピアニスト", styleOrgan: "ストリートオルガン", styleFoto: "フォトプレーヤー", styleElectone: "エレクトーン", view3d: "3D 視点", view3dHint: "ドラッグで回転・ホイールで拡大", viewReset: "視点をリセット", resAuto: "自動 (重いと下げる)", resNative: "等倍 (画面どおり)", keyRange: "鍵盤の範囲", keyAuto: "自動 (曲に合わせる)", keyFull: "全体 (88鍵)", settings: "設定", noteSpeed: "ノート速度", normal: "標準", leadIn: "開始の空白", tailOut: "終わりの空白", seconds: "秒", leadHint: "最初のノートの前", tailHint: "最後のノートの後", playlist: "再生リスト", modeOnce: "1回順番", modeShuffle: "シャッフル", modeLoop: "ループ", modeOnceTip: "1回順番に再生", modeShuffleTip: "シャッフル繰り返し再生", modeLoopTip: "ループ繰り返し再生", addFiles: "ファイルを追加", clearAll: "すべて削除", remove: "削除", prev: "前の曲 (Shift+P)", next: "次の曲 (Shift+N)", playlistEmpty: "再生リストは空です。", countSongs: "{0}曲", added: "再生リストに{0}曲を追加しました。", close: "閉じる",
       appName: "モビシアター", home: "MobiBard ホーム", pageTitle: "モビバード - MMLシアター", emptyTitle: "演奏する曲を読み込んでください",
       emptyDesc: "MML・MIDI・Editor プロジェクトファイルをドロップするか開いてください。",
       open: "ファイルを開く", paste: "MML を貼り付け", pasteTitle: "MML を貼り付け", load: "読み込む", cancel: "キャンセル",
@@ -66,8 +66,8 @@
       language: "语言",
       soundfont: "音色库", soundfontOpen: "设置",
       eq: "均衡器", eqTitle: "均衡器", eqPreset: "预设", eqOff: "平坦", eqCustom: "自定义", eqReset: "重置", eqBass: "低音增强", eqTreble: "高音增强", eqVocal: "中音增强", eqWarm: "柔和", eqClear: "清晰", eqLoud: "响度", eqNote: "同时应用于播放和 MP4 视频的音频。提升某个频段时，整体音量会自动略微降低以避免失真。", eqBand: "{0} 频段", eqName: "预设名称", eqSave: "保存", eqDelete: "删除", eqMine: "我的预设",
-      aspectRatio: "画面比例", landscape: "横屏", portrait: "竖屏", estimate2: "{0} · 预计约 {1} · 时长 {2}", intro: "片头", introNone: "无", introSec: "显示 {0} 秒", introCover: "封面图片", introTitle: "标题", introDesc: "说明 (可选)", removeCover: "移除图片", blurBg: "模糊背景色", bgBlack: "黑色", bgNavy: "午夜蓝", bgPurple: "深紫", bgTeal: "深青", record: "制作 MP4 视频", recordTitle: "制作 MP4 视频", resolution: "分辨率", frameRate: "帧率", compression: "压缩率", audio: "音频", qualityHigh: "高画质 (文件大)", qualityStandard: "标准 (推荐)", qualitySmall: "小文件", audioStandard: "包含 (192kbps)", audioHigh: "高音质 (320kbps)", audioNone: "无", estimate: "预计约 {0} · 时长 {1}", recNote: "将乐曲从头到尾(含开头和结尾留白)的画面制作成视频。开启 3D 空间音效时会一并录入。", recStart: "制作", recAudioStage: "正在准备音频…", recAudioStage2: "正在准备音频… {0}%", recVideoStage: "正在制作视频… {0}% · 剩余约 {1}", recDone: "完成。已保存 {0} ({1})。", recSaveAgain: "再次保存", recCancelled: "已取消制作视频。", recUnsupported: "此浏览器不支持制作 MP4。请使用最新的 Chrome 或 Edge。", recNoCodec: "此设备无法以该分辨率和帧率编码 H.264。请选择更低的分辨率或 30fps。", recOpus: "此浏览器无法编码 AAC，音频已保存为 Opus。", recNoAudio: "此浏览器不支持音频编码，视频没有声音。", recFailed: "无法制作视频：{0}", noSong: "请先载入乐曲。",
-      playStyle: "演奏方式", styleKeys: "钢琴键盘", styleStage: "管弦乐舞台", stylePianist: "第一人称钢琴家", styleOrgan: "街头手摇风琴", styleFoto: "默片伴奏琴", view3d: "3D 视角", view3dHint: "拖动旋转 · 滚轮缩放", viewReset: "重置视角", resAuto: "自动 (卡顿时降低)", resNative: "原始 (与屏幕一致)", keyRange: "琴键范围", keyAuto: "自动 (适应乐曲)", keyFull: "全部 (88键)", settings: "设置", noteSpeed: "音符速度", normal: "正常", leadIn: "开头留白", tailOut: "结尾留白", seconds: "秒", leadHint: "第一个音符前", tailHint: "最后一个音符后", playlist: "播放列表", modeOnce: "顺序一次", modeShuffle: "随机循环", modeLoop: "列表循环", modeOnceTip: "按顺序播放一次", modeShuffleTip: "随机循环播放", modeLoopTip: "列表循环播放", addFiles: "添加文件", clearAll: "全部清除", remove: "删除", prev: "上一首 (Shift+P)", next: "下一首 (Shift+N)", playlistEmpty: "播放列表为空。", countSongs: "{0} 首", added: "已将 {0} 首添加到播放列表。", close: "关闭",
+      aspectRatio: "画面比例", landscape: "横屏", portrait: "竖屏", estimate2: "{0} · 预计约 {1} · 时长 {2}", intro: "片头", introNone: "无", introSec: "显示 {0} 秒", introCover: "封面图片", introTitle: "标题", introDesc: "说明 (可选)", removeCover: "移除图片", blurBg: "模糊背景色", blurHue: "色相", blurTone: "色调", hueNames: "红|黄|绿|青|蓝|品红", toneNames: "最暗|暗|深|沉稳|清新|明亮", blurAuto: "自动 (取自封面图片)", record: "制作 MP4 视频", recordTitle: "制作 MP4 视频", resolution: "分辨率", frameRate: "帧率", compression: "压缩率", audio: "音频", qualityHigh: "高画质 (文件大)", qualityStandard: "标准 (推荐)", qualitySmall: "小文件", audioStandard: "包含 (192kbps)", audioHigh: "高音质 (320kbps)", audioNone: "无", estimate: "预计约 {0} · 时长 {1}", recNote: "将乐曲从头到尾(含开头和结尾留白)的画面制作成视频。开启 3D 空间音效时会一并录入。", recStart: "制作", recAudioStage: "正在准备音频…", recAudioStage2: "正在准备音频… {0}%", recVideoStage: "正在制作视频… {0}% · 剩余约 {1}", recDone: "完成。已保存 {0} ({1})。", recSaveAgain: "再次保存", recCancelled: "已取消制作视频。", recUnsupported: "此浏览器不支持制作 MP4。请使用最新的 Chrome 或 Edge。", recNoCodec: "此设备无法以该分辨率和帧率编码 H.264。请选择更低的分辨率或 30fps。", recOpus: "此浏览器无法编码 AAC，音频已保存为 Opus。", recNoAudio: "此浏览器不支持音频编码，视频没有声音。", recFailed: "无法制作视频：{0}", noSong: "请先载入乐曲。",
+      playStyle: "演奏方式", styleKeys: "钢琴键盘", styleStage: "管弦乐舞台", stylePianist: "第一人称钢琴家", styleOrgan: "街头手摇风琴", styleFoto: "默片伴奏琴", styleElectone: "双排键", view3d: "3D 视角", view3dHint: "拖动旋转 · 滚轮缩放", viewReset: "重置视角", resAuto: "自动 (卡顿时降低)", resNative: "原始 (与屏幕一致)", keyRange: "琴键范围", keyAuto: "自动 (适应乐曲)", keyFull: "全部 (88键)", settings: "设置", noteSpeed: "音符速度", normal: "正常", leadIn: "开头留白", tailOut: "结尾留白", seconds: "秒", leadHint: "第一个音符前", tailHint: "最后一个音符后", playlist: "播放列表", modeOnce: "顺序一次", modeShuffle: "随机循环", modeLoop: "列表循环", modeOnceTip: "按顺序播放一次", modeShuffleTip: "随机循环播放", modeLoopTip: "列表循环播放", addFiles: "添加文件", clearAll: "全部清除", remove: "删除", prev: "上一首 (Shift+P)", next: "下一首 (Shift+N)", playlistEmpty: "播放列表为空。", countSongs: "{0} 首", added: "已将 {0} 首添加到播放列表。", close: "关闭",
       appName: "MobiTheater", home: "MobiBard 主页", pageTitle: "Mobibard - MML 剧场", emptyTitle: "请载入要演奏的乐曲",
       emptyDesc: "拖放或打开 MML、MIDI 或 Editor 项目文件。",
       open: "打开文件", paste: "粘贴 MML", pasteTitle: "粘贴 MML", load: "载入", cancel: "取消",
@@ -82,8 +82,8 @@
       language: "語言",
       soundfont: "音色庫", soundfontOpen: "設定",
       eq: "等化器", eqTitle: "等化器", eqPreset: "預設", eqOff: "平坦", eqCustom: "自訂", eqReset: "重設", eqBass: "低音增強", eqTreble: "高音增強", eqVocal: "中音增強", eqWarm: "柔和", eqClear: "清晰", eqLoud: "響度", eqNote: "同時套用於播放與 MP4 影片的音訊。提升某個頻段時，整體音量會自動略微降低以避免失真。", eqBand: "{0} 頻段", eqName: "預設名稱", eqSave: "儲存", eqDelete: "刪除", eqMine: "我的預設",
-      aspectRatio: "畫面比例", landscape: "橫向", portrait: "直向", estimate2: "{0} · 預計約 {1} · 長度 {2}", intro: "片頭", introNone: "無", introSec: "顯示 {0} 秒", introCover: "封面圖片", introTitle: "標題", introDesc: "說明 (選填)", removeCover: "移除圖片", blurBg: "模糊背景色", bgBlack: "黑色", bgNavy: "午夜藍", bgPurple: "深紫", bgTeal: "深青", record: "製作 MP4 影片", recordTitle: "製作 MP4 影片", resolution: "解析度", frameRate: "影格率", compression: "壓縮率", audio: "音訊", qualityHigh: "高畫質 (檔案大)", qualityStandard: "標準 (建議)", qualitySmall: "小檔案", audioStandard: "包含 (192kbps)", audioHigh: "高音質 (320kbps)", audioNone: "無", estimate: "預計約 {0} · 長度 {1}", recNote: "將樂曲從頭到尾(含開頭與結尾留白)的畫面製作成影片。開啟 3D 空間音效時會一併錄入。", recStart: "製作", recAudioStage: "正在準備音訊…", recAudioStage2: "正在準備音訊… {0}%", recVideoStage: "正在製作影片… {0}% · 剩餘約 {1}", recDone: "完成。已儲存 {0} ({1})。", recSaveAgain: "再次儲存", recCancelled: "已取消製作影片。", recUnsupported: "此瀏覽器不支援製作 MP4。請使用最新的 Chrome 或 Edge。", recNoCodec: "此裝置無法以此解析度與影格率編碼 H.264。請選擇較低的解析度或 30fps。", recOpus: "此瀏覽器無法編碼 AAC，音訊已儲存為 Opus。", recNoAudio: "此瀏覽器不支援音訊編碼，影片沒有聲音。", recFailed: "無法製作影片：{0}", noSong: "請先載入樂曲。",
-      playStyle: "演奏方式", styleKeys: "鋼琴鍵盤", styleStage: "管弦樂舞台", stylePianist: "第一人稱鋼琴家", styleOrgan: "街頭手搖風琴", styleFoto: "默片伴奏琴", view3d: "3D 視角", view3dHint: "拖曳旋轉 · 滾輪縮放", viewReset: "重設視角", resAuto: "自動 (卡頓時降低)", resNative: "原始 (與螢幕一致)", keyRange: "琴鍵範圍", keyAuto: "自動 (配合樂曲)", keyFull: "全部 (88鍵)", settings: "設定", noteSpeed: "音符速度", normal: "正常", leadIn: "開頭留白", tailOut: "結尾留白", seconds: "秒", leadHint: "第一個音符前", tailHint: "最後一個音符後", playlist: "播放清單", modeOnce: "順序一次", modeShuffle: "隨機循環", modeLoop: "清單循環", modeOnceTip: "依序播放一次", modeShuffleTip: "隨機循環播放", modeLoopTip: "清單循環播放", addFiles: "新增檔案", clearAll: "全部清除", remove: "刪除", prev: "上一首 (Shift+P)", next: "下一首 (Shift+N)", playlistEmpty: "播放清單是空的。", countSongs: "{0} 首", added: "已將 {0} 首加入播放清單。", close: "關閉",
+      aspectRatio: "畫面比例", landscape: "橫向", portrait: "直向", estimate2: "{0} · 預計約 {1} · 長度 {2}", intro: "片頭", introNone: "無", introSec: "顯示 {0} 秒", introCover: "封面圖片", introTitle: "標題", introDesc: "說明 (選填)", removeCover: "移除圖片", blurBg: "模糊背景色", blurHue: "色相", blurTone: "色調", hueNames: "紅|黃|綠|青|藍|品紅", toneNames: "最暗|暗|深|沉穩|清新|明亮", blurAuto: "自動 (取自封面圖片)", record: "製作 MP4 影片", recordTitle: "製作 MP4 影片", resolution: "解析度", frameRate: "影格率", compression: "壓縮率", audio: "音訊", qualityHigh: "高畫質 (檔案大)", qualityStandard: "標準 (建議)", qualitySmall: "小檔案", audioStandard: "包含 (192kbps)", audioHigh: "高音質 (320kbps)", audioNone: "無", estimate: "預計約 {0} · 長度 {1}", recNote: "將樂曲從頭到尾(含開頭與結尾留白)的畫面製作成影片。開啟 3D 空間音效時會一併錄入。", recStart: "製作", recAudioStage: "正在準備音訊…", recAudioStage2: "正在準備音訊… {0}%", recVideoStage: "正在製作影片… {0}% · 剩餘約 {1}", recDone: "完成。已儲存 {0} ({1})。", recSaveAgain: "再次儲存", recCancelled: "已取消製作影片。", recUnsupported: "此瀏覽器不支援製作 MP4。請使用最新的 Chrome 或 Edge。", recNoCodec: "此裝置無法以此解析度與影格率編碼 H.264。請選擇較低的解析度或 30fps。", recOpus: "此瀏覽器無法編碼 AAC，音訊已儲存為 Opus。", recNoAudio: "此瀏覽器不支援音訊編碼，影片沒有聲音。", recFailed: "無法製作影片：{0}", noSong: "請先載入樂曲。",
+      playStyle: "演奏方式", styleKeys: "鋼琴鍵盤", styleStage: "管弦樂舞台", stylePianist: "第一人稱鋼琴家", styleOrgan: "街頭手搖風琴", styleFoto: "默片伴奏琴", styleElectone: "雙排鍵", view3d: "3D 視角", view3dHint: "拖曳旋轉 · 滾輪縮放", viewReset: "重設視角", resAuto: "自動 (卡頓時降低)", resNative: "原始 (與螢幕一致)", keyRange: "琴鍵範圍", keyAuto: "自動 (配合樂曲)", keyFull: "全部 (88鍵)", settings: "設定", noteSpeed: "音符速度", normal: "正常", leadIn: "開頭留白", tailOut: "結尾留白", seconds: "秒", leadHint: "第一個音符前", tailHint: "最後一個音符後", playlist: "播放清單", modeOnce: "順序一次", modeShuffle: "隨機循環", modeLoop: "清單循環", modeOnceTip: "依序播放一次", modeShuffleTip: "隨機循環播放", modeLoopTip: "清單循環播放", addFiles: "新增檔案", clearAll: "全部清除", remove: "刪除", prev: "上一首 (Shift+P)", next: "下一首 (Shift+N)", playlistEmpty: "播放清單是空的。", countSongs: "{0} 首", added: "已將 {0} 首加入播放清單。", close: "關閉",
       appName: "MobiTheater", home: "MobiBard 首頁", pageTitle: "Mobibard - MML 劇場", emptyTitle: "請載入要演奏的樂曲",
       emptyDesc: "拖放或開啟 MML、MIDI 或 Editor 專案檔案。",
       open: "開啟檔案", paste: "貼上 MML", pasteTitle: "貼上 MML", load: "載入", cancel: "取消",
@@ -171,7 +171,7 @@
       if (NOTE_SPEEDS.includes(Number(saved.noteSpeed))) settings.noteSpeed = Number(saved.noteSpeed);
       if (saved.keys === "full") settings.keys = "full";
       if (RES_MODES.includes(String(saved.res))) settings.res = String(saved.res);
-      if (["stage", "pianist", "organ", "foto"].includes(saved.style)) settings.style = saved.style;   // 예전 3D 롤 설정은 피아노 건반으로
+      if (["stage", "pianist", "organ", "foto", "electone"].includes(saved.style)) settings.style = saved.style;   // 예전 3D 롤 설정은 피아노 건반으로
       if (saved.orbit && typeof saved.orbit === "object") settings.orbit = { yaw: Number(saved.orbit.yaw) || 0, pitch: Number(saved.orbit.pitch) || 0, zoom: Number(saved.orbit.zoom) || 1 };
       for (const k of ["lead", "tail"]) if (Number.isFinite(Number(saved[k]))) settings[k] = Math.max(0, Math.min(30, Number(saved[k])));
       // 예전 기본값(2초)으로 저장된 값은 새 기본값(3초)으로 옮긴다.
@@ -1328,7 +1328,7 @@
     o.value = String(v); o.textContent = v === 1 ? `1× (${t("normal")})` : `${v}×`;
     els.setNoteSpeed.appendChild(o);
   });
-  for (const [v, key] of [["keys", "styleKeys"], ["stage", "styleStage"], ["pianist", "stylePianist"], ["organ", "styleOrgan"], ["foto", "styleFoto"]]) {
+  for (const [v, key] of [["keys", "styleKeys"], ["stage", "styleStage"], ["pianist", "stylePianist"], ["organ", "styleOrgan"], ["foto", "styleFoto"], ["electone", "styleElectone"]]) {
     const o = document.createElement("option"); o.value = v; o.textContent = t(key); els.setStyle.appendChild(o);
   }
   // 화면 해상도: 기본은 자동(원본에서 시작해 40fps 아래로 떨어지면 낮춘다)
@@ -1346,13 +1346,13 @@
     root.classList.toggle("view3d", settings.style !== "keys");
     els.viewRow.hidden = settings.style === "keys";
     // 스테이지·1인칭 피아니스트는 떨어지는 노트를 그리지 않으므로 건반 범위·노트 속도는 숨긴다.
-    const noNotes = settings.style === "stage" || settings.style === "pianist" || settings.style === "organ" || settings.style === "foto";
+    const noNotes = settings.style === "stage" || settings.style === "pianist" || settings.style === "organ" || settings.style === "foto" || settings.style === "electone";
     els.setKeyRange.closest(".menu-row").hidden = noNotes;
     els.setNoteSpeed.closest(".menu-row").hidden = noNotes;
   }
   els.setStyle.addEventListener("change", () => {
     const v = els.setStyle.value;
-    settings.style = ["stage", "pianist", "organ", "foto"].includes(v) ? v : "keys";
+    settings.style = ["stage", "pianist", "organ", "foto", "electone"].includes(v) ? v : "keys";
     settings.orbit = null;   // 방식을 바꾸면 시점은 그 방식의 기본 시점에서 시작한다
     saveSettings(); applyStyle();
   });
@@ -1483,7 +1483,7 @@
 
   // ---- MP4 영상 만들기 ----
   const REC_KEY = "mobibard.theater.record";
-  const rec = { res: "fhd", ratio: "16:9", fps: 60, quality: "standard", audio: "standard", intro: 0, blurColor: "#000000" };
+  const rec = { res: "fhd", ratio: "16:9", fps: 60, quality: "standard", audio: "standard", intro: 0, blurColor: "#000000", bgHue: "", bgTone: "" };
   try { const v = JSON.parse(localStorage.getItem(REC_KEY) || "null"); if (v) for (const k of Object.keys(rec)) if (v[k] != null) rec[k] = k === "fps" ? Number(v[k]) : String(v[k]); } catch (_) {}
   let recording = null, lastVideo = null;
   const fillSelect = (sel, items, value) => {
@@ -1513,20 +1513,92 @@
   let introCover = null, introCoverUrl = "", introFor = null;
   const introData = () => ({ duration: Number(els.recIntro.value) || 0, cover: introCover, blurColor: rec.blurColor, title: els.recIntroTitle.value, desc: els.recIntroDesc.value });
   // 인트로 블러 배경색: 검정(기본) + 추천 3색(추천 순). 흰 글씨가 잘 보이도록 어두운 색만 둔다.
-  const BLUR_BGS = [["#000000", "bgBlack"], ["#13204a", "bgNavy"], ["#2a1450", "bgPurple"], ["#063a3a", "bgTeal"]];
-  if (!BLUR_BGS.some(([c]) => c === rec.blurColor)) rec.blurColor = "#000000";
-  const swatches = BLUR_BGS.map(([color, key]) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "rec-swatch"; b.style.background = color; b.dataset.color = color;
-    b.setAttribute("role", "radio"); b.title = t(key); b.setAttribute("aria-label", t(key));
-    b.addEventListener("click", () => {
-      rec.blurColor = color; try { localStorage.setItem(REC_KEY, JSON.stringify(rec)); } catch (_) {}
-      syncSwatches(); drawIntroPreview();
+  // 블러 배경색 = 색상(원색 6가지, 60°씩) × 톤(어두운 순 → 밝은 순 6단계).
+  // 각 줄 맨 왼쪽의 [자동]은 커버 이미지가 있을 때만 켜지고, 이미지의 주된 색상 · 밝기를 따른다.
+  const BLUR_TONES = [[45, 8], [52, 15], [52, 24], [44, 35], [65, 49], [70, 64]];   // [채도 %, 밝기 %]
+  const hslHex = (h, s, l) => {
+    s /= 100; l /= 100;
+    const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l), c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(c * 255).toString(16).padStart(2, "0"); };
+    return "#" + f(0) + f(8) + f(4);
+  };
+  const toRgbHsl = hex => {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex || ""), v = m ? parseInt(m[1], 16) : 0;
+    const r = (v >> 16 & 255) / 255, g = (v >> 8 & 255) / 255, b = (v & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+    let h = 240; if (mx - mn > 0.02) { const d = mx - mn; h = mx === r ? ((g - b) / d + 6) % 6 * 60 : mx === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60; }
+    return { h, l };
+  };
+  const nearestTone = l => BLUR_TONES.reduce((bi, tt, i) => Math.abs(tt[1] - l * 100) < Math.abs(BLUR_TONES[bi][1] - l * 100) ? i : bi, 0);
+  // 커버 이미지 분석: 작게 줄여 주된 색상(채도 무게 막대그래프)과 전체 평균 밝기를 잡는다
+  let coverTone = null;   // { h, l } 또는 null
+  const analyzeCover = img => {
+    try {
+      const cv = document.createElement("canvas"); cv.width = cv.height = 32;
+      const cx = cv.getContext("2d", { willReadFrequently: true }); cx.drawImage(img, 0, 0, 32, 32);
+      const d = cx.getImageData(0, 0, 32, 32).data;
+      // 10°씩 36칸 색상 막대그래프(채도가 높을수록 무게)에서 가장 큰 칸과 양옆 칸의 평균을 주된 색상으로 본다
+      const bins = new Float64Array(36); let sl = 0, ss = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, c = mx - mn;
+        sl += l; n++; ss += c / Math.max(1e-6, 1 - Math.abs(2 * l - 1));
+        if (c < 0.06) continue;
+        const hd = (mx === r ? ((g - b) / c + 6) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4) * 60;
+        bins[Math.floor(hd / 10) % 36] += c * c;
+      }
+      let bi = -1, bv = 0;
+      for (let i = 0; i < 36; i++) { const v = bins[(i + 35) % 36] * 0.5 + bins[i] + bins[(i + 1) % 36] * 0.5; if (v > bv) { bv = v; bi = i; } }
+      let h = 240;
+      if (bi >= 0) { let sx = 0, sy = 0; for (const k of [bi - 1, bi, bi + 1]) { const j = (k + 36) % 36, a = (j + 0.5) * 10 * Math.PI / 180; sx += Math.cos(a) * bins[j]; sy += Math.sin(a) * bins[j]; } h = (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360; }
+      return { h, l: n ? sl / n : 0.2, s: n ? ss / n : 0.5 };
+    } catch (_) { return null; }
+  };
+  // 저장값 읽기(예전 한 가지 색 방식이면 가장 가까운 톤 · 색상으로 옮긴다)
+  {
+    const okH = v => v === "auto" || (+v >= 0 && +v < 6 && v !== ""), okT = v => v === "auto" || (+v >= 0 && +v < BLUR_TONES.length && v !== "");
+    if (!okH(rec.bgHue) || !okT(rec.bgTone)) {
+      const { h, l } = toRgbHsl(rec.blurColor);
+      rec.bgHue = String(Math.round(h / 60) % 6); rec.bgTone = String(nearestTone(l));
+    }
+  }
+  const curHue = () => (rec.bgHue === "auto" ? (coverTone ? coverTone.h : 240) : +rec.bgHue * 60);
+  const curTone = () => (rec.bgTone === "auto" ? (coverTone ? nearestTone(coverTone.l) : 0) : +rec.bgTone);
+  const blurHexOf = (h, tone) => hslHex(h, BLUR_TONES[tone][0], BLUR_TONES[tone][1]);
+  // 자동 톤은 준비된 6단계와 상관없이 커버 이미지의 실제 평균 채도 · 밝기를 그대로 쓴다(너무 칙칙하거나 하얗게 날아가지 않게만 막는다)
+  const clampN = (v, a, b) => Math.min(b, Math.max(a, v));
+  const autoSL = () => [Math.round(clampN(coverTone.s * 100, 22, 85)), Math.round(clampN(coverTone.l * 100, 6, 70))];
+  const curHex = () => (rec.bgTone === "auto" && coverTone ? hslHex(curHue(), ...autoSL()) : blurHexOf(curHue(), curTone()));
+  const updateBlurColor = () => { rec.blurColor = curHex(); };
+  const hueNames = () => t("hueNames").split("|"), toneNames = () => t("toneNames").split("|");
+  const mkSwatchRow = (labelKey, n, onPick) => {
+    const row = document.createElement("span"); row.className = "rec-swatch-row";
+    const lab = document.createElement("span"); lab.className = "rec-swatch-label"; lab.dataset.i18n = labelKey; lab.textContent = t(labelKey);
+    const box = document.createElement("span"); box.className = "rec-swatches"; box.setAttribute("role", "radiogroup");
+    const list = Array.from({ length: n + 1 }, (_, i) => {   // 0번 = 자동
+      const b = document.createElement("button"); b.type = "button"; b.className = "rec-swatch" + (i === 0 ? " auto" : ""); b.setAttribute("role", "radio");
+      b.addEventListener("click", () => { onPick(i === 0 ? "auto" : String(i - 1)); updateBlurColor(); try { localStorage.setItem(REC_KEY, JSON.stringify(rec)); } catch (_) {} syncSwatches(); drawIntroPreview(); });
+      box.append(b); return b;
     });
-    els.recBlurBg.append(b); return b;
-  });
+    row.append(lab, box); els.recBlurBg.append(row);
+    return list;
+  };
+  els.recBlurBg.removeAttribute("role"); els.recBlurBg.className = "rec-swatch-grid";
+  const hueBtns = mkSwatchRow("blurHue", 6, v => { rec.bgHue = v; });   // 색상을 먼저(윗줄), 그 아래 톤
+  const toneBtns = mkSwatchRow("blurTone", BLUR_TONES.length, v => { rec.bgTone = v; });
+  let analyzedFor = null;
   const syncSwatches = () => {
-    swatches.forEach(b => b.setAttribute("aria-checked", String(b.dataset.color === rec.blurColor)));
+    if (introCover !== analyzedFor) { analyzedFor = introCover; coverTone = introCover ? analyzeCover(introCover) : null; }
+    // 커버를 빼면 자동이던 줄은 지금 보이는 색에 가장 가까운 칸으로 옮겨 둔다
+    if (!coverTone) {
+      if (rec.bgHue === "auto") rec.bgHue = String(Math.round(curHue() / 60) % 6);
+      if (rec.bgTone === "auto") rec.bgTone = String(curTone());
+    }
+    updateBlurColor();
+    const hn = hueNames(), tn = toneNames(), H = curHue(), on = Boolean(coverTone);
+    const setAuto = (b, checked) => { b.disabled = !on; b.title = t("blurAuto"); b.setAttribute("aria-label", b.title); b.setAttribute("aria-checked", String(checked)); };
+    setAuto(toneBtns[0], rec.bgTone === "auto"); setAuto(hueBtns[0], rec.bgHue === "auto");
+    if (on) { toneBtns[0].style.background = hslHex(H, ...autoSL()); hueBtns[0].style.background = blurHexOf(coverTone.h, 4); }
+    else { toneBtns[0].style.background = ""; hueBtns[0].style.background = ""; }
+    toneBtns.slice(1).forEach((b, i) => { b.style.background = blurHexOf(H, i); b.title = tn[i] || ""; b.setAttribute("aria-label", b.title); b.setAttribute("aria-checked", String(rec.bgTone === String(i))); });
+    hueBtns.slice(1).forEach((b, i) => { b.style.background = blurHexOf(i * 60, 4); b.title = hn[i] || ""; b.setAttribute("aria-label", b.title); b.setAttribute("aria-checked", String(rec.bgHue === String(i))); });   // 색상 줄은 알아보기 쉬운 '산뜻하게' 톤으로
   };
   syncSwatches();
   // 미리보기는 실제 시어터 화면 위에 그린다(작은 렌더러를 하나 두고 다시 쓴다).
