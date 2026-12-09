@@ -3865,6 +3865,52 @@
     return typeof value === "string" && value ? value : Boolean(value);
   }
 
+  // GM 드럼 키 배치(27~87): 음마다 다른 타악기라 피아노롤에 줄마다 이름과 종류별 띠를 그린다.
+  // 종류: k = 킥, s = 스네어 · 클랩, t = 탐, h = 하이햇, c = 심벌(크래시 · 라이드 · 차이나 · 스플래시), p = 손타악기, x = 효과음
+  const GM_DRUM_KEYS = (() => {
+    const list = [
+      [27, "High Q", "x"], [28, "Slap", "x"], [29, "Scratch Push", "x"], [30, "Scratch Pull", "x"], [31, "Sticks", "x"], [32, "Square Click", "x"], [33, "Metronome Click", "x"], [34, "Metronome Bell", "x"],
+      [35, "Kick 2", "k"], [36, "Kick 1", "k"], [37, "Side Stick", "s"], [38, "Snare 1", "s"], [39, "Hand Clap", "s"], [40, "Snare 2", "s"],
+      [41, "Low Floor Tom", "t"], [42, "Closed Hi-Hat", "h"], [43, "High Floor Tom", "t"], [44, "Pedal Hi-Hat", "h"], [45, "Low Tom", "t"], [46, "Open Hi-Hat", "h"],
+      [47, "Low-Mid Tom", "t"], [48, "High-Mid Tom", "t"], [49, "Crash 1", "c"], [50, "High Tom", "t"], [51, "Ride 1", "c"], [52, "China", "c"], [53, "Ride Bell", "c"],
+      [54, "Tambourine", "p"], [55, "Splash", "c"], [56, "Cowbell", "p"], [57, "Crash 2", "c"], [58, "Vibraslap", "p"], [59, "Ride 2", "c"],
+      [60, "High Bongo", "p"], [61, "Low Bongo", "p"], [62, "Mute High Conga", "p"], [63, "Open High Conga", "p"], [64, "Low Conga", "p"], [65, "High Timbale", "p"], [66, "Low Timbale", "p"],
+      [67, "High Agogo", "p"], [68, "Low Agogo", "p"], [69, "Cabasa", "p"], [70, "Maracas", "p"], [71, "Short Whistle", "p"], [72, "Long Whistle", "p"], [73, "Short Guiro", "p"], [74, "Long Guiro", "p"],
+      [75, "Claves", "p"], [76, "High Wood Block", "p"], [77, "Low Wood Block", "p"], [78, "Mute Cuica", "p"], [79, "Open Cuica", "p"], [80, "Mute Triangle", "p"], [81, "Open Triangle", "p"],
+      [82, "Shaker", "p"], [83, "Jingle Bell", "p"], [84, "Bell Tree", "p"], [85, "Castanets", "p"], [86, "Mute Surdo", "p"], [87, "Open Surdo", "p"],
+    ];
+    const map = new Map(); for (const [p, name, kind] of list) map.set(p, { name, kind });
+    return { map, min: 27, max: 87 };
+  })();
+  const GM_DRUM_KIND_COLOR = { k: [255, 120, 60], s: [255, 210, 70], t: [120, 210, 110], h: [80, 200, 255], c: [190, 140, 255], p: [255, 130, 190], x: [150, 150, 150] };
+
+  // 피아노롤 · 건반에 드럼 키 표시를 할 상태인가: 편집 대상 채널(단일 채널, 또는 그룹 · 다중 선택의 보이는 채널)이
+  // 모두 MIDI 드럼(뱅크 128 · Drums 이름) 또는 기본 음색의 마비노기 북(12) · 심벌즈(13)일 때
+  function getDrumRollChannel() {
+    if (isMidiReferenceActive() || state.activePanel !== "notes") return null;
+    const channels = getNoteEditChannels();
+    if (!channels.length || !channels.every((channel) => isChannelPercussionInstrument(channel))) return null;
+    return channels[0];
+  }
+  let keyboardDrumShown = false;
+
+  // 건반 이름표용 약어. 규칙: 악기 이름을 앞에, 구분어를 뒤에 붙인다.
+  //   Hi/Lo = 높은/낮은 음, HM/LM = 높은중간/낮은중간, Op/Mt = 열림/막음, Sh/Lg = 짧게/길게, HH = 하이햇
+  const GM_DRUM_SHORT = {
+    27: "Hi-Q", 28: "Slap", 29: "Scr Push", 30: "Scr Pull", 31: "Sticks", 32: "Sq Click", 33: "Met Clk", 34: "Met Bell",
+    35: "Kick 2", 36: "Kick 1", 37: "SideStk", 38: "Snare 1", 39: "Clap", 40: "Snare 2",
+    41: "Floor Lo", 42: "HH Cls", 43: "Floor Hi", 44: "HH Ped", 45: "Tom Lo", 46: "HH Op",
+    47: "Tom LM", 48: "Tom HM", 49: "Crash 1", 50: "Tom Hi", 51: "Ride 1", 52: "China", 53: "RideBell",
+    54: "Tamb", 55: "Splash", 56: "Cowbell", 57: "Crash 2", 58: "Vibra", 59: "Ride 2",
+    60: "Bongo Hi", 61: "Bongo Lo", 62: "CngHi Mt", 63: "CngHi Op", 64: "Conga Lo", 65: "Timb Hi", 66: "Timb Lo",
+    67: "Agogo Hi", 68: "Agogo Lo", 69: "Cabasa", 70: "Maracas", 71: "Whis Sh", 72: "Whis Lg", 73: "Guiro Sh", 74: "Guiro Lg",
+    75: "Claves", 76: "WBlk Hi", 77: "WBlk Lo", 78: "Cuica Mt", 79: "Cuica Op", 80: "Tri Mt", 81: "Tri Op",
+    82: "Shaker", 83: "Jingle", 84: "BellTree", 85: "Castnt", 86: "Surdo Mt", 87: "Surdo Op",
+  };
+  function shortGmDrumName(pitch) {
+    return GM_DRUM_SHORT[pitch] || GM_DRUM_KEYS.map.get(pitch)?.name || "";
+  }
+
   function isChannelPercussionInstrument(channel) {
     const bank = getChannelInstrumentBank(channel);
     const program = getChannelInstrumentProgram(channel);
@@ -6662,12 +6708,15 @@
 
     const horizontalStart = Math.max(editableStartX, visibleLeft);
     const horizontalEnd = Math.min(totalWidth, visibleRight);
+    // 드럼 채널 · 드럼 그룹이면 악기가 있는 줄은 건반(흑백) 배색 대신 영역 배색만 쓴다.
+    const drumRollOn = Boolean(getDrumRollChannel());
     for (let pitch = CONFIG.maxPitch; pitch >= CONFIG.minPitch; pitch -= 1) {
       const y = pitchToY(pitch);
       const rowBottom = y + getRowHeight();
       if (rowBottom < visibleTop || y > visibleBottom) {
         continue;
       }
+      if (drumRollOn && GM_DRUM_KEYS.map.has(pitch)) continue;
       if (isBlackPitch(pitch)) {
         context.fillStyle = theme.blackRow;
         context.fillRect(horizontalStart, y, Math.max(0, horizontalEnd - horizontalStart), getRowHeight());
@@ -6716,10 +6765,37 @@
       context.restore();
     }
 
+    // 드럼 채널 · 드럼 그룹(MIDI 드럼 · 마비노기 북/심벌즈): GM 드럼 악기가 있는 키에만 종류별 색 띠를 깐다. 이름은 건반 위에 적는다.
+    if (drumRollOn !== keyboardDrumShown) drawKeyboard();
+    if (drumRollOn) {
+      const light = state.theme === "light";
+      const rowH = getRowHeight();
+      const width = Math.max(0, horizontalEnd - horizontalStart);
+      context.save();
+      for (let pitch = GM_DRUM_KEYS.max; pitch >= GM_DRUM_KEYS.min; pitch -= 1) {
+        const y = pitchToY(pitch);
+        if (y + rowH < visibleTop || y > visibleBottom) continue;
+        const info = GM_DRUM_KEYS.map.get(pitch); if (!info) continue;
+        const [r, g, b] = GM_DRUM_KIND_COLOR[info.kind] || GM_DRUM_KIND_COLOR.x;
+        // 같은 영역 안에서는 한 줄씩 아주 옅게 번갈아 칠해 줄을 구분한다.
+        const alt = (pitch - GM_DRUM_KEYS.min) % 2 === 0;
+        context.fillStyle = `rgba(${r},${g},${b},${light ? (alt ? 0.20 : 0.27) : (alt ? 0.13 : 0.18)})`;
+        context.fillRect(horizontalStart, y, width, rowH);
+        // 종류가 바뀌는 경계에 얇은 선
+        const below = GM_DRUM_KEYS.map.get(pitch - 1);
+        if (below && below.kind !== info.kind) {
+          context.fillStyle = `rgba(${r},${g},${b},${light ? 0.5 : 0.45})`;
+          context.fillRect(horizontalStart, snapPx(y + rowH) - 0.5, width, 1);
+        }
+      }
+      context.restore();
+    }
+
     for (let pitch = CONFIG.maxPitch; pitch >= CONFIG.minPitch; pitch -= 1) {
       if (pitch % 12 !== 0) {
         continue;
       }
+      if (drumRollOn && GM_DRUM_KEYS.map.has(pitch) && GM_DRUM_KEYS.map.has(pitch - 1)) continue;   // 드럼 영역 안 옥타브 선 생략
       const boundaryY = pitchToY(pitch) + getRowHeight();
       if (boundaryY < visibleTop || boundaryY > visibleBottom || boundaryY < 0 || boundaryY > totalHeight) {
         continue;
@@ -10171,6 +10247,7 @@
     const visibleBottom = scrollTop + height + getRowHeight() * 2;
     const blackWidth = Math.round(width * 0.62);
     const blackHeight = Math.max(12, getRowHeight() * 0.72);
+    const drumKeyboard = Boolean(getDrumRollChannel());
 
     const whiteGradient = context.createLinearGradient(0, 0, width, 0);
     whiteGradient.addColorStop(0, "#eceef1");
@@ -10235,7 +10312,7 @@
         context.stroke();
       }
 
-      if (pitch % 12 === 0) {
+      if (pitch % 12 === 0 && !(drumKeyboard && GM_DRUM_KEYS.map.has(pitch))) {
         context.fillStyle = pressed ? "#173e75" : "#444a52";
         context.font = "600 11px sans-serif";
         context.textAlign = "right";
@@ -10284,6 +10361,44 @@
       context.fillRect(blackWidth - 6, keyY + 3, 2, Math.max(0, blackHeight - 6));
     }
 
+    // 드럼 채널 · 드럼 그룹: 건반 위에 GM 드럼 악기 이름(High → H, Low → L)을 색 띠와 함께 적는다.
+    keyboardDrumShown = Boolean(getDrumRollChannel());
+    if (keyboardDrumShown) {
+      const rowH = getRowHeight();
+      const fontPx = clamp(Math.round(rowH * 0.8), 7, 11);
+      context.save();
+      context.font = `700 ${fontPx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+      context.textBaseline = "middle";
+      context.textAlign = "left";
+      const pad = 2, avail = width - 6 - pad * 2 - 3;
+      for (let pitch = GM_DRUM_KEYS.max; pitch >= GM_DRUM_KEYS.min; pitch -= 1) {
+        const info = GM_DRUM_KEYS.map.get(pitch); if (!info) continue;
+        const top = pitchToY(pitch) - scrollTop;
+        if (top + rowH < 0 || top > height) continue;
+        const [r, g, b] = GM_DRUM_KIND_COLOR[info.kind] || GM_DRUM_KIND_COLOR.x;
+        // 불투명 바탕(어두운 종류색) + 왼쪽 종류색 막대 + 흰 글씨
+        const hot = state.keyboard.hoverPitch === pitch || isKeyboardPitchPressed(pitch);
+        const k = hot ? 0.5 : 0.24;
+        context.fillStyle = `rgb(${Math.round(r * k + 18)},${Math.round(g * k + 18)},${Math.round(b * k + 18)})`;
+        context.fillRect(0, top, width - 4, rowH);
+        context.fillStyle = `rgb(${r},${g},${b})`;
+        context.fillRect(0, top, 3, rowH);
+        context.fillStyle = "rgba(0,0,0,0.55)";
+        context.fillRect(0, top + rowH - 1, width - 4, 1);
+        if (rowH < 7) continue;
+        const label = shortGmDrumName(pitch);
+        const w = context.measureText(label).width;
+        const sx = w > avail ? avail / w : 1;   // 넘치면 글자 폭만 좁힌다
+        context.save();
+        context.translate(pad + 3, top + rowH / 2);
+        context.scale(sx, 1);
+        context.fillStyle = "#ffffff";
+        context.fillText(label, 0, 0);
+        context.restore();
+      }
+      context.restore();
+    }
+
     context.fillStyle = "rgba(0,0,0,0.32)";
     context.fillRect(width - 4, 0, 4, height);
   }
@@ -10292,7 +10407,19 @@
     const rect = elements.keyboardCanvas.getBoundingClientRect();
     const x = clamp(event.clientX - rect.left, 0, rect.width);
     const absoluteY = event.clientY - rect.top + elements.rollViewport.scrollTop;
+    // 드럼 이름표가 붙은 줄은 건반 모양과 상관없이 그 줄의 음으로 본다(이름표와 소리가 어긋나지 않게).
+    if (keyboardDrumShown) {
+      const rowPitch = clamp(CONFIG.maxPitch - Math.floor(absoluteY / getRowHeight()), CONFIG.minPitch, CONFIG.maxPitch);
+      if (GM_DRUM_KEYS.map.has(rowPitch)) return rowPitch;
+    }
     return keyboardPitchAt(x, absoluteY, rect.width);
+  }
+
+  // 드럼 이름표 위에 마우스를 올리면 풀네임을 보여 준다.
+  function updateKeyboardDrumTitle(pitch) {
+    const info = keyboardDrumShown && pitch != null ? GM_DRUM_KEYS.map.get(pitch) : null;
+    const title = info ? `${pitch} ${info.name}` : "";
+    if (elements.keyboardCanvas.title !== title) elements.keyboardCanvas.title = title;
   }
 
 
@@ -10497,6 +10624,21 @@
     return true;
   }
 
+  // 같은 볼륨(V0~V15)의 노트를 지금 편집 범위(채널이면 그 채널, 그룹이면 그룹 안 보이는 채널 모두)에서 기존 선택에 더한다.
+  function selectNotesByVolume(volume) {
+    if (isMidiReferenceActive() || state.activePanel !== "notes") return false;
+    const target = clamp(Math.round(Number(volume)), 0, 15);
+    let added = 0;
+    for (const channel of getNoteEditChannels()) {
+      for (const note of channel.notes || []) {
+        if (getNoteVolume(note) === target && !state.selectedNoteIds.has(note.id)) { state.selectedNoteIds.add(note.id); added += 1; }
+      }
+    }
+    drawRoll();
+    updateChannelInfo();
+    return added > 0;
+  }
+
   function handleKeyboardPointerDown(event) {
     if (isChannelDeleteModeActive()) {
       event.preventDefault();
@@ -10523,6 +10665,7 @@
       state.keyboard.hoverPitch = pitch;
       drawKeyboard();
     }
+    updateKeyboardDrumTitle(pitch);
     if (state.keyboard.pointerId === event.pointerId && state.keyboard.pressedPitch !== pitch) {
       previewKeyboardPitch(pitch);
     }
@@ -10546,6 +10689,7 @@
       state.keyboard.hoverPitch = null;
       drawKeyboard();
     }
+    updateKeyboardDrumTitle(null);
   }
 
   // Channels, audio leaves and root groups share one transient ordered tree.
@@ -36924,6 +37068,10 @@
         {
           label: i18nText("context.note.select_pitch_add_all", [noteLabel(clickedPitch)]),
           action: () => selectNotesByKeyboardPitch(clickedPitch),
+        },
+        {
+          label: i18nText("context.note.select_volume_add_all", [getNoteVolume(clicked)]),
+          action: () => selectNotesByVolume(getNoteVolume(clicked)),
         },
         { label: i18nText("context.note.extend_left_add"), action: () => extendSelectedNotesToSide(-1) },
         { label: i18nText("context.note.extend_right_add"), action: () => extendSelectedNotesToSide(1) },

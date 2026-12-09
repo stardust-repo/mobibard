@@ -2245,6 +2245,7 @@ window.__MOBIBARD_LOCALES__["ja"] = {
     "context.note.arpeggio_short": "アルペジオ",
     "context.note.delete_short": "削除",
     "context.note.select_pitch_add_all": "{0}をすべて選択に追加",
+    "context.note.select_volume_add_all": "V{0}をすべて選択に追加",
     "context.note.extend_left_add": "先頭まで選択に追加",
     "context.note.extend_right_add": "末尾まで選択に追加",
     "context.disabled_no_matching_pitch": "同じ音高のノートがありません。",

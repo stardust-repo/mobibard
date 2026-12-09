@@ -2245,6 +2245,7 @@ window.__MOBIBARD_LOCALES__["en"] = {
     "context.note.arpeggio_short": "Arpeggio",
     "context.note.delete_short": "Delete",
     "context.note.select_pitch_add_all": "Add all {0} to selection",
+    "context.note.select_volume_add_all": "Add all V{0} to selection",
     "context.note.extend_left_add": "Add selection to the beginning",
     "context.note.extend_right_add": "Add selection to the end",
     "context.disabled_no_matching_pitch": "No notes have this pitch.",

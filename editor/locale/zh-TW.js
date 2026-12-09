@@ -2245,6 +2245,7 @@ window.__MOBIBARD_LOCALES__["zh-TW"] = {
     "context.note.arpeggio_short": "琶音",
     "context.note.delete_short": "刪除",
     "context.note.select_pitch_add_all": "將所有 {0} 加入選取",
+    "context.note.select_volume_add_all": "將所有 V{0} 加入選取",
     "context.note.extend_left_add": "加入選取至最前",
     "context.note.extend_right_add": "加入選取至最後",
     "context.disabled_no_matching_pitch": "沒有相同音高的音符。",
