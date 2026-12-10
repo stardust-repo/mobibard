@@ -4406,6 +4406,8 @@
       if (!previous || previous === note || previous.pitch === note.pitch) continue;
       const origin = headOf.get(previous) || previous;
       if (!window.MabiUtils.canSlurMidi(origin.pitch, note.pitch)) continue;
+      // MABI_MAX_SUSTAIN: 3초에 닿았거나 이 음이 3초 안에서 절반도 못 울리면 이어지지 않고 새 첫 음이 된다.
+      if (isMabiSlurSustainBlocked(origin.startBeat, note.startBeat, note.startBeat + note.durationBeat)) continue;
       headOf.set(note, origin);
       let list = membersOf.get(origin);
       if (!list) membersOf.set(origin, list = []);
@@ -6917,7 +6919,9 @@
         let head = cursor;
         for (let k = chain.length - 1; k >= 0; k--) {
           const link = chain[k];
-          if (!window.MabiUtils.canSlurMidi(startPitch, link.pitch)) {
+          // 창(SLUR_WINDOW_RULE)을 벗어나거나 MABI_MAX_SUSTAIN(3초 · 50%)에 걸리면 이 음부터 새 묶음이다.
+          if (!window.MabiUtils.canSlurMidi(startPitch, link.pitch)
+            || isMabiSlurSustainBlocked(head?.startBeat, link.startBeat, link.startBeat + link.durationBeat)) {
             ok = false;
             startPitch = link.pitch;
             head = link;
@@ -17245,12 +17249,15 @@
   // 이 음을 이으면 3초를 넘는데 3초 범위 안에서 울리는 부분이 이 음 길이의 50% 미만일 때
   function isMabiSlurSustainBlocked(chainStartBeat, startBeat, endBeat) {
     if (!isMabiSustainRuleActive() || !Number.isFinite(chainStartBeat)) return false;
-    const limit = beatToSeconds(chainStartBeat) + getMabiSustainSeconds();
-    const start = beatToSeconds(startBeat);
-    if (start >= limit - 1e-6) return true;
-    const end = beatToSeconds(endBeat);
-    if (end <= limit + 1e-6 || end <= start) return false;
-    return (limit - start) / (end - start) < 0.5 - 1e-9;
+    return isMabiSlurBlockedSeconds(beatToSeconds(chainStartBeat), beatToSeconds(startBeat), beatToSeconds(endBeat));
+  }
+  // 같은 판단을 초 단위로(재생 목록처럼 이미 초로 바뀐 노트용)
+  function isMabiSlurBlockedSeconds(chainStartSeconds, startSeconds, endSeconds) {
+    if (!isMabiSustainRuleActive() || !Number.isFinite(chainStartSeconds)) return false;
+    const limit = chainStartSeconds + getMabiSustainSeconds();
+    if (startSeconds >= limit - 1e-6) return true;
+    if (endSeconds <= limit + 1e-6 || endSeconds <= startSeconds) return false;
+    return (limit - startSeconds) / (endSeconds - startSeconds) < 0.5 - 1e-9;
   }
 
   function toArrangerSourceChannel(index) {
@@ -18271,6 +18278,8 @@
         notes: notes.map((note) => ({
           s: Math.round(note.startBeat * division),
           e: Math.max(Math.round(note.startBeat * division) + 1, Math.round((note.startBeat + note.durationBeat) * division)),
+          // MABI_MAX_SUSTAIN: 판단용으로 줄였던 음의 원래 끝. 정리기가 마지막에 다음 음 시작 전까지 이 길이로 되살린다.
+          ...(Number(note.fullDurationBeat) > Number(note.durationBeat) ? { fe: Math.round((note.startBeat + Number(note.fullDurationBeat)) * division) } : {}),
           p: clamp(Math.round(Number(note.pitch) || 60), 0, 127),
           v: clamp(Math.round(Number(note.velocity) || 80), 1, 127),
           ch: 0,
@@ -18325,28 +18334,36 @@
   function splitMidiGroupIntoVoices(group, options = {}) {
     if (!isMabiSustainRuleActive() || !group?.notes?.length) return splitMidiGroupIntoVoicesRaw(group, options);
     const tempos = Array.isArray(options.tempos) && options.tempos.length ? options.tempos : getSortedTempos();
-    const fullByKey = new Map();
-    let cappedAny = false;
+    const cappedSources = [];
     const cappedNotes = group.notes.map((note) => {
       const full = Number(note.durationBeat) || 0;
       const durationBeat = capMabiSustainBeat(Number(note.startBeat) || 0, full, tempos);
       if (durationBeat === full) return note;
-      cappedAny = true;
-      const key = `${((Math.round(Number(note.pitch) || 0) % 12) + 12) % 12}|${(Number(note.startBeat) || 0).toFixed(4)}`;
-      fullByKey.set(key, Math.max(fullByKey.get(key) || 0, full));
-      return { ...note, durationBeat };
+      const start = Number(note.startBeat) || 0;
+      cappedSources.push({ pitchClass: ((Math.round(Number(note.pitch) || 0) % 12) + 12) % 12, start, end: start + full });
+      return { ...note, durationBeat, fullDurationBeat: full };
     });
-    if (!cappedAny) return splitMidiGroupIntoVoicesRaw(group, options);
+    if (!cappedSources.length) return splitMidiGroupIntoVoicesRaw(group, options);
     const voices = splitMidiGroupIntoVoicesRaw({ ...group, notes: cappedNotes }, options);
+    // 나눈 결과의 노트는 새 객체이고 시작이 격자로 조금 옮겨질 수 있으므로, 같은 음 이름 · 가까운 시작(1/8박 안)으로 원래 음을 찾는다.
+    const findSource = (note) => {
+      const pitchClass = ((Math.round(Number(note.pitch) || 0) % 12) + 12) % 12;
+      let best = null;
+      for (const source of cappedSources) {
+        if (source.pitchClass !== pitchClass || Math.abs(source.start - note.startBeat) > 0.125 + 1e-6) continue;
+        if (!best || Math.abs(source.start - note.startBeat) < Math.abs(best.start - note.startBeat)) best = source;
+      }
+      return best;
+    };
     for (const voice of voices || []) {
       const sorted = voice.slice().sort((left, right) => left.startBeat - right.startBeat);
       sorted.forEach((note, index) => {
-        const key = `${((Math.round(Number(note.pitch) || 0) % 12) + 12) % 12}|${(Number(note.startBeat) || 0).toFixed(4)}`;
-        const full = fullByKey.get(key);
-        if (!(full > note.durationBeat)) return;
-        const limit = index + 1 < sorted.length ? sorted[index + 1].startBeat - note.startBeat : Infinity;
-        const restored = Math.min(full, limit);
-        if (restored > note.durationBeat + 1e-7) note.durationBeat = Number(restored.toFixed(6));
+        if (note.fullDurationBeat != null) delete note.fullDurationBeat;
+        const source = findSource(note);
+        if (!source) return;
+        const nextStart = index + 1 < sorted.length ? sorted[index + 1].startBeat : Infinity;
+        const restoredEnd = Math.min(source.end, nextStart);
+        if (restoredEnd > note.startBeat + note.durationBeat + 1e-7) note.durationBeat = Number((restoredEnd - note.startBeat).toFixed(6));
       });
     }
     return voices;
@@ -29057,6 +29074,7 @@
     let previousNote = null;
     let chainStartPitch = null;
     let chainStartBeat = null;
+    let chainHeadOctave = null;   // 슬러 묶음 첫 음의 옥타브
     let inSlurChain = false;
     const output = [];
     for (const note of notes) {
@@ -29067,7 +29085,7 @@
       );
       // 슬러: 앞 음에 바로 붙어 있고 음높이가 다른 음은 & 로 이어서 내보낸다(내보내기 옵션으로 생략 가능).
       // SLUR_WINDOW_RULE(임시, utils.js 참고): 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서만 음 이름으로 정해지므로, 창을 벗어나면 슬러를 끊는다.
-      // 이어진 음에는 o·v를 쓰지 않는다(게임이 이어진 동안은 무시하므로 상태도 바꾸지 않는다).
+      // 이어진 음에는 v를 쓰지 않고(게임이 이어진 동안 무시), 옥타브는 실제 값을 적어 둔다(&를 지우거나 슬러 범위가 바뀌어도 음높이가 맞도록).
       // MABI_MAX_SUSTAIN: 마비노기 규칙이면 슬러로 이어 온 길이가 3초에 닿았거나 이 음이 3초 안에서 절반도 못 울리면 잇지 않는다.
       const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat)
         && chainStartPitch != null
@@ -29083,6 +29101,8 @@
       } else if (slurredFromPrevious) {
         inSlurChain = true;
         output.push("&");
+        const slurOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
+        if (slurOctave !== octave) { output.push(`o${slurOctave}`); octave = slurOctave; }
         const slurName = MML_PITCH_NAMES[((note.pitch % 12) + 12) % 12];
         beatLengthToMmlTokens(endBeat - startBeat, slurName).forEach((token, index) => output.push(index ? `&${token}` : token));
         cursorBeat = endBeat;
@@ -29090,17 +29110,17 @@
       }
       chainStartPitch = note.pitch;
       chainStartBeat = startBeat;
+      const nextOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
       if (inSlurChain) {
-        // 슬러가 끝난 뒤 새로 시작하는 음에는 o·v를 반드시 다시 쓴다.
-        octave = null;
-        velocity = null;
+        // 슬러가 끝난 뒤: 적어 둔 옥타브와 묶음 첫 음의 옥타브가 모두 이 음과 같을 때만 o를 생략한다. v는 바뀔 때만 쓴다.
+        if (nextOctave !== octave || nextOctave !== chainHeadOctave) octave = null;
         inSlurChain = false;
       }
-      const nextOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
       if (nextOctave !== octave) {
         output.push(`o${nextOctave}`);
         octave = nextOctave;
       }
+      chainHeadOctave = nextOctave;
       const nextVelocity = applyTimelineFade
         ? getTimelineFadedNoteVolume(note, Number.isFinite(Number(note.fadeReferenceBeat)) ? Number(note.fadeReferenceBeat) : startBeat)
         : normalizeNoteDynamics(note, 8).volume;
@@ -30210,6 +30230,7 @@
     let previousNote = null;
     let chainStartPitch = null;
     let chainStartBeat = null;
+    let chainHeadOctave = null;   // 슬러 묶음 첫 음의 옥타브
     let inSlurChain = false;
 
     const emitTempoEventsThrough = (targetBeat) => {
@@ -30235,7 +30256,7 @@
         snapBeatToUnit(note.startBeat + note.durationBeat, CONFIG.minimumNoteBeat),
       );
       // SLUR_WINDOW_RULE(임시, utils.js 참고): 첫 음 기준 E~D#(12반음) 창을 벗어나면 슬러를 끊고 새로 울린다.
-      // 이어진 음에는 o·v를 쓰지 않고, 슬러가 끝난 뒤 새로 시작하는 음에는 o·v를 반드시 다시 쓴다.
+      // 이어진 음에는 v를 쓰지 않고 옥타브는 실제 값을 적어 둔다. 슬러가 끝난 뒤에는 옥타브가 어긋날 수 있을 때만 o를 다시 쓴다.
       const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat)
         && chainStartPitch != null
         && window.MabiUtils.canSlurMidi(chainStartPitch, note.pitch)
@@ -30243,21 +30264,24 @@
       previousNote = note;
       emitTempoEventsThrough(startBeat);
 
+      let slurOctaveWritten = false;
       if (slurredFromPrevious && window.MabiUtils.isMabinogiMmlRule()) {
         inSlurChain = true;
+        const slurOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
+        if (slurOctave !== octave) { output.push("&", `o${slurOctave}`); octave = slurOctave; slurOctaveWritten = true; }
       } else {
         if (!slurredFromPrevious) { chainStartPitch = note.pitch; chainStartBeat = startBeat; }
         else output.push("&"); // 스탠다드 규칙: & 뒤에 제 o·v를 쓴다.
+        const nextOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
         if (inSlurChain) {
-          octave = null;
-          velocity = null;
+          if (nextOctave !== octave || nextOctave !== chainHeadOctave) octave = null;
           inSlurChain = false;
         }
-        const nextOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
         if (nextOctave !== octave) {
           output.push(`o${nextOctave}`);
           octave = nextOctave;
         }
+        if (!slurredFromPrevious) chainHeadOctave = nextOctave;
         const nextVelocity = applyTimelineFade
           ? getTimelineFadedNoteVolume(note, Number.isFinite(Number(note.fadeReferenceBeat)) ? Number(note.fadeReferenceBeat) : startBeat)
           : normalizeNoteDynamics(note, 8).volume;
@@ -30268,7 +30292,7 @@
       }
       const pitchName = MML_PITCH_NAMES[((note.pitch % 12) + 12) % 12];
       let segmentStart = startBeat;
-      let tied = slurredFromPrevious && window.MabiUtils.isMabinogiMmlRule();
+      let tied = slurredFromPrevious && window.MabiUtils.isMabinogiMmlRule() && !slurOctaveWritten;   // & 를 이미 o 앞에 썼으면 다시 붙이지 않는다
       while (tempoIndex < tempoEvents.length && tempoEvents[tempoIndex].beat < noteEndBeat - 1e-7) {
         const tempo = tempoEvents[tempoIndex];
         if (tempo.beat > segmentStart + 1e-7) {
@@ -32764,6 +32788,7 @@
   function linkSlurredPlaybackNotes(notes) {
     const lastBySource = new Map();
     const chainStartBySource = new Map();
+    const chainStartSecondsBySource = new Map();
     for (const note of notes) {
       const sourceKey = `${String(note.source || "channel")}:${String(note.sourceId ?? "")}`;
       const last = lastBySource.get(sourceKey);
@@ -32774,12 +32799,16 @@
         && last.pitch !== note.pitch
         && Math.abs(last.endSeconds - note.startSeconds) < 0.004
         && window.MabiUtils.canSlurMidi(chainStartBySource.get(sourceKey) ?? last.pitch, note.pitch)
+        // MABI_MAX_SUSTAIN: 3초에 닿았거나 이 음이 3초 안에서 절반도 못 울리면 이어 치지 않고 새로 울린다.
+        && !isMabiSlurBlockedSeconds(chainStartSecondsBySource.get(sourceKey) ?? last.startSeconds, note.startSeconds, note.endSeconds)
       ) {
         note.slurPrevKey = getPlaybackNoteKey(last);
         if (!chainStartBySource.has(sourceKey)) chainStartBySource.set(sourceKey, last.pitch);
+        if (!chainStartSecondsBySource.has(sourceKey)) chainStartSecondsBySource.set(sourceKey, last.startSeconds);
       } else {
         if (note.slurPrevKey) delete note.slurPrevKey;
         chainStartBySource.set(sourceKey, note.pitch);
+        chainStartSecondsBySource.set(sourceKey, note.startSeconds);
       }
       lastBySource.set(sourceKey, note);
     }
@@ -33491,17 +33520,22 @@
     // Slurred notes continue the previous note's voice (pitch step only, no re-attack).
     const lastBySource = new Map();
     const chainStartBySource = new Map();
+    const chainStartSecondsBySource = new Map();
     for (const note of notes) {
       const last = lastBySource.get(note.sourceId);
       // SLUR_WINDOW_RULE(임시, utils.js 참고): 첫 음 기준 E~D#(12반음) 창을 벗어나는 음은 이어 치지 않고 새로 울린다.
       if (
         note.slur && last && last.pitch !== note.pitch && Math.abs(last.endSeconds - note.startSeconds) < 0.004
         && window.MabiUtils.canSlurMidi(chainStartBySource.get(note.sourceId) ?? last.pitch, note.pitch)
+        // MABI_MAX_SUSTAIN: 3초에 닿았거나 이 음이 3초 안에서 절반도 못 울리면 이어 치지 않고 새로 울린다.
+        && !isMabiSlurBlockedSeconds(chainStartSecondsBySource.get(note.sourceId) ?? last.startSeconds, note.startSeconds, note.endSeconds)
       ) {
         note.slurPrev = last;
         last.slurNext = note;
+        if (!chainStartSecondsBySource.has(note.sourceId)) chainStartSecondsBySource.set(note.sourceId, last.startSeconds);
       } else {
         chainStartBySource.set(note.sourceId, note.pitch);
+        chainStartSecondsBySource.set(note.sourceId, note.startSeconds);
       }
       lastBySource.set(note.sourceId, note);
     }

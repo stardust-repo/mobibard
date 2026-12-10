@@ -1574,6 +1574,7 @@
     let out = String(sourceMml || "");
     if (!optimizer || !out) return out;
     out = applyTrimStage(out, optimizer);
+    if (window.MabiUtils?.isMabinogiMmlRule?.() && optimizer.applySlurRulesMml) out = optimizer.applySlurRulesMml(out).mml;
     const channels = cloneChannelOptions(channelOptions);
     const dynamics = cloneDynamicsOption(dynamicsOption);
 
@@ -1744,6 +1745,11 @@
     try {
       // 자르기는 원본에 가장 먼저 적용한다(시작 공백·페이드는 잘린 결과 기준).
       let stage = pipelineStage(stageIndex++, previousKey, "trim", normalizeTrimOption(state.options.trim), out, input => applyTrimStage(input, optimizer), diagnostics);
+      out = stage.output;
+      previousKey = stage.key;
+      // 슬러 규칙(마비노기 규칙일 때만): 원본의 &가 슬러 창이나 최대 지속(3초 · 50%) 때문에 실제로 이어지지 않는 자리는 새로 울리게 고쳐 보여 주고 재생한다.
+      const slurRuleOn = Boolean(window.MabiUtils?.isMabinogiMmlRule?.());
+      stage = pipelineStage(stageIndex++, previousKey, "slurRule", slurRuleOn, out, input => (slurRuleOn && optimizer.applySlurRulesMml ? optimizer.applySlurRulesMml(input).mml : input), diagnostics);
       out = stage.output;
       previousKey = stage.key;
 

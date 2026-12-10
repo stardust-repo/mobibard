@@ -49,6 +49,7 @@
       outputParts.push(renderPart(events, {
         isMelody: i === 0,
         startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
+        tempoMap,
         forceHeader: i === 0 && hasAnyContent,
         partIndex: i
       }));
@@ -58,6 +59,37 @@
     const before = countPartChars(sourceParts);
     const after = countPartChars(outputParts);
     return { mml, parts: outputParts, before, after, saved: before - after, tempoMap };
+  }
+
+  // 슬러 규칙 적용(마비노기 규칙일 때만): 붙여넣은 원본에 &가 있어도, 슬러 창(SLUR_WINDOW_RULE)이나 MABI_MAX_SUSTAIN(3초 · 50%)
+  // 때문에 실제로는 이어지지 않는 음이 있는 채널만 다시 써서 그 자리를 새로 울리는 음으로 바꾼다. 해당 없는 채널은 원본 그대로 둔다.
+  // 템포가 첫 채널이 아닌 곳에 있으면 템포를 잃지 않도록 모든 채널을 함께 다시 쓴다.
+  function applySlurRulesMml(text, options = {}) {
+    const source = String(text || "");
+    if (!window.MabiUtils?.isMabinogiMmlRule?.()) return { mml: source, broken: 0 };
+    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const sourceParts = splitMmlPartsStrict(source).slice(0, partCount);
+    while (sourceParts.length < partCount) sourceParts.push("");
+    const parsedParts = sourceParts.map((part, index) => parsePart(part, index));
+    const tempoMap = normalizeTempoEvents(parsedParts.flatMap(p => p.tempos));
+    const startTempo = tempoMap[0]?.bpm || DEFAULT_TEMPO;
+    const brokenByPart = parsedParts.map(p => {
+      if (!p.events.some(ev => ev.slurFromPrev)) return 0;
+      const kinds = computeChainKinds(p.events, tempoMap, startTempo);
+      return p.events.reduce((count, ev, index) => count + (ev.type === "note" && ev.slurFromPrev && !kinds[index] ? 1 : 0), 0);
+    });
+    const broken = brokenByPart.reduce((sum, value) => sum + value, 0);
+    if (!broken) return { mml: source, broken: 0 };
+    const tempoOutsideFirst = parsedParts.some((p, index) => index > 0 && p.tempos.length);
+    const hasAnyContent = parsedParts.some(p => p.events.length || p.tempos.length || String(p.raw || "").trim());
+    const outputParts = sourceParts.slice();
+    for (let i = 0; i < partCount; i++) {
+      if (!brokenByPart[i] && !(tempoOutsideFirst && (i === 0 || parsedParts[i].tempos.length))) continue;
+      let events = parsedParts[i].events;
+      if (i === 0) events = injectTempoEvents(events, tempoMap);
+      outputParts[i] = renderPart(events, { isMelody: i === 0, startTempo, tempoMap, forceHeader: i === 0 && hasAnyContent, partIndex: i });
+    }
+    return { mml: composeMml(outputParts, { preserveEmpty: true, partCount }), broken };
   }
 
   function normalizeGenerationStrength(value) {
@@ -671,6 +703,7 @@
       outputParts.push(renderPart(events, {
         isMelody: i === 0,
         startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
+        tempoMap,
         forceHeader: i === 0 && hasAnyContent,
         partIndex: i
       }));
@@ -746,6 +779,7 @@
       outputParts.push(renderPart(events, {
         isMelody: i === 0,
         startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
+        tempoMap,
         forceHeader: i === 0 && hasAnyContent,
         partIndex: i
       }));
@@ -815,6 +849,7 @@
       outputParts.push(renderPart(events, {
         isMelody: i === 0,
         startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
+        tempoMap,
         forceHeader: i === 0 && hasAnyContent,
         partIndex: i
       }));
@@ -901,6 +936,7 @@
       outputParts.push(renderPart(events, {
         isMelody: i === 0,
         startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
+        tempoMap,
         forceHeader: i === 0 && hasAnyContent,
         partIndex: i
       }));
@@ -1056,6 +1092,7 @@
       outputParts.push(renderPart(events, {
         isMelody: partIndex === 0,
         startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
+        tempoMap,
         forceHeader: partIndex === 0 && hasAnyContent,
         partIndex
       }));
@@ -1172,6 +1209,7 @@
         outputParts.push(renderPart(events, {
           isMelody: i === 0,
           startTempo: baseTempoMap[0]?.bpm || DEFAULT_TEMPO,
+          tempoMap: baseTempoMap,
           forceHeader: i === 0 && hasAnyContent,
           partIndex: i
         }));
@@ -1339,6 +1377,7 @@
       return renderPart(events, {
         isMelody: partIndex === 0,
         startTempo: shiftedTempo[0]?.bpm || DEFAULT_TEMPO,
+        tempoMap: shiftedTempo,
         forceHeader: partIndex === 0 && hasAnyContent,
         partIndex
       });
@@ -2504,9 +2543,39 @@
   //  - 이어진 음(타이·슬러)에는 V와 옥타브 명령을 쓰지 않는다. 게임이 이어진 동안은 무시하기 때문이다.
   //    값은 이어진 뒤의 첫 음에서 정해지므로 상태(볼륨·옥타브)는 이어지기 전 값 그대로 둔다.
   // 반환: events와 같은 길이의 배열. 'tie' | 'slur' | '' (이어진 음이 아님)
-  function computeChainKinds(events) {
+  //  - MABI_MAX_SUSTAIN(utils.js 참고, 마비노기 규칙일 때만): 묶음 첫 음부터 3초(T120 L1+L2)에 닿았거나, 이 음을 이으면 3초를 넘는데
+  //    3초 안에서 울리는 부분이 이 음 길이의 50% 미만이면 잇지 않고 새로 울린다. 원본에 &가 있어도 최종 결과에서는 끊는다.
+  //    tempoMap: [{ pos(단위), bpm }] (모든 채널 공통). 없으면 이 채널의 템포 표시와 startTempo로 계산한다.
+  function computeChainKinds(events, tempoMap = null, startTempo = DEFAULT_TEMPO) {
     const kinds = new Array(events.length).fill("");
+    const sustainRule = Boolean(window.MabiUtils?.isMabinogiMmlRule?.());
+    const maxSustain = Number(window.MabiUtils?.MABI_MAX_SUSTAIN_SECONDS) || 3;
+    // 위치(단위) → 초. tempoMap이 없으면 이 채널 안의 템포 표시를 모아 쓴다.
+    let tempos = Array.isArray(tempoMap) && tempoMap.length ? tempoMap.map(t => ({ pos: t.pos, bpm: t.bpm })) : null;
+    if (sustainRule && !tempos) {
+      tempos = [{ pos: 0, bpm: startTempo || DEFAULT_TEMPO }];
+      let p = 0;
+      for (const ev of events) {
+        for (const bpm of ev.preTempos || []) tempos.push({ pos: p, bpm });
+        if (ev.type !== "tempo") p += ev.duration || 0;
+        for (const bpm of ev.postTempos || []) tempos.push({ pos: p, bpm });
+      }
+    }
+    if (tempos) tempos.sort((a, b) => a.pos - b.pos);
+    const unitSeconds = bpm => 60 / (bpm || DEFAULT_TEMPO) / (WHOLE_UNITS / 4);
+    const toSeconds = pos => {
+      let sec = 0, last = 0, bpm = tempos[0]?.pos <= 0 ? tempos[0].bpm : (startTempo || DEFAULT_TEMPO);
+      for (const t of tempos) {
+        if (t.pos > pos) break;
+        sec += (t.pos - last) * unitSeconds(bpm);
+        last = t.pos; bpm = t.bpm;
+      }
+      return sec + (pos - last) * unitSeconds(bpm);
+    };
+    const starts = [];
+    { let p = 0; for (const ev of events) { starts.push(p); if (ev.type !== "tempo") p += ev.duration || 0; } }
     let chainStart = null;
+    let chainStartSec = 0;
     let prevIsNote = false;
     for (let index = 0; index < events.length; index++) {
       const ev = events[index];
@@ -2514,14 +2583,33 @@
       if (ev.type !== "note") { chainStart = null; prevIsNote = false; continue; }
       if (ev.tieFromPrev && prevIsNote) {
         kinds[index] = "tie";
-      } else if (ev.slurFromPrev && prevIsNote && chainStart != null && window.MabiUtils.canSlurMidi(chainStart, ev.midi)) {
+      } else if (ev.slurFromPrev && prevIsNote && chainStart != null && window.MabiUtils.canSlurMidi(chainStart, ev.midi)
+        && !(sustainRule && slurSustainBlockedAt(index))) {
         kinds[index] = "slur";
       } else {
         chainStart = ev.midi;
+        if (sustainRule) chainStartSec = toSeconds(starts[index]);
       }
       prevIsNote = true;
     }
     return kinds;
+
+    // 이 음(뒤따르는 타이 조각 포함)을 슬러로 이으면 3초 규칙에 걸리는가
+    function slurSustainBlockedAt(index) {
+      const startSec = toSeconds(starts[index]);
+      const limit = chainStartSec + maxSustain;
+      if (startSec >= limit - 1e-6) return true;
+      let endPos = starts[index] + (events[index].duration || 0);
+      for (let k = index + 1; k < events.length; k++) {
+        const next = events[k];
+        if (next.type === "tempo") continue;
+        if (next.type !== "note" || !next.tieFromPrev) break;
+        endPos = starts[k] + (next.duration || 0);
+      }
+      const endSec = toSeconds(endPos);
+      if (endSec <= limit + 1e-6 || endSec <= startSec) return false;
+      return (limit - startSec) / (endSec - startSec) < 0.5 - 1e-9;
+    }
   }
 
   function normalizeEventStarts(events) {
@@ -2556,11 +2644,12 @@
     if (!hasAnything) return "";
 
     const initialL = chooseFastInitialL(musicalEvents);
-    const chainKinds = computeChainKinds(events);
+    const chainKinds = computeChainKinds(events, options.tempoMap, options.startTempo);
     const mabinogiRule = window.MabiUtils.isMabinogiMmlRule();
     let afterSlurChain = false;
     let currentVolume = initVolume;
     let currentOctave = initOctave;
+    let chainHeadOctave = initOctave;   // 슬러 묶음 첫 음의 옥타브(게임이 이어진 동안 옥타브 명령을 무시해도 남는 값)
     const chunks = [`${options.isMelody ? `T${options.startTempo || DEFAULT_TEMPO}` : ""}V${initVolume}O${initOctave}L${initialL.label}`];
 
     for (let eventIndex = 0; eventIndex < events.length; eventIndex++) {
@@ -2590,22 +2679,31 @@
         continue;
       }
       if (ev.type === "note" && chainKind) {
-        if (chainKind === "slur") afterSlurChain = true;
-        const symbol = NOTE_NAMES[((ev.midi % 12) + 12) % 12];
-        chunks.push(renderNoteDuration(symbol, symbol, ev.duration, initialL.units));
+        let command = "";
+        let symbol = NOTE_NAMES[((ev.midi % 12) + 12) % 12];
+        if (chainKind === "slur") {
+          // 이어진 음도 실제 옥타브를 적어 둔다(&를 지우거나 슬러 범위가 바뀌어도 음높이가 맞도록). V는 쓰지 않는다.
+          afterSlurChain = true;
+          const pitch = renderSlurPitch(ev.midi, currentOctave);
+          command = pitch.prefix;
+          symbol = pitch.symbol;
+          currentOctave = pitch.octave;
+        }
+        chunks.push(renderNoteDuration(command + symbol, symbol, ev.duration, initialL.units));
         continue;
       }
       if (ev.type === "note") {
         const vol = clamp(ev.volume, 0, 15);
         let command = "";
-        if (vol !== currentVolume || afterSlurChain) {
+        if (vol !== currentVolume) {
           command += `V${vol}`;
           currentVolume = vol;
         }
-        const pitch = afterSlurChain ? renderAbsolutePitch(ev.midi) : renderPitchWithBoundaryOptimization(events, eventIndex, currentOctave);
+        const pitch = afterSlurChain ? renderAfterSlurPitch(ev.midi, currentOctave, chainHeadOctave) : renderPitchWithBoundaryOptimization(events, eventIndex, currentOctave);
         afterSlurChain = false;
         command += pitch.prefix;
         currentOctave = pitch.octave;
+        chainHeadOctave = pitch.octave;
         chunks.push(renderNoteDuration(command + pitch.symbol, pitch.symbol, ev.duration, initialL.units));
       }
     }
@@ -2711,9 +2809,10 @@
   function renderPartWithInitialState(events, state) {
     let currentVolume = state.initVolume;
     let currentOctave = state.initOctave;
-    const chainKinds = computeChainKinds(events);
+    const chainKinds = computeChainKinds(events, state.tempoMap, state.startTempo);
     const mabinogiRule = window.MabiUtils.isMabinogiMmlRule();
     let afterSlurChain = false;
+    let chainHeadOctave = currentOctave;
     const decorated = [];
 
     for (let eventIndex = 0; eventIndex < events.length; eventIndex++) {
@@ -2728,27 +2827,37 @@
         continue;
       }
       if (chainKinds[eventIndex] && (mabinogiRule || chainKinds[eventIndex] === "tie")) {
-        if (chainKinds[eventIndex] === "slur") afterSlurChain = true;
+        let command = "";
+        let symbol = NOTE_NAMES[((ev.midi % 12) + 12) % 12];
+        if (chainKinds[eventIndex] === "slur") {
+          // 이어진 음도 실제 옥타브를 적어 둔다(&를 지우거나 슬러 범위가 바뀌어도 음높이가 맞도록). V는 쓰지 않는다.
+          afterSlurChain = true;
+          const pitch = renderSlurPitch(ev.midi, currentOctave);
+          command = pitch.prefix;
+          symbol = pitch.symbol;
+          currentOctave = pitch.octave;
+        }
         decorated.push({
           type: "note",
           duration: ev.duration,
           pre: preTempo,
           tiePrefix: true,
-          command: "",
-          symbol: NOTE_NAMES[((ev.midi % 12) + 12) % 12]
+          command,
+          symbol
         });
         continue;
       }
       const vol = clamp(ev.volume, 0, 15);
       let command = "";
-      if (vol !== currentVolume || afterSlurChain) {
+      if (vol !== currentVolume) {
         command += `V${vol}`;
         currentVolume = vol;
       }
-      const pitch = afterSlurChain ? renderAbsolutePitch(ev.midi) : renderPitchWithBoundaryOptimization(events, eventIndex, currentOctave);
+      const pitch = afterSlurChain ? renderAfterSlurPitch(ev.midi, currentOctave, chainHeadOctave) : renderPitchWithBoundaryOptimization(events, eventIndex, currentOctave);
       afterSlurChain = false;
       command += pitch.prefix;
       currentOctave = pitch.octave;
+      chainHeadOctave = pitch.octave;
       decorated.push({
         type: "note",
         duration: ev.duration,
@@ -2841,8 +2950,22 @@
     return candidates[0];
   }
 
-  // SLUR_WINDOW_RULE(임시, utils.js 참고): 슬러가 끝난 뒤 새로 시작하는 음은 상대 이동(< >) 대신 O를 직접 써서
-  // 게임의 옥타브 상태가 어떻게 남았든 정확한 옥타브에서 시작하게 한다. 볼륨도 V를 다시 쓴다.
+  // 슬러로 이어진 음(마비노기 규칙): 게임은 이어진 동안 옥타브 명령을 무시하지만, &를 지우거나 슬러 범위가 바뀌어도
+  // 음높이가 맞도록 실제 옥타브 이동을 적는다(b+ · c- 같은 경계 별칭은 쓰지 않는다: 이어진 음은 음 이름으로 정해진다).
+  function renderSlurPitch(midi, currentOctave) {
+    return renderPitch(midi, currentOctave);
+  }
+
+  // 슬러가 끝난 뒤 새로 시작하는 음: 적어 둔 옥타브(currentOctave)와 게임에 남았을 수 있는 묶음 첫 음의 옥타브(headOctave)가
+  // 모두 이 음의 옥타브와 같으면 옥타브를 쓰지 않고, 하나라도 다르면 O를 직접 써서 어느 쪽이든 정확한 옥타브에서 시작하게 한다.
+  // 볼륨은 이어진 동안 첫 음의 V가 그대로이므로 바뀔 때만 쓴다.
+  function renderAfterSlurPitch(midi, currentOctave, headOctave) {
+    const targetOctave = midiToOctave(midi);
+    if (targetOctave === currentOctave && targetOctave === headOctave) return { prefix: "", symbol: NOTE_NAMES[((midi % 12) + 12) % 12], octave: targetOctave };
+    return renderAbsolutePitch(midi);
+  }
+
+  // 옥타브를 O로 직접 쓴다.
   function renderAbsolutePitch(midi) {
     if (midi < 0 || midi > 127) throw new Error(tr("mml.err_midi_range", [midi]));
     const targetOctave = midiToOctave(midi);
@@ -3082,5 +3205,5 @@
     return Array.from(parts || []).reduce((sum, part) => sum + String(part || "").trim().length, 0);
   }
 
-  window.MabiOptimizer = Object.freeze({ version: "5.1.1", optimizeMml, generateDynamicsMml, simplifyTemposMml, countShortRestsMml, trimShortRestsMml, addLeadingSilenceMml, adjustVolumesMml, setVolumesMml, simplifyVolumesMml, applyFadeMml, transposeOctavesMml, splitMmlPages, getMmlTimeline, trimTimeRangeMml });
+  window.MabiOptimizer = Object.freeze({ version: "5.1.1", optimizeMml, applySlurRulesMml, generateDynamicsMml, simplifyTemposMml, countShortRestsMml, trimShortRestsMml, addLeadingSilenceMml, adjustVolumesMml, setVolumesMml, simplifyVolumesMml, applyFadeMml, transposeOctavesMml, splitMmlPages, getMmlTimeline, trimTimeRangeMml });
 })();
