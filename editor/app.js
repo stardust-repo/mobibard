@@ -29074,7 +29074,6 @@
     let previousNote = null;
     let chainStartPitch = null;
     let chainStartBeat = null;
-    let chainHeadOctave = null;   // 슬러 묶음 첫 음의 옥타브
     let inSlurChain = false;
     const output = [];
     for (const note of notes) {
@@ -29085,7 +29084,7 @@
       );
       // 슬러: 앞 음에 바로 붙어 있고 음높이가 다른 음은 & 로 이어서 내보낸다(내보내기 옵션으로 생략 가능).
       // SLUR_WINDOW_RULE(임시, utils.js 참고): 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서만 음 이름으로 정해지므로, 창을 벗어나면 슬러를 끊는다.
-      // 이어진 음에는 v를 쓰지 않고(게임이 이어진 동안 무시), 옥타브는 실제 값을 적어 둔다(&를 지우거나 슬러 범위가 바뀌어도 음높이가 맞도록).
+      // 이어진 음에는 o·v를 쓰지 않는다(게임이 이어진 동안은 무시하므로 상태도 바꾸지 않는다).
       // MABI_MAX_SUSTAIN: 마비노기 규칙이면 슬러로 이어 온 길이가 3초에 닿았거나 이 음이 3초 안에서 절반도 못 울리면 잇지 않는다.
       const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat)
         && chainStartPitch != null
@@ -29101,8 +29100,6 @@
       } else if (slurredFromPrevious) {
         inSlurChain = true;
         output.push("&");
-        const slurOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
-        if (slurOctave !== octave) { output.push(`o${slurOctave}`); octave = slurOctave; }
         const slurName = MML_PITCH_NAMES[((note.pitch % 12) + 12) % 12];
         beatLengthToMmlTokens(endBeat - startBeat, slurName).forEach((token, index) => output.push(index ? `&${token}` : token));
         cursorBeat = endBeat;
@@ -29112,15 +29109,14 @@
       chainStartBeat = startBeat;
       const nextOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
       if (inSlurChain) {
-        // 슬러가 끝난 뒤: 적어 둔 옥타브와 묶음 첫 음의 옥타브가 모두 이 음과 같을 때만 o를 생략한다. v는 바뀔 때만 쓴다.
-        if (nextOctave !== octave || nextOctave !== chainHeadOctave) octave = null;
+        // 슬러가 끝난 뒤 새로 시작하는 음에는 o를 반드시 다시 쓴다. v는 바뀔 때만 쓴다.
+        octave = null;
         inSlurChain = false;
       }
       if (nextOctave !== octave) {
         output.push(`o${nextOctave}`);
         octave = nextOctave;
       }
-      chainHeadOctave = nextOctave;
       const nextVelocity = applyTimelineFade
         ? getTimelineFadedNoteVolume(note, Number.isFinite(Number(note.fadeReferenceBeat)) ? Number(note.fadeReferenceBeat) : startBeat)
         : normalizeNoteDynamics(note, 8).volume;
@@ -30230,7 +30226,6 @@
     let previousNote = null;
     let chainStartPitch = null;
     let chainStartBeat = null;
-    let chainHeadOctave = null;   // 슬러 묶음 첫 음의 옥타브
     let inSlurChain = false;
 
     const emitTempoEventsThrough = (targetBeat) => {
@@ -30256,7 +30251,7 @@
         snapBeatToUnit(note.startBeat + note.durationBeat, CONFIG.minimumNoteBeat),
       );
       // SLUR_WINDOW_RULE(임시, utils.js 참고): 첫 음 기준 E~D#(12반음) 창을 벗어나면 슬러를 끊고 새로 울린다.
-      // 이어진 음에는 v를 쓰지 않고 옥타브는 실제 값을 적어 둔다. 슬러가 끝난 뒤에는 옥타브가 어긋날 수 있을 때만 o를 다시 쓴다.
+      // 이어진 음에는 o·v를 쓰지 않고, 슬러가 끝난 뒤 새로 시작하는 음에는 o를 반드시 다시 쓴다(v는 바뀔 때만).
       const slurredFromPrevious = isNoteSlurredFromPrevious(note, previousNote, startBeat, cursorBeat)
         && chainStartPitch != null
         && window.MabiUtils.canSlurMidi(chainStartPitch, note.pitch)
@@ -30264,24 +30259,20 @@
       previousNote = note;
       emitTempoEventsThrough(startBeat);
 
-      let slurOctaveWritten = false;
       if (slurredFromPrevious && window.MabiUtils.isMabinogiMmlRule()) {
         inSlurChain = true;
-        const slurOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
-        if (slurOctave !== octave) { output.push("&", `o${slurOctave}`); octave = slurOctave; slurOctaveWritten = true; }
       } else {
         if (!slurredFromPrevious) { chainStartPitch = note.pitch; chainStartBeat = startBeat; }
         else output.push("&"); // 스탠다드 규칙: & 뒤에 제 o·v를 쓴다.
         const nextOctave = clamp(Math.floor(note.pitch / 12) - 1, 0, 8);
         if (inSlurChain) {
-          if (nextOctave !== octave || nextOctave !== chainHeadOctave) octave = null;
+          octave = null;
           inSlurChain = false;
         }
         if (nextOctave !== octave) {
           output.push(`o${nextOctave}`);
           octave = nextOctave;
         }
-        if (!slurredFromPrevious) chainHeadOctave = nextOctave;
         const nextVelocity = applyTimelineFade
           ? getTimelineFadedNoteVolume(note, Number.isFinite(Number(note.fadeReferenceBeat)) ? Number(note.fadeReferenceBeat) : startBeat)
           : normalizeNoteDynamics(note, 8).volume;
@@ -30292,7 +30283,7 @@
       }
       const pitchName = MML_PITCH_NAMES[((note.pitch % 12) + 12) % 12];
       let segmentStart = startBeat;
-      let tied = slurredFromPrevious && window.MabiUtils.isMabinogiMmlRule() && !slurOctaveWritten;   // & 를 이미 o 앞에 썼으면 다시 붙이지 않는다
+      let tied = slurredFromPrevious && window.MabiUtils.isMabinogiMmlRule();
       while (tempoIndex < tempoEvents.length && tempoEvents[tempoIndex].beat < noteEndBeat - 1e-7) {
         const tempo = tempoEvents[tempoIndex];
         if (tempo.beat > segmentStart + 1e-7) {

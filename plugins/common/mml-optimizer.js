@@ -2666,7 +2666,6 @@
     let afterSlurChain = false;
     let currentVolume = initVolume;
     let currentOctave = initOctave;
-    let chainHeadOctave = initOctave;   // 슬러 묶음 첫 음의 옥타브(게임이 이어진 동안 옥타브 명령을 무시해도 남는 값)
     const chunks = [`${options.isMelody ? `T${options.startTempo || DEFAULT_TEMPO}` : ""}V${initVolume}O${initOctave}L${initialL.label}`];
 
     for (let eventIndex = 0; eventIndex < events.length; eventIndex++) {
@@ -2698,14 +2697,8 @@
       if (ev.type === "note" && chainKind) {
         let command = "";
         let symbol = NOTE_NAMES[((ev.midi % 12) + 12) % 12];
-        if (chainKind === "slur") {
-          // 이어진 음도 실제 옥타브를 적어 둔다(&를 지우거나 슬러 범위가 바뀌어도 음높이가 맞도록). V는 쓰지 않는다.
-          afterSlurChain = true;
-          const pitch = renderSlurPitch(ev.midi, currentOctave);
-          command = pitch.prefix;
-          symbol = pitch.symbol;
-          currentOctave = pitch.octave;
-        }
+        // 이어진 음(마비노기 규칙)은 음 이름만 쓴다(게임이 이어진 동안 V·옥타브를 무시하므로 상태도 바꾸지 않는다).
+        if (chainKind === "slur") afterSlurChain = true;
         chunks.push(renderNoteDuration(command + symbol, symbol, ev.duration, initialL.units));
         continue;
       }
@@ -2716,11 +2709,11 @@
           command += `V${vol}`;
           currentVolume = vol;
         }
-        const pitch = afterSlurChain ? renderAfterSlurPitch(ev.midi, currentOctave, chainHeadOctave) : renderPitchWithBoundaryOptimization(events, eventIndex, currentOctave);
+        // 슬러가 끝난 뒤 새로 시작하는 음은 옥타브를 O로 직접 쓴다.
+        const pitch = afterSlurChain ? renderAbsolutePitch(ev.midi) : renderPitchWithBoundaryOptimization(events, eventIndex, currentOctave);
         afterSlurChain = false;
         command += pitch.prefix;
         currentOctave = pitch.octave;
-        chainHeadOctave = pitch.octave;
         chunks.push(renderNoteDuration(command + pitch.symbol, pitch.symbol, ev.duration, initialL.units));
       }
     }
@@ -2829,7 +2822,6 @@
     const chainKinds = computeChainKinds(events, state.tempoMap, state.startTempo);
     const mabinogiRule = window.MabiUtils.isMabinogiMmlRule();
     let afterSlurChain = false;
-    let chainHeadOctave = currentOctave;
     const decorated = [];
 
     for (let eventIndex = 0; eventIndex < events.length; eventIndex++) {
@@ -2846,14 +2838,8 @@
       if (chainKinds[eventIndex] && (mabinogiRule || chainKinds[eventIndex] === "tie")) {
         let command = "";
         let symbol = NOTE_NAMES[((ev.midi % 12) + 12) % 12];
-        if (chainKinds[eventIndex] === "slur") {
-          // 이어진 음도 실제 옥타브를 적어 둔다(&를 지우거나 슬러 범위가 바뀌어도 음높이가 맞도록). V는 쓰지 않는다.
-          afterSlurChain = true;
-          const pitch = renderSlurPitch(ev.midi, currentOctave);
-          command = pitch.prefix;
-          symbol = pitch.symbol;
-          currentOctave = pitch.octave;
-        }
+        // 이어진 음(마비노기 규칙)은 음 이름만 쓴다(게임이 이어진 동안 V·옥타브를 무시하므로 상태도 바꾸지 않는다).
+        if (chainKinds[eventIndex] === "slur") afterSlurChain = true;
         decorated.push({
           type: "note",
           duration: ev.duration,
@@ -2870,11 +2856,11 @@
         command += `V${vol}`;
         currentVolume = vol;
       }
-      const pitch = afterSlurChain ? renderAfterSlurPitch(ev.midi, currentOctave, chainHeadOctave) : renderPitchWithBoundaryOptimization(events, eventIndex, currentOctave);
+      // 슬러가 끝난 뒤 새로 시작하는 음은 옥타브를 O로 직접 쓴다.
+      const pitch = afterSlurChain ? renderAbsolutePitch(ev.midi) : renderPitchWithBoundaryOptimization(events, eventIndex, currentOctave);
       afterSlurChain = false;
       command += pitch.prefix;
       currentOctave = pitch.octave;
-      chainHeadOctave = pitch.octave;
       decorated.push({
         type: "note",
         duration: ev.duration,
@@ -2965,21 +2951,6 @@
     candidates.push({ prefix: `O${targetOctave}`, symbol, octave: targetOctave });
     candidates.sort((a, b) => (a.prefix.length + a.symbol.length) - (b.prefix.length + b.symbol.length) || a.prefix.localeCompare(b.prefix));
     return candidates[0];
-  }
-
-  // 슬러로 이어진 음(마비노기 규칙): 게임은 이어진 동안 옥타브 명령을 무시하지만, &를 지우거나 슬러 범위가 바뀌어도
-  // 음높이가 맞도록 실제 옥타브 이동을 적는다(b+ · c- 같은 경계 별칭은 쓰지 않는다: 이어진 음은 음 이름으로 정해진다).
-  function renderSlurPitch(midi, currentOctave) {
-    return renderPitch(midi, currentOctave);
-  }
-
-  // 슬러가 끝난 뒤 새로 시작하는 음: 적어 둔 옥타브(currentOctave)와 게임에 남았을 수 있는 묶음 첫 음의 옥타브(headOctave)가
-  // 모두 이 음의 옥타브와 같으면 옥타브를 쓰지 않고, 하나라도 다르면 O를 직접 써서 어느 쪽이든 정확한 옥타브에서 시작하게 한다.
-  // 볼륨은 이어진 동안 첫 음의 V가 그대로이므로 바뀔 때만 쓴다.
-  function renderAfterSlurPitch(midi, currentOctave, headOctave) {
-    const targetOctave = midiToOctave(midi);
-    if (targetOctave === currentOctave && targetOctave === headOctave) return { prefix: "", symbol: NOTE_NAMES[((midi % 12) + 12) % 12], octave: targetOctave };
-    return renderAbsolutePitch(midi);
   }
 
   // 옥타브를 O로 직접 쓴다.

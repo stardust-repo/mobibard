@@ -1873,11 +1873,10 @@
     let previousNote = null;
     let chainStartMidi = null;
     let chainStartGrid = 0;
-    let chainHeadOctave = null;   // 슬러 묶음 첫 음의 옥타브
     let afterSlurChain = false;
     for (const n of playableNotes) {
       // SLUR_WINDOW_RULE(임시, utils.js 참고): 슬러로 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서만 음 이름으로 정해지므로 창을 벗어나면 잇지 않는다.
-      // 이어진 음에는 V를 쓰지 않고(게임이 이어진 동안 무시), 옥타브는 실제 값을 적어 둔다(&를 지워도 음높이가 맞도록). T는 이어진 동안에도 먹으므로 & 뒤에 둔다.
+      // 이어진 음에는 V·O를 쓰지 않는다(게임이 이어진 동안은 무시). T는 이어진 동안에도 먹으므로 & 뒤에 둔다.
       const adjacentSlur = Boolean(n.slur) && previousNote && previousNote.midi !== n.midi && n.startGrid === pos && previousNote.endGrid === pos
         && chainStartMidi != null && window.MabiUtils.canSlurMidi(chainStartMidi, n.midi)
         // MABI_MAX_SUSTAIN: 슬러로 이어 온 길이가 3초에 닿았거나, 이 음이 3초 안에서 절반도 못 울리면 잇지 않고 새로 울린다.
@@ -1893,8 +1892,6 @@
       const slurNow = adjacentSlur && n.startGrid <= pos;
       if (slurNow && window.MabiUtils.isMabinogiMmlRule()) {
         afterSlurChain = true;
-        const slurOct = Math.floor(n.midi / 12) - 1;
-        if (slurOct !== octave) { out += `O${slurOct}`; octave = slurOct; }
       } else if (slurNow) {
         // 스탠다드 규칙: 이어진 음도 & 뒤에 제 V·O를 그대로 쓴다.
         if (n.velocity !== volume) { out += `V${n.velocity}`; volume = n.velocity; }
@@ -1904,11 +1901,10 @@
         chainStartMidi = n.midi;
         chainStartGrid = Math.max(pos, n.startGrid);
         const noteOct = Math.floor(n.midi / 12) - 1;
-        // 슬러가 끝난 뒤: 적어 둔 옥타브와 묶음 첫 음의 옥타브가 모두 같을 때만 O를 생략한다. V는 바뀔 때만 쓴다.
-        if (afterSlurChain) { if (noteOct !== octave || noteOct !== chainHeadOctave) octave = null; afterSlurChain = false; }
+        // 슬러가 끝난 뒤 새로 시작하는 음에는 O를 반드시 다시 쓴다. V는 바뀔 때만 쓴다.
+        if (afterSlurChain) { octave = null; afterSlurChain = false; }
         if (n.velocity !== volume) { out += `V${n.velocity}`; volume = n.velocity; }
         if (noteOct !== octave) { out += `O${noteOct}`; octave = noteOct; }
-        chainHeadOctave = noteOct;
       }
       const name = NOTE_NAMES[((n.midi % 12) + 12) % 12];
       emitNoteTo(n, name);
