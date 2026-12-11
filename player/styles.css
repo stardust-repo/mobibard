@@ -11007,3 +11007,34 @@ a[class*="button"]:hover {
 .player-ui .wb18-slur-window .wb9-option-list-control { width: 100%; min-width: 0; }
 .player-ui .wb18-slur-window .wb9-option-list-control .wb4-slider-number { display: grid !important; grid-template-columns: minmax(0, 1fr) 64px auto !important; align-items: center; gap: 8px; }
 .player-ui .wb18-slur-window .wb4-number-suffix { white-space: nowrap; }
+/* 슬러 최대 시간 슬라이더: 볼륨 · 옥타브와 같은 모양. 브라우저 기본 막대는 채널 색 밝기에 따라 남은 구간을 검게 그려서 직접 그린다. */
+.player-ui .wb18-slur-window .wb4-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  background: transparent;
+  accent-color: auto;
+  cursor: pointer;
+}
+.player-ui .wb18-slur-window .wb4-range::-webkit-slider-runnable-track { height: 4px; border: 0; border-radius: 999px; background: var(--wb4-line); }
+.player-ui .wb18-slur-window .wb4-range::-moz-range-track { height: 4px; border: 0; border-radius: 999px; background: var(--wb4-line); }
+.player-ui .wb18-slur-window .wb4-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -5px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--wb4-surface);
+  border-radius: 50%;
+  background: var(--wb9-slider-color, var(--wb4-accent));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--wb9-slider-color, var(--wb4-accent)) 42%, var(--wb4-line));
+}
+.player-ui .wb18-slur-window .wb4-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--wb4-surface);
+  border-radius: 50%;
+  background: var(--wb9-slider-color, var(--wb4-accent));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--wb9-slider-color, var(--wb4-accent)) 42%, var(--wb4-line));
+}
+.player-ui .wb18-slur-window .wb4-range:disabled { cursor: default; opacity: .5; }
