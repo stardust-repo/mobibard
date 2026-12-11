@@ -27510,7 +27510,9 @@
         updateChannelInfo();
         return;
       }
-      if (pointBeat >= 0 && effectiveEditTool !== "select") {
+      // 피아노롤 왼쪽 여백(0박 앞)은 노트를 넣을 수 없는 자리일 뿐, 오른쪽 드래그 · 메뉴 같은 조작은 그대로 받는다.
+      // (범위 선택 사각형은 0박에서 시작하도록 beginMarqueeSelection이 맞춘다.)
+      if (effectiveEditTool !== "select") {
         beginMarqueeSelection(event, point, {
           initialSelectionMode: event.shiftKey ? "add" : "replace",
           preserveSelectionOnTap: true,
@@ -27524,15 +27526,11 @@
           drawRoll();
           updateChannelInfo();
         }
-      } else if (pointBeat >= 0) {
+      } else {
         beginMarqueeSelection(event, point, {
           initialSelectionMode: event.shiftKey ? "add" : "toggle",
           preserveSelectionOnTap: true,
         });
-      } else {
-        clearNoteSelection();
-        drawRoll();
-        updateChannelInfo();
       }
       return;
     }
@@ -27851,6 +27849,8 @@
         return;
       }
       interaction.dragStarted = true;
+      // 드래그 중에 편집 단위를 바꾸면 바로 그 단위로 맞춘다(처음 누른 때의 단위에 묶지 않는다).
+      interaction.snapUnit = getSnapBeat();
 
       const rawEdgeBeat = xToBeat(point.x) - interaction.pointerBeatOffset;
       const edgeBoundaries = interaction.edge === "left"
@@ -37677,11 +37677,22 @@
       setDirtyWithoutHistory();
     }
     resizeMeasureEditClickSelection();
+    reapplyRollDragForEditUnit();
     drawRoll();
     if (notify) {
       showToast(`1/${noteValue} 음표 편집 모드`);
     }
     return true;
+  }
+
+  // 노트를 잡고 이동 · 크기 조절 · 그리기 중에 편집 단위가 바뀌면, 마우스를 움직이지 않아도 지금 포인터 위치에서 새 단위로 다시 맞춘다.
+  function reapplyRollDragForEditUnit() {
+    const interaction = state.interaction;
+    if (!interaction || !["resize-note", "move-selection", "create"].includes(interaction.type)) return;
+    if (!interaction.dragStarted && !interaction.moved) return;
+    const { clientX, clientY } = state.dragAutoScroll || {};
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return;
+    updateRollInteractionAtPoint(clientToRollPoint(clientX, clientY), null);
   }
 
   function isTextEntryTarget(target) {
