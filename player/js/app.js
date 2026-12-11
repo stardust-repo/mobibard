@@ -59,13 +59,13 @@
     volumeFixed: null,
     octaveDelta: 0,
     dynamicsStrength: "normal",
-    slurWindow: 2
+    slurWindow: 1
   });
 
-  // 슬러 탐색 시간(초): 슬러 묶음이 첫 음부터 이어질 수 있는 최대 길이. 0.5~3초, 0.1초 단위(마비노기 규칙의 3초가 최대). 기본 2초.
+  // 슬러 탐색 시간(초): 슬러 묶음이 첫 음부터 이어질 수 있는 최대 길이. 0.5~3초, 0.1초 단위(마비노기 규칙의 3초가 최대). 기본 1초.
   const SLUR_WINDOW_MIN = 0.5;
   const SLUR_WINDOW_MAX = 3;
-  const SLUR_WINDOW_DEFAULT = 2;
+  const SLUR_WINDOW_DEFAULT = 1;
   function normalizeSlurWindow(value) {
     const raw = Number(value);
     if (value == null || value === "" || !Number.isFinite(raw)) return SLUR_WINDOW_DEFAULT;
@@ -1097,6 +1097,10 @@
       resultMml: String($("mainMml")?.value || ""),
       options: JSON.parse(JSON.stringify(state.options)),
       channelDraft: state.channelDraft ? normalizedChannelOptionSnapshot(state.channelDraft.channels, state.channelDraft.dynamics) : null,
+      // 채널 옵션 밖에 따로 두는 초안(간소화 · 양자화 · 슬러 유형)도 함께 저장한다.
+      simplifyDraft: getSimplifyDraft(),
+      quantizeDraft: getQuantizeDraft(),
+      slurDraft: getSlurDraft(),
       channelOptionsDirty: Boolean(state.channelOptionsDirty),
       instrumentDirty: Boolean(state.instrumentDirty),
       manualEdited: Boolean(state.manualEdited),
@@ -1155,9 +1159,19 @@
       channel.volumeFixed = source.volumeFixed;
       channel.octaveDelta = source.octaveDelta;
       channel.dynamicsStrength = source.dynamicsStrength;
+      channel.slurWindow = source.slurWindow;
       target.channels[index] = channel;
     }
     target.dynamics.genre = sourceDynamics.genre;
+    // 간소화 · 양자화 · 슬러 유형 초안: 저장된 초안이 있으면 그것을, 없으면 복원한 적용값을 쓴다.
+    // (예전에는 여기서 되살리지 않아 화면을 처음 만들 때의 기본값(간소화 전부 켬)이 초안으로 남았다.)
+    state.simplifyDraft = Array.isArray(savedDraft?.simplifyDraft)
+      ? Array.from({ length: 6 }, (_, index) => savedDraft.simplifyDraft[index] === true)
+      : state.options.volumeSimplifyChannels.map(Boolean);
+    state.quantizeDraft = Array.isArray(savedDraft?.quantizeDraft)
+      ? Array.from({ length: 6 }, (_, index) => normalizeQuantizeChoice(savedDraft.quantizeDraft[index]))
+      : state.midiChannelQuantize.map(normalizeQuantizeChoice);
+    state.slurDraft = Array.isArray(savedDraft?.slurDraft) ? normalizeSlurList(savedDraft.slurDraft) : normalizeSlurList(state.midiChannelSlur);
     return target;
   }
 
@@ -1191,7 +1205,8 @@
       resetPipelineCache();
       state.metricsCache = { sourceVersion: -1, restInput: "", rest: new Map(), volumeSource: "", volume: [], noteStatsSource: "", noteStats: [], tempoInput: "", tempoResult: null };
 
-      restoreChannelDraftInPlace(snapshot.channelDraft || null);
+      const savedDrafts = { simplifyDraft: snapshot.simplifyDraft, quantizeDraft: snapshot.quantizeDraft, slurDraft: snapshot.slurDraft };
+      restoreChannelDraftInPlace(snapshot.channelDraft ? { ...snapshot.channelDraft, ...savedDrafts } : savedDrafts);
 
       const mainMml = $("mainMml");
       if (mainMml) {
@@ -5476,12 +5491,12 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const source = Array.isArray(list) ? list : [];
     return Array.from({ length: 6 }, (_, index) => AUTO_SLUR_TYPES.filter(id => Array.isArray(source[index]) && source[index].includes(id)));
   }
-  // 슬러 탐색 시간(채널별 초). 화면 쪽 값과 같은 규칙으로 0.5~3초, 기본 2초.
+  // 슬러 탐색 시간(채널별 초). 화면 쪽 값과 같은 규칙으로 0.5~3초, 기본 1초.
   function normalizeChannelSlurWindowList(list) {
     return Array.from({ length: 6 }, (_, index) => {
       const value = Array.isArray(list) ? list[index] : null;
       const raw = Number(value);
-      if (value == null || value === "" || !Number.isFinite(raw)) return 2;
+      if (value == null || value === "" || !Number.isFinite(raw)) return 1;
       return Math.max(0.5, Math.min(3, Math.round(raw * 10) / 10));
     });
   }
