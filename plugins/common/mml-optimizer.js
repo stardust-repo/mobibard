@@ -73,10 +73,18 @@
     const parsedParts = sourceParts.map((part, index) => parsePart(part, index));
     const tempoMap = normalizeTempoEvents(parsedParts.flatMap(p => p.tempos));
     const startTempo = tempoMap[0]?.bpm || DEFAULT_TEMPO;
-    const brokenByPart = parsedParts.map(p => {
+    // options.maxSeconds: 슬러 탐색 시간(초, 0.5~3). 숫자 하나면 모든 채널, 배열이면 채널별. 없으면 MABI_MAX_SUSTAIN(3초).
+    const secondsFor = index => normalizeSlurWindowSeconds(Array.isArray(options.maxSeconds) ? options.maxSeconds[index] : options.maxSeconds);
+    const brokenByPart = parsedParts.map((p, partIndex) => {
       if (!p.events.some(ev => ev.slurFromPrev)) return 0;
-      const kinds = computeChainKinds(p.events, tempoMap, startTempo);
-      return p.events.reduce((count, ev, index) => count + (ev.type === "note" && ev.slurFromPrev && !kinds[index] ? 1 : 0), 0);
+      const kinds = computeChainKinds(p.events, tempoMap, startTempo, secondsFor(partIndex));
+      let count = 0;
+      // 끊긴 자리는 &를 지운 음으로 바꿔 둔다(다시 그릴 때 기본 3초로 판단해 되살아나지 않도록).
+      p.events = p.events.map((ev, index) => {
+        if (ev.type === "note" && ev.slurFromPrev && !kinds[index]) { count++; return { ...ev, slurFromPrev: false }; }
+        return ev;
+      });
+      return count;
     });
     const broken = brokenByPart.reduce((sum, value) => sum + value, 0);
     if (!broken) return { mml: source, broken: 0 };
@@ -90,6 +98,14 @@
       outputParts[i] = renderPart(events, { isMelody: i === 0, startTempo, tempoMap, forceHeader: i === 0 && hasAnyContent, partIndex: i });
     }
     return { mml: composeMml(outputParts, { preserveEmpty: true, partCount }), broken };
+  }
+
+  // 슬러 탐색 시간(초): 0.5~3, 0.1초 단위. 값이 없거나 잘못되면 MABI_MAX_SUSTAIN(3초).
+  function normalizeSlurWindowSeconds(value) {
+    const max = Number(window.MabiUtils?.MABI_MAX_SUSTAIN_SECONDS) || 3;
+    const raw = Number(value);
+    if (value == null || value === "" || !Number.isFinite(raw)) return max;
+    return Math.max(0.5, Math.min(max, Math.round(raw * 10) / 10));
   }
 
   function normalizeGenerationStrength(value) {
@@ -2546,10 +2562,11 @@
   //  - MABI_MAX_SUSTAIN(utils.js 참고, 마비노기 규칙일 때만): 묶음 첫 음부터 3초(T120 L1+L2)에 닿았거나, 이 음을 이으면 3초를 넘는데
   //    3초 안에서 울리는 부분이 이 음 길이의 50% 미만이면 잇지 않고 새로 울린다. 원본에 &가 있어도 최종 결과에서는 끊는다.
   //    tempoMap: [{ pos(단위), bpm }] (모든 채널 공통). 없으면 이 채널의 템포 표시와 startTempo로 계산한다.
-  function computeChainKinds(events, tempoMap = null, startTempo = DEFAULT_TEMPO) {
+  //    maxSeconds: 슬러 탐색 시간(초). 없으면 3초. 묶음 길이 한도와 50% 판단의 기준이 모두 이 값이다.
+  function computeChainKinds(events, tempoMap = null, startTempo = DEFAULT_TEMPO, maxSeconds = null) {
     const kinds = new Array(events.length).fill("");
     const sustainRule = Boolean(window.MabiUtils?.isMabinogiMmlRule?.());
-    const maxSustain = Number(window.MabiUtils?.MABI_MAX_SUSTAIN_SECONDS) || 3;
+    const maxSustain = normalizeSlurWindowSeconds(maxSeconds);
     // 위치(단위) → 초. tempoMap이 없으면 이 채널 안의 템포 표시를 모아 쓴다.
     let tempos = Array.isArray(tempoMap) && tempoMap.length ? tempoMap.map(t => ({ pos: t.pos, bpm: t.bpm })) : null;
     if (sustainRule && !tempos) {

@@ -640,6 +640,8 @@ window.__MOBIBARD_LOCALES__["ko"] = {
     "layout.slurRowAll": "모두",
     "layout.slur": "슬러",
     "layout.slurLinked": "{0}개 연결",
+    "layout.slurWindowTitle": "슬러 최대 시간",
+    "layout.slurWindowHint": "슬러 묶음이 첫 음부터 이어질 수 있는 최대 길이예요. 짧을수록 자주 끊고 새로 연주해요(최대 3초).",
     "layout.slur_phrase": "프레이즈",
     "layout.slur_phrase_tip": "쉼표 없이 이어지는 선율을 작은 음정 단위로 길게 잇습니다.",
     "layout.slur_bow": "활긋기",

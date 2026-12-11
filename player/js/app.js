@@ -58,8 +58,19 @@
     volumeDelta: 0,
     volumeFixed: null,
     octaveDelta: 0,
-    dynamicsStrength: "normal"
+    dynamicsStrength: "normal",
+    slurWindow: 2
   });
+
+  // 슬러 탐색 시간(초): 슬러 묶음이 첫 음부터 이어질 수 있는 최대 길이. 0.5~3초, 0.1초 단위(마비노기 규칙의 3초가 최대). 기본 2초.
+  const SLUR_WINDOW_MIN = 0.5;
+  const SLUR_WINDOW_MAX = 3;
+  const SLUR_WINDOW_DEFAULT = 2;
+  function normalizeSlurWindow(value) {
+    const raw = Number(value);
+    if (value == null || value === "" || !Number.isFinite(raw)) return SLUR_WINDOW_DEFAULT;
+    return Math.max(SLUR_WINDOW_MIN, Math.min(SLUR_WINDOW_MAX, Math.round(raw * 10) / 10));
+  }
 
   const DYNAMICS_STRENGTHS = Object.freeze(["off", "light", "normal", "strong"]);
   function normalizeDynamicsStrength(value) {
@@ -160,7 +171,8 @@
           ? null
           : Math.max(1, Math.min(15, Math.round(Number(source.volumeFixed) || 1))),
         octaveDelta: Math.max(-7, Math.min(7, Math.round(Number(source.octaveDelta) || 0))),
-        dynamicsStrength: normalizeDynamicsStrength(source.dynamicsStrength)
+        dynamicsStrength: normalizeDynamicsStrength(source.dynamicsStrength),
+        slurWindow: normalizeSlurWindow(source.slurWindow)
       };
     });
   }
@@ -210,7 +222,7 @@
       pending.octave = differs(["octaveDelta"]);
       pending.volume = differs(["volumeDelta", "volumeFixed"]);
       pending.dynamics = differs(["dynamicsStrength"]) || JSON.stringify(draft.dynamics) !== JSON.stringify(applied.dynamics);
-      pending.slur = JSON.stringify(getSlurDraft()) !== JSON.stringify(normalizeSlurList(state.midiChannelSlur));
+      pending.slur = JSON.stringify(getSlurDraft()) !== JSON.stringify(normalizeSlurList(state.midiChannelSlur)) || differs(["slurWindow"]);
       pending.quantize = getQuantizeDraft().join() !== state.midiChannelQuantize.map(normalizeQuantizeChoice).join();
       pending.simplify = getSimplifyDraft().join() !== state.options.volumeSimplifyChannels.map(Boolean).join();
     }
@@ -281,7 +293,8 @@
         volumeDelta: Number(channel.volumeDelta) || 0,
         volumeFixed: channel.volumeFixed == null ? null : Math.max(1, Math.min(15, Math.round(Number(channel.volumeFixed) || 1))),
         octaveDelta: Number(channel.octaveDelta) || 0,
-        dynamicsStrength: normalizeDynamicsStrength(channel.dynamicsStrength)
+        dynamicsStrength: normalizeDynamicsStrength(channel.dynamicsStrength),
+        slurWindow: normalizeSlurWindow(channel.slurWindow)
       })),
       dynamics: cloneDynamicsOption(dynamics)
     };
@@ -341,11 +354,13 @@
       setChannelOptionsDirty(false);
       return;
     }
+    const slurWindowBefore = getAppliedSlurWindows().join();
     state.options.channels = cloneChannelOptions(draft.channels);
     state.options.dynamics = cloneDynamicsOption(draft.dynamics);
-    // 슬러 초안은 MIDI 재변환으로 적용한다(변경이 있을 때만).
+    // 슬러 초안은 MIDI 재변환으로 적용한다(변경이 있을 때만). 슬러 탐색 시간도 자동 슬러 판단에 쓰이므로 함께 보낸다.
     const slurDraft = getSlurDraft();
-    const slurChanged = JSON.stringify(slurDraft) !== JSON.stringify(normalizeSlurList(state.midiChannelSlur));
+    const slurChanged = JSON.stringify(slurDraft) !== JSON.stringify(normalizeSlurList(state.midiChannelSlur))
+      || slurWindowBefore !== getAppliedSlurWindows().join();
     if (slurChanged) {
       state.midiChannelSlur = normalizeSlurList(slurDraft);
       dispatchChannelSlur();
@@ -395,6 +410,7 @@
       target.volumeFixed = source.volumeFixed;
       target.octaveDelta = source.octaveDelta;
       target.dynamicsStrength = source.dynamicsStrength;
+      target.slurWindow = source.slurWindow;
       state.channelDraft.channels[index] = target;
     }
     state.channelDraft.dynamics.genre = dynamics.genre;
@@ -1574,8 +1590,8 @@
     let out = String(sourceMml || "");
     if (!optimizer || !out) return out;
     out = applyTrimStage(out, optimizer);
-    if (window.MabiUtils?.isMabinogiMmlRule?.() && optimizer.applySlurRulesMml) out = optimizer.applySlurRulesMml(out).mml;
     const channels = cloneChannelOptions(channelOptions);
+    if (window.MabiUtils?.isMabinogiMmlRule?.() && optimizer.applySlurRulesMml) out = optimizer.applySlurRulesMml(out, { maxSeconds: channels.map(channel => channel.slurWindow) }).mml;
     const dynamics = cloneDynamicsOption(dynamicsOption);
 
     // 볼륨 생성: 장르는 공통, 강약은 채널별. 강약이 같은 채널끼리 묶어 한 번씩 적용한다(채널은 서로 독립).
@@ -1748,8 +1764,10 @@
       out = stage.output;
       previousKey = stage.key;
       // 슬러 규칙(마비노기 규칙일 때만): 원본의 &가 슬러 창이나 최대 지속(3초 · 50%) 때문에 실제로 이어지지 않는 자리는 새로 울리게 고쳐 보여 주고 재생한다.
+      //   채널별 슬러 탐색 시간(0.5~3초)을 묶음 길이 한도로 쓴다.
       const slurRuleOn = Boolean(window.MabiUtils?.isMabinogiMmlRule?.());
-      stage = pipelineStage(stageIndex++, previousKey, "slurRule", slurRuleOn, out, input => (slurRuleOn && optimizer.applySlurRulesMml ? optimizer.applySlurRulesMml(input).mml : input), diagnostics);
+      const slurWindows = getAppliedSlurWindows();
+      stage = pipelineStage(stageIndex++, previousKey, "slurRule", slurRuleOn ? slurWindows : false, out, input => (slurRuleOn && optimizer.applySlurRulesMml ? optimizer.applySlurRulesMml(input, { maxSeconds: slurWindows }).mml : input), diagnostics);
       out = stage.output;
       previousKey = stage.key;
 
@@ -2706,7 +2724,50 @@
   }
 
   function dispatchChannelSlur() {
-    try { window.dispatchEvent(new CustomEvent("mobibard:set-midi-slur", { detail: { channels: normalizeSlurList(state.midiChannelSlur) } })); } catch (_) {}
+    try { window.dispatchEvent(new CustomEvent("mobibard:set-midi-slur", { detail: { channels: normalizeSlurList(state.midiChannelSlur), windows: getAppliedSlurWindows() } })); } catch (_) {}
+  }
+
+  function getAppliedSlurWindows() {
+    return Array.from({ length: 6 }, (_, index) => normalizeSlurWindow(state.options.channels?.[index]?.slurWindow));
+  }
+
+  // 슬러 탭 아래: 채널별 슬러 탐색 시간 슬라이더(0.5~3초). 원본이 MML이어도 최종 결과의 & 판단에 쓰이므로 항상 켜 둔다.
+  function buildSlurWindowSection(panel, controls) {
+    const section = el("div", "wb18-slur-window");
+    const head = el("div", "wb18-slur-window-head");
+    head.append(keyedText("slurWindowTitle", "", "strong"), keyedText("slurWindowHint", "", "small"));
+    section.append(head);
+    const unit = t("seconds");
+    const commit = () => {
+      syncSlurWindowControls();
+      markChannelOptionsDirty();
+    };
+    controls.windowBatch = sliderNumber({ min: SLUR_WINDOW_MIN, max: SLUR_WINDOW_MAX, step: 0.1, value: SLUR_WINDOW_DEFAULT, suffix: unit, onChange: value => {
+      const next = normalizeSlurWindow(value);
+      ensureChannelDraft().channels.forEach(channel => { channel.slurWindow = next; });
+      commit();
+    } });
+    section.append(wb9OptionListRow({ index: -1, control: controls.windowBatch, extraClass: "wb18-slur-window-row" }));
+    controls.windows = [];
+    for (let index = 0; index < 6; index += 1) {
+      const control = sliderNumber({ min: SLUR_WINDOW_MIN, max: SLUR_WINDOW_MAX, step: 0.1, value: SLUR_WINDOW_DEFAULT, suffix: unit, onChange: value => {
+        const channel = ensureChannelDraft().channels[index];
+        if (channel) channel.slurWindow = normalizeSlurWindow(value);
+        commit();
+      } });
+      controls.windows.push(control);
+      section.append(wb9OptionListRow({ index, control, extraClass: "wb18-slur-window-row" }));
+    }
+    panel.append(section);
+  }
+
+  function syncSlurWindowControls() {
+    const controls = state.ui.slurControls;
+    if (!controls?.windows) return;
+    const values = ensureChannelDraft().channels.map(channel => normalizeSlurWindow(channel?.slurWindow));
+    const same = values.every(value => value === values[0]);
+    controls.windowBatch?.setValue(values[0], { silent: true, mixed: !same });
+    controls.windows.forEach((control, index) => control.setValue(values[index], { silent: true }));
   }
 
   function slurChips(onToggle, onAll) {
@@ -2865,6 +2926,7 @@
       controls.badges.push(badge);
       panel.append(wb9OptionListRow({ index, control, metric: { badge } }));
     }
+    buildSlurWindowSection(panel, controls);
     syncSlurControls();
     return panel;
   }
@@ -2906,6 +2968,7 @@
       badge.textContent = t("slurLinked", [Math.max(0, Number(linked[index]) || 0).toLocaleString(locale)]);
       badge.classList.toggle("is-muted", !list[index].length);
     });
+    syncSlurWindowControls();
   }
 
   function syncMidiQuantizeControl() {
@@ -5413,6 +5476,15 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const source = Array.isArray(list) ? list : [];
     return Array.from({ length: 6 }, (_, index) => AUTO_SLUR_TYPES.filter(id => Array.isArray(source[index]) && source[index].includes(id)));
   }
+  // 슬러 탐색 시간(채널별 초). 화면 쪽 값과 같은 규칙으로 0.5~3초, 기본 2초.
+  function normalizeChannelSlurWindowList(list) {
+    return Array.from({ length: 6 }, (_, index) => {
+      const value = Array.isArray(list) ? list[index] : null;
+      const raw = Number(value);
+      if (value == null || value === "" || !Number.isFinite(raw)) return 2;
+      return Math.max(0.5, Math.min(3, Math.round(raw * 10) / 10));
+    });
+  }
   function baseQuantizeOf(list) {
     return normalizeChannelQuantizeList(list).includes(64) ? 64 : 32;
   }
@@ -6104,9 +6176,17 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   window.addEventListener("mobibard:set-midi-slur", event => {
     if (!pendingMidiSettings) return;
     const channels = normalizeChannelSlurList(event?.detail?.channels);
-    if (JSON.stringify(channels) === JSON.stringify(normalizeChannelSlurList(pendingMidiSettings.channelSlur))) return;
+    const windows = Array.isArray(event?.detail?.windows) ? normalizeChannelSlurWindowList(event.detail.windows) : normalizeChannelSlurWindowList(pendingMidiSettings.channelSlurWindow);
+    const typesSame = JSON.stringify(channels) === JSON.stringify(normalizeChannelSlurList(pendingMidiSettings.channelSlur));
+    if (typesSame && windows.join() === normalizeChannelSlurWindowList(pendingMidiSettings.channelSlurWindow).join()) return;
+    // MML 계열 원본(가상 MIDI)은 원래 &를 그대로 두고 화면 쪽 슬러 규칙 단계에서 탐색 시간만 적용한다(다시 변환하면 원래 슬러가 사라진다).
+    if (typesSame && pendingMidiImport?.fromMml) {
+      pendingMidiSettings.channelSlurWindow = windows;
+      return;
+    }
     stopMidiPreview();
     pendingMidiSettings.channelSlur = channels;
+    pendingMidiSettings.channelSlurWindow = windows;
     updateMidiQuantizeToggle();
     // 슬러도 양자화처럼 악기 구성은 그대로 두고 즉시 다시 계산한다.
     requestMidiConvert({ reason: "quantize" });
@@ -10656,6 +10736,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       quantizeDivision: 64,
       channelQuantize: normalizeChannelQuantizeList(null),
       channelSlur: normalizeChannelSlurList(null),
+      channelSlurWindow: normalizeChannelSlurWindowList(null),
       partCount: 0,
       channels: channelSettings,
       includedGroups: new Set(),
@@ -10675,6 +10756,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       quantizeDivision: Number(settings.quantizeDivision) === 32 ? 32 : 64,
       channelQuantize: normalizeChannelQuantizeList(settings.channelQuantize),
       channelSlur: normalizeChannelSlurList(settings.channelSlur),
+      channelSlurWindow: normalizeChannelSlurWindowList(settings.channelSlurWindow),
       partCount: Math.max(0, Number(settings.partCount) || 0),
       includedGroups,
       arrange: normalizeArrangeSettings(settings.arrange),
@@ -11640,6 +11722,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         quantizeDivision: baseQuantizeOf(settings.channelQuantize),
         channelQuantize: normalizeChannelQuantizeList(settings.channelQuantize),
         channelSlur: normalizeChannelSlurList(settings.channelSlur),
+        channelSlurWindow: normalizeChannelSlurWindowList(settings.channelSlurWindow),
         sourceLabel
       };
     }
@@ -11660,6 +11743,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       quantizeDivision: baseQuantizeOf(settings.channelQuantize),
       channelQuantize: normalizeChannelQuantizeList(settings.channelQuantize),
       channelSlur: normalizeChannelSlurList(settings.channelSlur),
+      channelSlurWindow: normalizeChannelSlurWindowList(settings.channelSlurWindow),
       sourceLabel
     };
   }
@@ -12169,6 +12253,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       quantize: Number(settings.quantizeDivision) === 32 ? 32 : 64,
       channelQuantize: normalizeChannelQuantizeList(settings.channelQuantize),
       channelSlur: normalizeChannelSlurList(settings.channelSlur),
+      channelSlurWindow: normalizeChannelSlurWindowList(settings.channelSlurWindow),
       channels: JSON.parse(getMidiChannelSettingsSignature(settings) || "[]")
     });
   }
@@ -12184,6 +12269,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     settings.quantizeDivision = Number(pendingMidiSettings?.quantizeDivision) === 32 ? 32 : 64;
     settings.channelQuantize = normalizeChannelQuantizeList(pendingMidiSettings?.channelQuantize);
     settings.channelSlur = normalizeChannelSlurList(pendingMidiSettings?.channelSlur);
+    settings.channelSlurWindow = normalizeChannelSlurWindowList(pendingMidiSettings?.channelSlurWindow);
     return settings;
   }
 

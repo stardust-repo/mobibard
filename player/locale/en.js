@@ -640,6 +640,8 @@ window.__MOBIBARD_LOCALES__["en"] = {
     "layout.slurRowAll": "All",
     "layout.slur": "Slur",
     "layout.slurLinked": "{0} linked",
+    "layout.slurWindowTitle": "Max slur time",
+    "layout.slurWindowHint": "Longest a slur chain may run from its first note. Shorter values break and re-strike more often (max 3 s).",
     "layout.slur_phrase": "Phrase",
     "layout.slur_phrase_tip": "Joins a rest-free melody of small steps into long legato lines.",
     "layout.slur_bow": "Bow/breath",

@@ -640,6 +640,8 @@ window.__MOBIBARD_LOCALES__["ja"] = {
     "layout.slurRowAll": "すべて",
     "layout.slur": "スラー",
     "layout.slurLinked": "{0}件つなぎ",
+    "layout.slurWindowTitle": "スラー最大時間",
+    "layout.slurWindowHint": "スラーのまとまりが最初の音から続けられる最大の長さです。短いほど頻繁に切って弾き直します（最大3秒）。",
     "layout.slur_phrase": "フレーズ",
     "layout.slur_phrase_tip": "休符なしで続く旋律を小さな音程でつなぎます。",
     "layout.slur_bow": "ボウイング",

@@ -762,21 +762,31 @@
     }
   }
   // 슬러 묶음이 첫 음 시작부터 지금 위치까지 3초에 닿았는가(닿았으면 다음 음을 &로 잇지 않는다)
-  function sustainReached(fromGrid, toGrid, tempoEvents) {
-    return gridToSeconds(toGrid, tempoEvents) - gridToSeconds(fromGrid, tempoEvents) >= maxSustainSeconds() - 1e-6;
+  // seconds: 슬러 탐색 시간(채널별, 0.5~3초). 없으면 3초. 음 길이 판단(배정용 3초)에는 쓰지 않고 슬러 판단에만 쓴다.
+  function slurWindowSeconds(seconds) {
+    const max = maxSustainSeconds();
+    const raw = Number(seconds);
+    if (seconds == null || seconds === "" || !Number.isFinite(raw)) return max;
+    return Math.max(0.5, Math.min(max, Math.round(raw * 10) / 10));
+  }
+  function normalizeChannelSlurWindowOption(list) {
+    return Array.from({ length: 6 }, (_, index) => slurWindowSeconds(Array.isArray(list) ? list[index] : list));
+  }
+  function sustainReached(fromGrid, toGrid, tempoEvents, seconds) {
+    return gridToSeconds(toGrid, tempoEvents) - gridToSeconds(fromGrid, tempoEvents) >= slurWindowSeconds(seconds) - 1e-6;
   }
   // 다음 음을 이으면 3초를 넘는 경우: 그 음이 3초 범위(묶음 첫 음 시작부터) 안에서 울리는 부분이 음 길이의 50% 미만이면 잇지 않는다.
-  function slurOverflowTooShort(chainStartGrid, nextStartGrid, nextEndGrid, tempoEvents) {
-    const limit = gridToSeconds(chainStartGrid, tempoEvents) + maxSustainSeconds();
+  function slurOverflowTooShort(chainStartGrid, nextStartGrid, nextEndGrid, tempoEvents, seconds) {
+    const limit = gridToSeconds(chainStartGrid, tempoEvents) + slurWindowSeconds(seconds);
     const start = gridToSeconds(nextStartGrid, tempoEvents);
     const end = gridToSeconds(nextEndGrid, tempoEvents);
     if (end <= limit + 1e-6 || end <= start) return false;
     return Math.max(0, limit - start) / (end - start) < 0.5 - 1e-9;
   }
   // 슬러로 잇지 말아야 하는가: 이미 3초에 닿았거나, 다음 음이 3초 안에서 절반도 못 울릴 때
-  function slurSustainBlocked(chainStartGrid, currentEndGrid, nextStartGrid, nextEndGrid, tempoEvents) {
-    return sustainReached(chainStartGrid, currentEndGrid, tempoEvents)
-      || slurOverflowTooShort(chainStartGrid, nextStartGrid, nextEndGrid, tempoEvents);
+  function slurSustainBlocked(chainStartGrid, currentEndGrid, nextStartGrid, nextEndGrid, tempoEvents, seconds) {
+    return sustainReached(chainStartGrid, currentEndGrid, tempoEvents, seconds)
+      || slurOverflowTooShort(chainStartGrid, nextStartGrid, nextEndGrid, tempoEvents, seconds);
   }
 
   function gridToSeconds(grid, tempoEvents) {
@@ -806,6 +816,7 @@
     // 채널별 양자화가 전체 값보다 촘촘하면(예: 전체 32, 채널 64) 가장 촘촘한 값으로 읽고, 굵은 채널은 배치 뒤에 다시 맞춘다.
     const channelQuantizeList = (Array.isArray(options.channelQuantize) ? options.channelQuantize : []).map(normalizeChannelQuantize);
     const channelSlurList = normalizeChannelSlurOption(options.channelSlur);
+    const channelSlurWindow = normalizeChannelSlurWindowOption(options.channelSlurWindow);
     const channelDivisions = (Array.isArray(options.exportChannels) ? options.exportChannels : []).map(ch => normalizeChannelQuantize(ch?.quantizeDivision)).concat(channelQuantizeList);
     const quantizeDivision = channelDivisions.some(d => d === 64) ? 64 : globalDivision;
     const gridStep = quantizeGridStep(quantizeDivision);
@@ -901,7 +912,7 @@
       const step = division === 16 ? 4 : division === 32 ? 2 : 1;
       if (step > gridStep) requantizeVoiceNotes(v, step);
       const slurTypes = cfg.slurTypes?.length ? cfg.slurTypes : channelSlurList[i];
-      slurStats[i] = slurTypes?.length && window.MabiAutoSlur && !v.some(n => n.isBeat) ? window.MabiAutoSlur.apply(v, slurTypes, { sustainBlocked: (first, curEnd, nextStart, nextEnd) => slurSustainBlocked(first, curEnd, nextStart, nextEnd, tempoGridEvents) }) : null;
+      slurStats[i] = slurTypes?.length && window.MabiAutoSlur && !v.some(n => n.isBeat) ? window.MabiAutoSlur.apply(v, slurTypes, { sustainBlocked: (first, curEnd, nextStart, nextEnd) => slurSustainBlocked(first, curEnd, nextStart, nextEnd, tempoGridEvents, channelSlurWindow[i]) }) : null;
     });
     const finalEndGrid = Math.max(maxEndGrid, ...voices.flatMap(v => v.map(n => n.endGrid || 0)), 0);
     let parts = voices.map((v, i) => voiceToMml64(v, i === 0 ? tempoGridEvents : [], i === 0 ? finalEndGrid : 0, tempoGridEvents));
@@ -2070,9 +2081,10 @@
     })));
     // 채널별 자동 슬러(드럼 채널 제외)
     const channelSlurList = normalizeChannelSlurOption(options.channelSlur);
+    const channelSlurWindow = normalizeChannelSlurWindowOption(options.channelSlurWindow);
     const slurStats = cleanVoices.map((voice, i) => {
       const isDrum = Boolean(voiceChannels[i]?.drum);
-      return channelSlurList[i]?.length && window.MabiAutoSlur && !isDrum ? window.MabiAutoSlur.apply(voice, channelSlurList[i], { sustainBlocked: (first, curEnd, nextStart, nextEnd) => slurSustainBlocked(first, curEnd, nextStart, nextEnd, tempoGridEvents) }) : null;
+      return channelSlurList[i]?.length && window.MabiAutoSlur && !isDrum ? window.MabiAutoSlur.apply(voice, channelSlurList[i], { sustainBlocked: (first, curEnd, nextStart, nextEnd) => slurSustainBlocked(first, curEnd, nextStart, nextEnd, tempoGridEvents, channelSlurWindow[i]) }) : null;
     });
     const finalEndGrid = Math.max(0, ...cleanVoices.flatMap(v => v.map(n => n.endGrid)));
     const parts = cleanVoices.map((v, i) => voiceToMml64(v, i === 0 ? tempoGridEvents : [], i === 0 ? finalEndGrid : 0, tempoGridEvents));

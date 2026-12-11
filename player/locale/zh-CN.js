@@ -640,6 +640,8 @@ window.__MOBIBARD_LOCALES__["zh-CN"] = {
     "layout.slurRowAll": "全部",
     "layout.slur": "连线",
     "layout.slurLinked": "已连接 {0} 个",
+    "layout.slurWindowTitle": "连音最长时间",
+    "layout.slurWindowHint": "连音组从第一个音起可以持续的最长时间。越短越常断开并重新弹奏（最长3秒）。",
     "layout.slur_phrase": "乐句",
     "layout.slur_phrase_tip": "把没有休止的旋律按小音程连成长线条。",
     "layout.slur_bow": "弓法",

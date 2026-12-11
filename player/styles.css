@@ -10998,3 +10998,12 @@ a[class*="button"]:hover {
 }
 .player-ui .wb16-subtabs .wb17-subtab-nav:hover:not(:disabled) { color: var(--wb4-accent); background: color-mix(in srgb, var(--wb4-accent) 8%, transparent); }
 .player-ui .wb16-subtabs .wb17-subtab-nav:disabled { opacity: .25; cursor: default; }
+
+/* 소리 > 슬러 아래: 채널별 슬러 탐색 시간 */
+.player-ui .wb18-slur-window { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--wb4-line); }
+.player-ui .wb18-slur-window-head { display: grid; gap: 2px; padding: 0 10px 6px; }
+.player-ui .wb18-slur-window-head strong { font-size: 13px; color: var(--wb4-text); }
+.player-ui .wb18-slur-window-head small { font-size: 12px; color: var(--wb4-muted, #6b7080); }
+.player-ui .wb18-slur-window .wb9-option-list-control { width: 100%; min-width: 0; }
+.player-ui .wb18-slur-window .wb9-option-list-control .wb4-slider-number { display: grid !important; grid-template-columns: minmax(0, 1fr) 64px auto !important; align-items: center; gap: 8px; }
+.player-ui .wb18-slur-window .wb4-number-suffix { white-space: nowrap; }
