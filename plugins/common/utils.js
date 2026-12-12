@@ -610,18 +610,38 @@
   // MABI_MAX_SUSTAIN: 게임에서는 음원의 감쇠가 더 길어도 T120 기준 L1 + L2(점온음표, 3초) 지점에서 모든 악기가 release된다.
   // 그래서 분류기(채널 배정 · 병합)는 한 음을 이 길이까지만 살리고, 슬러(&)는 이어진 길이가 이 길이에 닿으면 더 잇지 않는다.
   const MABI_MAX_SUSTAIN_SECONDS = 3;
-  function isMabinogiSoundRange(midi) {
-    const m = Number(midi);
-    return mmlRule !== "mabinogi" || (m >= MABINOGI_SOUND_MIN_MIDI && m <= MABINOGI_SOUND_MAX_MIDI);
+  // MABINOGI_INSTRUMENT_RANGE (임시 규칙, 마비노기 규칙에서만): 일부 악기는 소리가 더 높은 음부터 난다(게임에서 확인).
+  //   플루트 · 샬루모: O2 E(40)부터, 고양이(하모니카): O4 G(67)부터. 위쪽 끝은 모두 O7 E(100).
+  // 범위 밖 음은 공통 규칙대로 낮은 쪽은 맨 아래 12음, 높은 쪽은 맨 위 12음 안의 같은 음 이름으로 난다.
+  // 키는 MobiBard 악기 id(default-instrument-map.js의 targets: chalumeau · flute · vocal(고양이)).
+  const MABINOGI_INSTRUMENT_SOUND_MIN = Object.freeze({ chalumeau: 40, flute: 40, vocal: 67 });
+  function mabinogiInstrumentSoundMin(instrumentId) {
+    return MABINOGI_INSTRUMENT_SOUND_MIN[String(instrumentId || "")] ?? MABINOGI_SOUND_MIN_MIDI;
   }
-  function mabinogiSoundMidi(midi) {
+  // soundMin: 악기별 아래 끝(없으면 공통 O1 E).
+  function isMabinogiSoundRange(midi, soundMin = null) {
+    const m = Number(midi);
+    const min = Number.isFinite(Number(soundMin)) && soundMin != null ? Number(soundMin) : MABINOGI_SOUND_MIN_MIDI;
+    return mmlRule !== "mabinogi" || (m >= min && m <= MABINOGI_SOUND_MAX_MIDI);
+  }
+  function mabinogiSoundMidi(midi, soundMin = null) {
     let m = Number(midi);
     if (mmlRule !== "mabinogi" || !Number.isFinite(m)) return midi;
-    while (m < MABINOGI_SOUND_MIN_MIDI) m += 12;
+    const min = Number.isFinite(Number(soundMin)) && soundMin != null ? Number(soundMin) : MABINOGI_SOUND_MIN_MIDI;
+    while (m < min) m += 12;
     while (m > MABINOGI_SOUND_MAX_MIDI) m -= 12;
     return m;
   }
-  function canSlurMidi(startMidi, midi) { return mmlRule !== "mabinogi" || slurFoldMidi(startMidi, midi) === Number(midi); }
+  // SLUR_SAME_OCTAVE (마비노기 규칙): 슬러는 첫 음과 같은 옥타브(O 숫자) 안에서만 잇는다.
+  // 첫 음 기준 E~D# 창 안이면서 옥타브도 같아야 한다(첫 음이 E~B면 그 옥타브 E~B, C~D#이면 그 옥타브 C~D#).
+  // 이렇게 하면 이어진 음을 음 이름만으로 써도 마비노기 해석(창으로 접기)과 스탠다드 해석(지금 옥타브)이 같은 음이 되고,
+  // &를 지우거나 손으로 고쳐도 음높이가 바뀌지 않는다. 옥타브 경계(B↔C)를 넘는 진행은 끊고 새로 친다.
+  function canSlurMidi(startMidi, midi) {
+    if (mmlRule !== "mabinogi") return true;
+    const start = Number(startMidi), m = Number(midi);
+    return slurFoldMidi(start, m) === m && Math.floor(start / 12) === Math.floor(m / 12);
+  }
+
 
   // DRUM_SIMPLIFY: 드럼 간소화(공용 · 플레이어와 에디터가 함께 쓴다).
   // 드럼 채널(MIDI 드럼, 마비노기 북 · 심벌즈)은 음높이와 상관없이 같은 소리가 나므로
@@ -667,6 +687,8 @@
     isTiePitch,
     isMabinogiSoundRange,
     mabinogiSoundMidi,
+    mabinogiInstrumentSoundMin,
+    MABINOGI_INSTRUMENT_SOUND_MIN,
     MABINOGI_SOUND_MIN_MIDI,
     MABINOGI_SOUND_MAX_MIDI,
     MABI_MAX_SUSTAIN_SECONDS,

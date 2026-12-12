@@ -833,7 +833,7 @@
         },
         // 슬러: 새로 울리지 않고 같은 소리에서 음높이만 바꾸고, 소리 끝(릴리즈)을 뒤 음의 끝으로 미룬다.
         slurTo: (newMidi, at, newReleaseAt) => {
-          if (window.MabiUtils?.mabinogiSoundMidi) newMidi = window.MabiUtils.mabinogiSoundMidi(newMidi);
+          if (window.MabiUtils?.mabinogiSoundMidi) newMidi = window.MabiUtils.mabinogiSoundMidi(newMidi, voice.soundMin);
           if (voice.ended) return false;
           const nowTime = context.currentTime;
           if (voice.releaseAt <= nowTime + 0.001) return false;
@@ -948,7 +948,7 @@
           try { oscillatorB.stop(releaseAt + releaseSeconds + 0.03); } catch {}
         },
         slurTo: (newMidi, at, newReleaseAt) => {
-          if (window.MabiUtils?.mabinogiSoundMidi) newMidi = window.MabiUtils.mabinogiSoundMidi(newMidi);
+          if (window.MabiUtils?.mabinogiSoundMidi) newMidi = window.MabiUtils.mabinogiSoundMidi(newMidi, voice.soundMin);
           if (voice.ended) return false;
           const nowTime = context.currentTime;
           if (voice.releaseAt <= nowTime + 0.001) return false;
@@ -1004,7 +1004,9 @@
 
     playNote(midi, velocity = 100, when = null, duration = null, options = null) {
       // MABINOGI_SOUND_RANGE: 마비노기 규칙에서 게임이 소리 내지 못하는 음역은 범위 안의 같은 음 이름으로 옮겨서 낸다.
-      if (window.MabiUtils?.mabinogiSoundMidi) midi = window.MabiUtils.mabinogiSoundMidi(midi);
+      // options.soundMin: 악기별 아래 끝(MABINOGI_INSTRUMENT_RANGE, 플루트 · 샬루모 · 고양이). 슬러로 이어진 음에도 같은 값을 쓴다.
+      const soundMin = Number.isFinite(Number(options?.soundMin)) && options?.soundMin != null ? Number(options.soundMin) : null;
+      if (window.MabiUtils?.mabinogiSoundMidi) midi = window.MabiUtils.mabinogiSoundMidi(midi, soundMin);
       const context = this.ensureContext();
       const startAt = when == null ? context.currentTime + 0.005 : Math.max(context.currentTime, when);
       const program = clamp(Number(options?.program) || 0, 0, 127);
@@ -1017,10 +1019,11 @@
       const rawMmlVolume = Number(options?.mmlVolume);
       const mmlVolume = Number.isFinite(rawMmlVolume) ? clamp(rawMmlVolume, 0, 15) : null;
       if (mmlVolume != null && mmlVolume <= 0) return null;
-      if (this.soundFont) {
-        return this.createSf2Voice(midi, velocity, startAt, duration, program, bank, gainScale, exactPreset, mmlVolume, customOutput);
-      }
-      return this.createFallbackVoice(midi, velocity, startAt, duration, gainScale, mmlVolume, customOutput);
+      const voice = this.soundFont
+        ? this.createSf2Voice(midi, velocity, startAt, duration, program, bank, gainScale, exactPreset, mmlVolume, customOutput)
+        : this.createFallbackVoice(midi, velocity, startAt, duration, gainScale, mmlVolume, customOutput);
+      if (voice && typeof voice === "object") voice.soundMin = soundMin;
+      return voice;
     }
 
     stopAll(time = null) {

@@ -101,7 +101,7 @@ window.__MOBIBARD_LOCALES__["en"] = {
     "measure.free_select_title": "When checked, a click selects one edit-grid length (keys 1–7) starting exactly where you click. When unchecked, it selects the grid cell you click.",
     "import.group_mode_title": "Grouping",
     "import.group_by_track": "By track",
-    "import.group_by_instrument": "By code",
+    "import.group_by_instrument": "By instrument",
     "import.channel_color": "Color",
     "import.channel_color_aria": "Imported channel color mode",
     "import.overlap_title": "Note cleanup per group",

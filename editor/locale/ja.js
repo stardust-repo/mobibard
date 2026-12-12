@@ -101,7 +101,7 @@ window.__MOBIBARD_LOCALES__["ja"] = {
     "measure.free_select_title": "オンにすると、クリックした位置から現在の編集間隔（1〜7キー）の長さだけ選択します。オフにすると編集間隔のマスに合わせて選択します。",
     "import.group_mode_title": "グループ分け",
     "import.group_by_track": "トラック別",
-    "import.group_by_instrument": "コード別",
+    "import.group_by_instrument": "楽器別",
     "import.channel_color": "色",
     "import.channel_color_aria": "読み込み時のチャンネル色基準",
     "import.overlap_title": "グループ別ノート整理",

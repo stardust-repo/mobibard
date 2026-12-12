@@ -101,7 +101,7 @@ window.__MOBIBARD_LOCALES__["zh-CN"] = {
     "measure.free_select_title": "勾选后，点击会从点击位置开始选中当前编辑间隔（1~7键）的长度；取消勾选则按编辑间隔的格子选中。",
     "import.group_mode_title": "分组方式",
     "import.group_by_track": "按轨道",
-    "import.group_by_instrument": "按代码",
+    "import.group_by_instrument": "按乐器",
     "import.channel_color": "颜色",
     "import.channel_color_aria": "导入通道颜色方式",
     "import.overlap_title": "按分组整理音符",

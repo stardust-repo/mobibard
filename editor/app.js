@@ -3862,6 +3862,24 @@
     return typeof value === "string" ? value : "";
   }
 
+  // MABINOGI_INSTRUMENT_RANGE(임시, utils.js 참고): MobiBard 악기 배치(기본 · 호환 사운드폰트)에서 플루트 · 샬루모 · 고양이 채널의
+  // 소리 아래 끝. 그 밖의 악기나 다른 사운드폰트의 프리셋을 직접 고른 경우는 공통 O1 E.
+  function getMabiSoundMinForPreset(bank, program, exactPreset = false) {
+    const utils = window.MabiUtils;
+    if (!utils?.isMabinogiMmlRule?.() || !utils.mabinogiInstrumentSoundMin) return null;
+    const common = utils.MABINOGI_SOUND_MIN_MIDI;
+    if (typeof exactPreset === "string" && exactPreset) return common;
+    if (!isEditorUsingEmbeddedDefaultSoundBank()) return common;
+    if (Math.round(Number(bank) || 0) !== 0) return common;
+    const target = (window.MobibardDefaultInstrumentMap?.targets || []).find((item) => Number(item.preset) === Math.round(Number(program) || 0) && Number(item.bank || 0) === 0);
+    return utils.mabinogiInstrumentSoundMin(target?.id);
+  }
+
+  function getChannelMabiSoundMin(channel) {
+    if (!channel) return window.MabiUtils?.MABINOGI_SOUND_MIN_MIDI ?? null;
+    return getMabiSoundMinForPreset(getChannelInstrumentBank(channel), getChannelInstrumentProgram(channel), getChannelInstrumentExactPreset(channel));
+  }
+
   function editorExactValue(value) {
     return typeof value === "string" && value ? value : Boolean(value);
   }
@@ -4063,7 +4081,18 @@
     channel.instrumentExactPreset = preset.fontKey || true;
     channel.instrument = String(preset.name || `Preset ${channel.instrumentProgram + 1}`).trim();
     applyChannelInstrumentToPlayback(channel);
+    scheduleInstrumentRangeRedraw();
     return true;
+  }
+
+  // MABINOGI_INSTRUMENT_RANGE: 악기마다 소리 나는 아래 끝(빨간 선 · 어두운 영역)이 달라서, 악기를 바꾸면 피아노롤을 바로 다시 그린다.
+  let instrumentRangeRedrawFrame = 0;
+  function scheduleInstrumentRangeRedraw() {
+    if (instrumentRangeRedrawFrame || !window.MabiUtils?.isMabinogiMmlRule?.()) return;
+    instrumentRangeRedrawFrame = requestAnimationFrame(() => {
+      instrumentRangeRedrawFrame = 0;
+      try { drawRoll(); } catch {}
+    });
   }
 
   // While playing, an instrument change is heard at once: the channel's queued and sounding
@@ -6739,8 +6768,9 @@
 
     // MABINOGI_SOUND_RANGE(임시, utils.js 참고): 마비노기 규칙에서는 게임이 소리 내는 O1E~O7E 밖을 비활성 영역처럼 어둡게 칠한다.
     // 노트 배치는 그대로 할 수 있고, 소리는 범위 안의 같은 음 이름으로 옮겨서 난다.
+    // MABINOGI_INSTRUMENT_RANGE: 지금 편집 중인 채널의 악기가 플루트 · 샬루모 · 고양이면 그 악기의 아래 끝을 쓴다.
     if (window.MabiUtils?.isMabinogiMmlRule?.()) {
-      const soundMin = window.MabiUtils.MABINOGI_SOUND_MIN_MIDI;
+      const soundMin = getChannelMabiSoundMin(getActiveChannel()) ?? window.MabiUtils.MABINOGI_SOUND_MIN_MIDI;
       const soundMax = window.MabiUtils.MABINOGI_SOUND_MAX_MIDI;
       context.save();
       context.fillStyle = state.theme === "light" ? "rgba(60,70,90,0.16)" : "rgba(0,0,0,0.42)";
@@ -9198,6 +9228,7 @@
         program: note.program,
         bank: note.bank || 0,
         gainScale,
+        soundMin: getMabiSoundMinForPreset(note.bank || 0, note.program, editorExactValue(note.exactPreset)),
         exactPreset: editorExactValue(note.exactPreset),
         mmlVolume: Number.isFinite(Number(note.mmlVolume)) ? Number(note.mmlVolume) : null,
       });
@@ -32686,6 +32717,7 @@
     const voice = audioEngine.playNote(note.pitch, playbackVelocity, startAt, duration, {
       program: clamp(Number(note.instrumentProgram) || 0, 0, 127),
       bank: clamp(Number(note.instrumentBank) || 0, 0, 16383),
+      soundMin: getMabiSoundMinForPreset(note.instrumentBank, note.instrumentProgram, editorExactValue(note.instrumentExactPreset)),
       exactPreset: editorExactValue(note.instrumentExactPreset),
       gainScale: state.playback.autoGainScale,
       mmlVolume: Number.isFinite(Number(note.volume)) ? Number(note.volume) : null,
@@ -33643,6 +33675,7 @@
                 {
                   program: clamp(Number(note.instrumentProgram) || 0, 0, 127),
                   bank: clamp(Number(note.instrumentBank) || 0, 0, 16383),
+                  soundMin: getMabiSoundMinForPreset(note.instrumentBank, note.instrumentProgram, editorExactValue(note.instrumentExactPreset)),
                   exactPreset: editorExactValue(note.instrumentExactPreset),
                   gainScale: autoGainScale,
                   mmlVolume: Number.isFinite(Number(note.volume)) ? Number(note.volume) : null,
@@ -33653,7 +33686,8 @@
                 const freq = voice.frequency;
                 for (let k = 1; k < chain.length; k += 1) {
                   const at = 0.01 + chain[k].startSeconds;
-                  const soundOf = (pitch) => (window.MabiUtils?.mabinogiSoundMidi ? window.MabiUtils.mabinogiSoundMidi(pitch) : pitch);
+                  const chainSoundMin = getMabiSoundMinForPreset(note.instrumentBank, note.instrumentProgram, editorExactValue(note.instrumentExactPreset));
+                  const soundOf = (pitch) => (window.MabiUtils?.mabinogiSoundMidi ? window.MabiUtils.mabinogiSoundMidi(pitch, chainSoundMin) : pitch);
                   const ratio = 2 ** ((soundOf(chain[k].pitch) - soundOf(note.pitch)) / 12);
                   try {
                     if (rate) rate.setValueAtTime(rate.value * ratio, at);

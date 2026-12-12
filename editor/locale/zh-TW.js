@@ -101,7 +101,7 @@ window.__MOBIBARD_LOCALES__["zh-TW"] = {
     "measure.free_select_title": "勾選後，點擊會從點擊位置開始選取目前編輯間隔（1~7鍵）的長度；取消勾選則依編輯間隔的格子選取。",
     "import.group_mode_title": "分組方式",
     "import.group_by_track": "依軌道",
-    "import.group_by_instrument": "依代碼",
+    "import.group_by_instrument": "依樂器",
     "import.channel_color": "顏色",
     "import.channel_color_aria": "匯入頻道顏色方式",
     "import.overlap_title": "依群組整理音符",

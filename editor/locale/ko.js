@@ -101,7 +101,7 @@ window.__MOBIBARD_LOCALES__["ko"] = {
     "measure.free_select_title": "체크하면 클릭한 위치부터 지금 편집 간격(1~7키) 길이만큼 잡습니다. 풀면 편집 간격 칸에 맞춰 잡습니다.",
     "import.group_mode_title": "그룹 묶기",
     "import.group_by_track": "트랙별",
-    "import.group_by_instrument": "코드별",
+    "import.group_by_instrument": "악기별",
     "import.channel_color": "색상",
     "import.channel_color_aria": "불러오기 채널 색상 기준",
     "import.overlap_title": "그룹별 노트 정리",

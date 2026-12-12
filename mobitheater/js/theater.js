@@ -3,6 +3,10 @@
 (() => {
   "use strict";
 
+  // MML 규칙: 모비시어터는 스탠다드로 읽고 소리 낸다. 슬러는 같은 옥타브 안에서만 쓰이게 통일되어(SLUR_SAME_OCTAVE)
+  // MobiBard가 만든 MML은 두 규칙의 해석이 같고, 마비노기 음역 접기(O1E~O7E, 악기별 범위) 없이 원래 음높이 그대로 들려준다.
+  window.MabiUtils?.setMmlRule?.("standard");
+
   const LANG_KEY = "mobibard.player.language";
   const VOLUME_KEY = "mobibard.theater.volume";
   const SPATIAL_KEY = "mobibard.theater.spatialRoomV1";
