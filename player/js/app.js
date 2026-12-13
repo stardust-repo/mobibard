@@ -5540,7 +5540,6 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     SOUND_BANK_SELECTION_PREF
   ]);
   const GUEST_AVATAR_URL = "../assets/icons/guest-user.svg?v=5.1.0&rev=20260818-205217";
-  const AUTO_IMPORT_LEADING_SILENCE_SECONDS = 2;
   const MMI_IMPORT_MAX_CHANNELS = 6;
   const MMI_IMPORT_MAX_DETECTED_PARTS = 96;
   const AUDIO_AI_EXTENSIONS = ["wav", "wave", "mp3", "ogg", "oga", "opus", "m4a", "aac", "flac", "webm", "aif", "aiff", "mp4", "m4v", "mov", "ogv", "3gp", "mkv"];
@@ -9790,10 +9789,13 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
 
+  // 불러온 원본은 첫 음 앞의 공통 무음만 걷어 내고, 무음을 새로 넣지 않는다.
+  // 시작 공백은 자르기 뒤의 후처리 단계("leading")에서만 넣는다. 예전에는 여기서 2초를 미리 넣어
+  // 자르기(원본 기준)의 시간 축이 시작 공백만큼 밀려 있었다.
   function normalizeImportedFullMml(text) {
     return addLeadingSilenceMml(normalizeMmlForDisplay(text), {
       partCount: 6,
-      beats: AUTO_IMPORT_LEADING_SILENCE_SECONDS * 2
+      beats: 0
     });
   }
 
