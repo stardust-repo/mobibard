@@ -40,6 +40,12 @@ html[data-i18n-pending="true"] [data-i18n] { visibility: hidden; }
   --part3: #b58105;
   --part4: #0891b2;
   --part5: #c026d3;
+  --part6: var(--part0);
+  --part7: var(--part1);
+  --part8: var(--part2);
+  --part9: var(--part3);
+  --part10: var(--part4);
+  --part11: var(--part5);
   --part0-control: #ef4444;
   --part1-control: #22c55e;
   --part2-control: #3b82f6;
@@ -88,6 +94,12 @@ font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-seri
   --part3: #facc15;
   --part4: #22d3ee;
   --part5: #e879f9;
+  --part6: var(--part0);
+  --part7: var(--part1);
+  --part8: var(--part2);
+  --part9: var(--part3);
+  --part10: var(--part4);
+  --part11: var(--part5);
   --part0-control: #fb7185;
   --part1-control: #4ade80;
   --part2-control: #60a5fa;
@@ -11038,3 +11050,49 @@ a[class*="button"]:hover {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--wb9-slider-color, var(--wb4-accent)) 42%, var(--wb4-line));
 }
 .player-ui .wb18-slur-window .wb4-range:disabled { cursor: default; opacity: .5; }
+
+/* 병렬 악보(확장 채널): 꺼져 있으면 악보 B(채널 7~12) 칸을 숨긴다. */
+body:not(.wb-parallel-score) .wb8-option-list-channel-6,
+body:not(.wb-parallel-score) .wb6-channel-count-6,
+body:not(.wb-parallel-score) .wb6-channel-tab-6,
+body:not(.wb-parallel-score) .wb8-playback-channel-6,
+body:not(.wb-parallel-score) .wb9-target-channel-6,
+body:not(.wb-parallel-score) .wb8-option-list-channel-7,
+body:not(.wb-parallel-score) .wb6-channel-count-7,
+body:not(.wb-parallel-score) .wb6-channel-tab-7,
+body:not(.wb-parallel-score) .wb8-playback-channel-7,
+body:not(.wb-parallel-score) .wb9-target-channel-7,
+body:not(.wb-parallel-score) .wb8-option-list-channel-8,
+body:not(.wb-parallel-score) .wb6-channel-count-8,
+body:not(.wb-parallel-score) .wb6-channel-tab-8,
+body:not(.wb-parallel-score) .wb8-playback-channel-8,
+body:not(.wb-parallel-score) .wb9-target-channel-8,
+body:not(.wb-parallel-score) .wb8-option-list-channel-9,
+body:not(.wb-parallel-score) .wb6-channel-count-9,
+body:not(.wb-parallel-score) .wb6-channel-tab-9,
+body:not(.wb-parallel-score) .wb8-playback-channel-9,
+body:not(.wb-parallel-score) .wb9-target-channel-9,
+body:not(.wb-parallel-score) .wb8-option-list-channel-10,
+body:not(.wb-parallel-score) .wb6-channel-count-10,
+body:not(.wb-parallel-score) .wb6-channel-tab-10,
+body:not(.wb-parallel-score) .wb8-playback-channel-10,
+body:not(.wb-parallel-score) .wb9-target-channel-10,
+body:not(.wb-parallel-score) .wb8-option-list-channel-11,
+body:not(.wb-parallel-score) .wb6-channel-count-11,
+body:not(.wb-parallel-score) .wb6-channel-tab-11,
+body:not(.wb-parallel-score) .wb8-playback-channel-11,
+body:not(.wb-parallel-score) .wb9-target-channel-11,
+body:not(.wb-parallel-score) .score-b-slot {
+  display: none !important;
+}
+.wb15-arr-score-heading {
+  margin: 14px 0 4px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--wb4-accent, #4f46e5) 10%, transparent);
+  color: var(--wb4-accent, #4f46e5);
+  font-weight: 800;
+  font-size: 13px;
+}
+.wb15-arr-score-heading:first-child { margin-top: 0; }
+.wb19-instrument-drum-row { margin: 8px 0 4px; }

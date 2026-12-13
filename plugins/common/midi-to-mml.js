@@ -461,7 +461,7 @@
   // 채널별 자동 슬러 유형 목록(6칸). 공용 MabiAutoSlur가 없으면 빈 목록.
   function normalizeChannelSlurOption(list) {
     const source = Array.isArray(list) ? list : [];
-    return Array.from({ length: 6 }, (_, i) => (window.MabiAutoSlur ? window.MabiAutoSlur.normalizeTypes(source[i]) : []));
+    return Array.from({ length: Math.max(6, Math.min(12, source.length)) }, (_, i) => (window.MabiAutoSlur ? window.MabiAutoSlur.normalizeTypes(source[i]) : []));
   }
 
   function requantizeVoiceNotes(voice, step) {
@@ -774,7 +774,7 @@
     return Math.max(0.5, Math.min(max, Math.round(raw * 10) / 10));
   }
   function normalizeChannelSlurWindowOption(list) {
-    return Array.from({ length: 6 }, (_, index) => slurWindowSeconds(Array.isArray(list) ? list[index] : list));
+    return Array.from({ length: Array.isArray(list) ? Math.max(6, Math.min(12, list.length)) : 12 }, (_, index) => slurWindowSeconds(Array.isArray(list) ? list[index] : list));
   }
   function sustainReached(fromGrid, toGrid, tempoEvents, seconds) {
     return gridToSeconds(toGrid, tempoEvents) - gridToSeconds(fromGrid, tempoEvents) >= slurWindowSeconds(seconds) - 1e-6;
@@ -1976,6 +1976,34 @@
   // MML 채널 정리 엔진(plugins/common/mml-arranger.js, window.MabiArranger)으로 채널을 나눈 뒤 MML로 만든다.
   // 기존 고음/자동/저음 배치(midiToMml)를 대신하는 경로. 타악기(드럼 채널·타악기 음색)는 넣지 않는다.
   // options: { channelCount(1~6), mainCount(1~3), quantizeDivision(64|32), trust(0~1) }
+  //   확장(여러 악보를 함께 연주): players(주자 구성, 엔진 일반형), scoreSize(악보 하나의 채널 수, 각 악보 첫 채널에 템포 · 끝 길이를 넣는다),
+  //   alignStart(모든 채널 중 가장 먼저 나는 음을 0으로 당긴다. 악보마다 앞 무음을 따로 걷으면 서로 어긋나므로).
+  //   scores(Player 확장 채널): [악보 A 설정, 악보 B 설정] — 각각 { channelCount, mainCount, mainInst, mainMode, rows, rowModes, cymbalDensity, drumDensity }.
+  //     악보마다 주자 구성을 만들어 한 번에 정리한다(앞 악보 주자가 주선율 · 핵심 화음을 먼저 받는다).
+  //     결과는 악보마다 6칸으로 채운 12채널(A 0~5, B 6~11)이고, 0 · 6번 채널이 각 악보의 템포를 갖는다.
+  function buildScorePlayers(score, seenDrums) {
+    const total = clampInt(score?.channelCount ?? 3, 1, 6);
+    const mainCount = clampInt(score?.mainCount ?? 3, 1, Math.min(3, total));
+    const MODES = ["part", "blend", "context"];
+    const rowList = Array.isArray(score?.rows) ? score.rows.slice(0, total - mainCount).map(id => String(id || "auto")) : [];
+    while (rowList.length < total - mainCount) rowList.push("auto");
+    const modeOf = value => MODES.includes(value) ? value : "context";
+    const players = [{ channels: 0, inst: String(score?.mainInst || "auto"), mode: modeOf(score?.mainMode) }];
+    let melodic = mainCount;
+    rowList.forEach((id, index) => {
+      if ((id === "cymbal" || id === "bigdrum") && !seenDrums.has(id)) {
+        seenDrums.add(id);
+        players.push({ drum: id === "cymbal" ? "cymbal" : "drum", density: String((id === "cymbal" ? score?.cymbalDensity : score?.drumDensity) || "max") });
+      } else {
+        melodic += 1;
+        players.push({ channels: 1, inst: id === "cymbal" || id === "bigdrum" ? "auto" : id, mode: modeOf(score?.rowModes?.[index]) });
+      }
+    });
+    // 메인 주자 채널 수는 그대로, 나머지 1채널 주자는 행 수만큼. 드럼 행은 드럼 주자 1채널이 된다.
+    players[0].channels = mainCount;
+    return { players, total, melodic };
+  }
+
   function arrangeMidiToMml(bytes, _fileName = "MIDI", options = {}) {
     const arranger = window.MabiArranger;
     if (!arranger?.arrangeSource) throw new Error("MML arranger is unavailable");
@@ -1997,7 +2025,17 @@
       const selected = new Set(options.selectedInstrumentGroups.map(String));
       allowChoice = info => selected.has(String(sourceToChoice.get(info.id) || info.choiceId));
     }
-    const rowLimit = Math.max(0, clampInt(options.channelCount ?? 3, 1, 6) - clampInt(options.mainCount ?? 3, 1, Math.min(3, clampInt(options.channelCount ?? 3, 1, 6))));
+    // 확장 채널: 악보별 설정을 엔진 일반형 주자 구성으로 바꾼다.
+    const scoreList = Array.isArray(options.scores) && options.scores.length ? options.scores.slice(0, 2) : null;
+    let scoreLayout = null;
+    if (scoreList) {
+      const seenDrums = new Set();
+      const built = scoreList.map(score => buildScorePlayers(score, seenDrums));
+      options = Object.assign({}, options, { players: built.flatMap(item => item.players), scoreSize: 6 });
+      scoreLayout = built.map(item => item.total);
+      options.rows = scoreList.flatMap(score => Array.isArray(score?.rows) ? score.rows : []);
+    }
+    const rowLimit = scoreList ? options.rows.length : Math.max(0, clampInt(options.channelCount ?? 3, 1, 6) - clampInt(options.mainCount ?? 3, 1, Math.min(3, clampInt(options.channelCount ?? 3, 1, 6))));
     const rows = Array.isArray(options.rows) ? options.rows.slice(0, rowLimit).map(id => String(id || "auto")) : null;
     // 주자별 기준(선택): mainMode, rowModes[] = "part"(악기) | "blend"(균형) | "context"(문맥). 없으면 trust 하나로 곡 전체를 정리(예전 동작).
     const ARRANGE_MODES = ["part", "blend", "context"];
@@ -2032,9 +2070,16 @@
     capTickNotesSustain(notes, tempos, ppq);
     const tsigs = (midi.timeSignatures || []).map(ts => [Math.max(0, ts.tick || 0), ts.numerator || 4, ts.denominator || 4]);
 
-    const channelCount = clampInt(options.channelCount ?? 3, 1, 6);
+    const customPlayers = Array.isArray(options.players) && options.players.length
+      ? options.players.map(p => Object.assign({}, p))
+      : null;
+    const channelCount = customPlayers
+      ? clampInt(customPlayers.reduce((sum, p) => sum + (p.drum ? 1 : Math.max(0, Math.round(Number(p.channels) || 0))), 0), 1, 12)
+      : clampInt(options.channelCount ?? 3, 1, 6);
     const mainCount = clampInt(options.mainCount ?? Math.min(3, channelCount), 1, Math.min(3, channelCount));
+    const scoreSize = clampInt(options.scoreSize ?? channelCount, 1, 12);
     const result = arranger.arrangeSource({ div: ppq, notes, tempos, tsigs, progs }, {
+      ...(customPlayers ? { players: customPlayers } : {}),
       total: channelCount,
       mainCount,
       mainInst: String(options.mainInst || "auto"),
@@ -2065,8 +2110,26 @@
     for (const voice of voices) for (let i = 1; i < voice.length; i++) {
       if (voice[i - 1].endGrid > voice[i].startGrid) { voice[i - 1].endGrid = voice[i].startGrid; voice[i - 1].durGrid = voice[i - 1].endGrid - voice[i - 1].startGrid; }
     }
-    const cleanVoices = voices.map(v => v.filter(n => n.endGrid > n.startGrid));
+    let cleanVoices = voices.map(v => v.filter(n => n.endGrid > n.startGrid));
     while (cleanVoices.length < channelCount) cleanVoices.push([]);
+    // 확장 채널: 악보 A · B를 각각 6칸으로 채워 12채널(A 0~5, B 6~11)로 놓는다.
+    let slotChannels = voiceChannels;
+    if (scoreLayout) {
+      const paddedVoices = [], paddedInst = [], paddedChannels = [];
+      let cursor = 0;
+      scoreLayout.forEach(count => {
+        for (let k = 0; k < 6; k++) {
+          const used = k < count;
+          paddedVoices.push(used ? (cleanVoices[cursor + k] || []) : []);
+          paddedInst.push(used ? (voiceInstIds[cursor + k] || "piano") : "piano");
+          paddedChannels.push(used ? voiceChannels[cursor + k] : null);
+        }
+        cursor += count;
+      });
+      cleanVoices = paddedVoices;
+      voiceInstIds.length = 0; voiceInstIds.push(...paddedInst);
+      slotChannels = paddedChannels;
+    }
     // 채널별 양자화: 기본 격자보다 굵게 고른 채널(예: 16)만 다시 맞춘다.
     const channelQuantizeList = (Array.isArray(options.channelQuantize) ? options.channelQuantize : []).map(normalizeChannelQuantize);
     cleanVoices.forEach((voice, i) => {
@@ -2075,22 +2138,34 @@
       if (step > gridStep) requantizeVoiceNotes(voice, step);
     });
     const srcTicksPerGrid = ppq / 16;
+    // alignStart: 모든 채널에서 가장 먼저 나는 음까지의 무음을 한꺼번에 걷는다(템포도 같은 만큼 당긴다).
+    let startShift = 0;
+    if (options.alignStart) {
+      const firstStart = Math.min(Infinity, ...cleanVoices.flatMap(v => v.map(n => n.startGrid)));
+      startShift = Number.isFinite(firstStart) && firstStart > 0 ? firstStart : 0;
+      if (startShift > 0) for (const voice of cleanVoices) for (const n of voice) {
+        n.startGrid -= startShift;
+        n.endGrid -= startShift;
+        if (n.fullEndGrid != null) n.fullEndGrid -= startShift;
+      }
+    }
     const tempoGridEvents = normalizeGridTempos(normalizeMidiTempos(midi.tempoEvents).map(t => ({
-      grid: quantizeGridValue(t.tick / srcTicksPerGrid, gridStep, 0),
+      grid: Math.max(0, quantizeGridValue(t.tick / srcTicksPerGrid, gridStep, 0) - startShift),
       bpm: t.bpm
     })));
     // 채널별 자동 슬러(드럼 채널 제외)
     const channelSlurList = normalizeChannelSlurOption(options.channelSlur);
     const channelSlurWindow = normalizeChannelSlurWindowOption(options.channelSlurWindow);
     const slurStats = cleanVoices.map((voice, i) => {
-      const isDrum = Boolean(voiceChannels[i]?.drum);
+      const isDrum = Boolean(slotChannels[i]?.drum);
       return channelSlurList[i]?.length && window.MabiAutoSlur && !isDrum ? window.MabiAutoSlur.apply(voice, channelSlurList[i], { sustainBlocked: (first, curEnd, nextStart, nextEnd) => slurSustainBlocked(first, curEnd, nextStart, nextEnd, tempoGridEvents, channelSlurWindow[i]) }) : null;
     });
     const finalEndGrid = Math.max(0, ...cleanVoices.flatMap(v => v.map(n => n.endGrid)));
-    const parts = cleanVoices.map((v, i) => voiceToMml64(v, i === 0 ? tempoGridEvents : [], i === 0 ? finalEndGrid : 0, tempoGridEvents));
+    // 악보마다(scoreSize 채널 묶음) 첫 채널에 템포와 끝 길이를 넣는다. 확장이 아니면 0번 채널만.
+    const parts = cleanVoices.map((v, i) => voiceToMml64(v, i % scoreSize === 0 ? tempoGridEvents : [], i % scoreSize === 0 ? finalEndGrid : 0, tempoGridEvents));
     const mml = `MML@${parts.join(",")};`;
     return {
-      mml, parts, partCount: channelCount, warnings: warnings.concat(result.warnings || []), notices: result.notices || [],
+      mml, parts, partCount: parts.length, scoreLayout, warnings: warnings.concat(result.warnings || []), notices: result.notices || [],
       quantizeDivision, preserved: result.preserved, slurStats,
       instIds: voiceInstIds, // MML 채널 순서대로 모비바드 악기 id (재생용)
       channels: result.channels.map(c => ({ mml: c.mml, player: c.player, main: c.main, role: c.role, roleKey: c.roleKey, inst: c.inst, noteCount: c.notes.length, shift: c.shift })),

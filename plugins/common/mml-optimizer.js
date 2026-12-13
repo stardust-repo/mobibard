@@ -1,6 +1,11 @@
 (() => {
   "use strict";
 
+  // 확장 채널(Player 12채널): 악보 한 장은 6채널. 6채널 묶음마다 첫 채널(0·6번)이 그 악보의 템포를 갖는다.
+  const SCORE_PARTS = 6;
+  const MAX_PART_COUNT = 12;
+  const isScoreHead = index => Number(index) % SCORE_PARTS === 0;
+
   const tr = (key, values = []) => window.MobibardI18n?.t?.(key, values) || String(key);
   const clamp = window.MabiUtils?.clampInt;
   const composeMml = window.MabiUtils?.composeMml;
@@ -34,7 +39,7 @@
   };
 
   function optimizeMml(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
     while (sourceParts.length < partCount) sourceParts.push("");
 
@@ -45,12 +50,12 @@
     const outputParts = [];
     for (let i = 0; i < partCount; i++) {
       let events = parsedParts[i].events;
-      if (i === 0) events = injectTempoEvents(events, tempoMap);
+      if (isScoreHead(i)) events = injectTempoEvents(events, tempoMap);
       outputParts.push(renderPart(events, {
-        isMelody: i === 0,
+        isMelody: isScoreHead(i),
         startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
         tempoMap,
-        forceHeader: i === 0 && hasAnyContent,
+        forceHeader: isScoreHead(i) && hasAnyContent,
         partIndex: i
       }));
     }
@@ -67,7 +72,7 @@
   function applySlurRulesMml(text, options = {}) {
     const source = String(text || "");
     if (!window.MabiUtils?.isMabinogiMmlRule?.()) return { mml: source, broken: 0 };
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const sourceParts = splitMmlPartsStrict(source).slice(0, partCount);
     while (sourceParts.length < partCount) sourceParts.push("");
     const parsedParts = sourceParts.map((part, index) => parsePart(part, index));
@@ -92,10 +97,10 @@
     const hasAnyContent = parsedParts.some(p => p.events.length || p.tempos.length || String(p.raw || "").trim());
     const outputParts = sourceParts.slice();
     for (let i = 0; i < partCount; i++) {
-      if (!brokenByPart[i] && !(tempoOutsideFirst && (i === 0 || parsedParts[i].tempos.length))) continue;
+      if (!brokenByPart[i] && !(tempoOutsideFirst && (isScoreHead(i) || parsedParts[i].tempos.length))) continue;
       let events = parsedParts[i].events;
-      if (i === 0) events = injectTempoEvents(events, tempoMap);
-      outputParts[i] = renderPart(events, { isMelody: i === 0, startTempo, tempoMap, forceHeader: i === 0 && hasAnyContent, partIndex: i });
+      if (isScoreHead(i)) events = injectTempoEvents(events, tempoMap);
+      outputParts[i] = renderPart(events, { isMelody: isScoreHead(i), startTempo, tempoMap, forceHeader: isScoreHead(i) && hasAnyContent, partIndex: i });
     }
     return { mml: composeMml(outputParts, { preserveEmpty: true, partCount }), broken };
   }
@@ -148,7 +153,7 @@
   };
 
   function generateDynamicsMml(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const genre = String(options.genre || "pop").trim().toLowerCase();
     if (!DYNAMICS_GENRES.includes(genre)) throw new Error(tr("vol.err_genre"));
     const strength = normalizeGenerationStrength(options.strength);
@@ -505,7 +510,7 @@
     const e = durationUnits(8, 0);
     const s16 = durationUnits(16, 0);
     const bar = context.bar;
-    const isMelody = options.partIndex === 0;
+    const isMelody = isScoreHead(options.partIndex);
     const roleFactor = isMelody ? 1 : 0.7;
     const beatProfile = context.beatsPerBar === 3 ? profile.beat3 : profile.beat;
     const positionInBar = start => ((((start - context.phase) % bar) + bar) % bar);
@@ -656,7 +661,7 @@
   }
 
   function countShortRestsMml(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
     while (sourceParts.length < partCount) sourceParts.push("");
 
@@ -674,7 +679,7 @@
   }
 
   function trimShortRestsMml(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
     while (sourceParts.length < partCount) sourceParts.push("");
 
@@ -714,13 +719,13 @@
       // 실제 T 문자는 멜로디에만 들어가지만, 다른 파트도 같은 박자 지점에서
       // 음 길이가 나뉘어야 템포 변화 구간을 더 안전하게 보존할 수 있다.
       events = splitMarkedNotesAtTempoPositions(events, tempoMap);
-      if (i === 0) events = injectTempoEvents(events, tempoMap);
+      if (isScoreHead(i)) events = injectTempoEvents(events, tempoMap);
 
       outputParts.push(renderPart(events, {
-        isMelody: i === 0,
+        isMelody: isScoreHead(i),
         startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
         tempoMap,
-        forceHeader: i === 0 && hasAnyContent,
+        forceHeader: isScoreHead(i) && hasAnyContent,
         partIndex: i
       }));
     }
@@ -742,7 +747,7 @@
 
 
   function adjustVolumesMml(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const preserveZeroMinOne = Boolean(options.preserveZeroMinOne);
     const partDeltas = Array.isArray(options.partDeltas)
       ? Array.from({ length: partCount }, (_, index) => {
@@ -790,13 +795,13 @@
       });
 
       events = mergeAdjacentRests(events);
-      if (i === 0) events = injectTempoEvents(events, tempoMap);
+      if (isScoreHead(i)) events = injectTempoEvents(events, tempoMap);
 
       outputParts.push(renderPart(events, {
-        isMelody: i === 0,
+        isMelody: isScoreHead(i),
         startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
         tempoMap,
-        forceHeader: i === 0 && hasAnyContent,
+        forceHeader: isScoreHead(i) && hasAnyContent,
         partIndex: i
       }));
     }
@@ -821,7 +826,7 @@
 
 
   function setVolumesMml(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const preserveZeroMinOne = Boolean(options.preserveZeroMinOne);
     const partVolumes = Array.from({ length: partCount }, (_, index) => {
       const raw = Array.isArray(options.partVolumes) ? options.partVolumes[index] : options.volume;
@@ -860,13 +865,13 @@
       });
 
       events = mergeAdjacentRests(events);
-      if (i === 0) events = injectTempoEvents(events, tempoMap);
+      if (isScoreHead(i)) events = injectTempoEvents(events, tempoMap);
 
       outputParts.push(renderPart(events, {
-        isMelody: i === 0,
+        isMelody: isScoreHead(i),
         startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
         tempoMap,
-        forceHeader: i === 0 && hasAnyContent,
+        forceHeader: isScoreHead(i) && hasAnyContent,
         partIndex: i
       }));
     }
@@ -895,7 +900,7 @@
    * options: { partCount, maxDelta = 1 }
    */
   function simplifyVolumesMml(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const maxDelta = clamp(Math.round(Number(options.maxDelta ?? 1) || 1), 1, 14);
     const sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
     while (sourceParts.length < partCount) sourceParts.push("");
@@ -947,13 +952,13 @@
 
       removedByPart[i] = (changesBefore - partBefore) - (changesAfter - partAfter);
       events = mergeAdjacentRests(events);
-      if (i === 0) events = injectTempoEvents(events, tempoMap);
+      if (isScoreHead(i)) events = injectTempoEvents(events, tempoMap);
 
       outputParts.push(renderPart(events, {
-        isMelody: i === 0,
+        isMelody: isScoreHead(i),
         startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
         tempoMap,
-        forceHeader: i === 0 && hasAnyContent,
+        forceHeader: isScoreHead(i) && hasAnyContent,
         partIndex: i
       }));
     }
@@ -1012,7 +1017,7 @@
   }
 
   function applyFadeMml(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const fadeInSeconds = Math.max(0, Number(options.fadeInSeconds ?? options.fadeIn ?? 0) || 0);
     const fadeOutSeconds = Math.max(0, Number(options.fadeOutSeconds ?? options.fadeOut ?? 0) || 0);
     const sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
@@ -1104,12 +1109,12 @@
       });
 
       events = mergeAdjacentRests(events);
-      if (partIndex === 0) events = injectTempoEvents(events, tempoMap);
+      if (isScoreHead(partIndex)) events = injectTempoEvents(events, tempoMap);
       outputParts.push(renderPart(events, {
-        isMelody: partIndex === 0,
+        isMelody: isScoreHead(partIndex),
         startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
         tempoMap,
-        forceHeader: partIndex === 0 && hasAnyContent,
+        forceHeader: isScoreHead(partIndex) && hasAnyContent,
         partIndex
       }));
     }
@@ -1134,7 +1139,7 @@
   }
 
   function transposeOctavesMml(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const partOctaves = Array.isArray(options.partOctaves)
       ? Array.from({ length: partCount }, (_, index) => {
           const value = Number(options.partOctaves[index] ?? 0);
@@ -1193,7 +1198,7 @@
 
 
   function addLeadingSilenceMml(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const beats = Math.max(0, Number(options.beats ?? 8));
     const addUnits = Math.round(beats * durationUnits(4, 0));
     const sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
@@ -1202,7 +1207,8 @@
     const parsedParts = sourceParts.map((part, index) => parsePart(part, index, { mergeRests: false }));
     const tempoMap = normalizeTempoEvents(parsedParts.flatMap(p => p.tempos));
     const leadingUnits = findFirstNoteStart(parsedParts);
-    const removeUnits = leadingUnits > EPS ? Math.round(leadingUnits) : 0;
+    // keepLeading: 지금 있는 앞 무음을 걷어 내지 않고 그 앞에 더한다(여러 악보를 같은 시각에 맞춰야 할 때).
+    const removeUnits = !options.keepLeading && leadingUnits > EPS ? Math.round(leadingUnits) : 0;
 
     // "맨앞 무음 설정"은 누적 추가가 아니라 현재 첫 음 앞의 공통 무음을 먼저 제거한 뒤
     // 사용자가 지정한 길이만큼 T120 기준 무음을 새로 넣는 기능이다.
@@ -1221,12 +1227,12 @@
       const outputParts = [];
       for (let i = 0; i < partCount; i++) {
         let events = baseParts[i].events;
-        if (i === 0) events = injectTempoEvents(events, baseTempoMap);
+        if (isScoreHead(i)) events = injectTempoEvents(events, baseTempoMap);
         outputParts.push(renderPart(events, {
-          isMelody: i === 0,
+          isMelody: isScoreHead(i),
           startTempo: baseTempoMap[0]?.bpm || DEFAULT_TEMPO,
           tempoMap: baseTempoMap,
-          forceHeader: i === 0 && hasAnyContent,
+          forceHeader: isScoreHead(i) && hasAnyContent,
           partIndex: i
         }));
       }
@@ -1261,11 +1267,11 @@
       let events = hasPartContent
         ? prependRestToEvents(baseParts[i].events, addUnits)
         : [];
-      if (i === 0) events = injectTempoEvents(events, shiftedTempoMap);
+      if (isScoreHead(i)) events = injectTempoEvents(events, shiftedTempoMap);
       outputParts.push(renderPart(events, {
-        isMelody: i === 0,
+        isMelody: isScoreHead(i),
         startTempo: DEFAULT_TEMPO,
-        forceHeader: i === 0 && (hasAnyContent || shiftedTempoMap.length > 0),
+        forceHeader: isScoreHead(i) && (hasAnyContent || shiftedTempoMap.length > 0),
         partIndex: i
       }));
     }
@@ -1347,7 +1353,7 @@
 
   // 화면용 시간표: 소리 나는 음의 시작·끝(초)과 음높이, 곡 길이.
   function getMmlTimeline(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
     const parsedParts = sourceParts.map((part, index) => parsePart(part, index, { mergeRests: false }));
     const tempoMap = normalizeTempoEvents(parsedParts.flatMap(part => part.tempos));
@@ -1367,7 +1373,7 @@
 
   // 시작·종료(초) 사이만 남긴다. 걸친 음은 경계에서 자르고, 시작 지점의 템포를 첫 템포로 쓴다.
   function trimTimeRangeMml(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const startSeconds = Math.max(0, Number(options.startSeconds) || 0);
     const endValue = options.endSeconds == null ? NaN : Number(options.endSeconds);
     const hasEnd = Number.isFinite(endValue) && endValue > startSeconds + EPS;
@@ -1389,12 +1395,12 @@
       let events = Number.isFinite(endUnits) ? cutEventsAtUnits(part.events, endUnits) : part.events.filter(ev => ev.type === "note" || ev.type === "rest").map(ev => ({ ...ev }));
       events = startUnits > 0 ? shiftEventsAfterTrim(events, startUnits) : mergeAdjacentRests(normalizeEventStarts(events));
       if (events[0]?.slurFromPrev) delete events[0].slurFromPrev;
-      if (partIndex === 0) events = injectTempoEvents(events, shiftedTempo);
+      if (isScoreHead(partIndex)) events = injectTempoEvents(events, shiftedTempo);
       return renderPart(events, {
-        isMelody: partIndex === 0,
+        isMelody: isScoreHead(partIndex),
         startTempo: shiftedTempo[0]?.bpm || DEFAULT_TEMPO,
         tempoMap: shiftedTempo,
-        forceHeader: partIndex === 0 && hasAnyContent,
+        forceHeader: isScoreHead(partIndex) && hasAnyContent,
         partIndex
       });
     });
@@ -1434,7 +1440,7 @@
 
 
   function splitMmlPages(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, options.partCount || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const maxChars = Math.max(200, Math.round(Number(options.maxChars || options.maxPartChars || 2400)));
     // 분할 탐색은 마지막 허용 위치에서 뒤→앞으로 진행한다.
     // searchEndPercent는 "앞에서부터 몇 % 지점까지 탐색할지"를 뜻한다.
@@ -1838,11 +1844,11 @@
     const outputParts = [];
     for (let i = 0; i < partCount; i++) {
       let events = buildPartSegmentEvents(parsedParts[i], start, end);
-      if (i === 0) events = injectTempoEvents(events, relTempoMap);
+      if (isScoreHead(i)) events = injectTempoEvents(events, relTempoMap);
       outputParts.push(renderPartFast(events, {
-        isMelody: i === 0,
+        isMelody: isScoreHead(i),
         startTempo: currentTempo,
-        forceHeader: i === 0 && (hasAnyNotes || hasTempoInside),
+        forceHeader: isScoreHead(i) && (hasAnyNotes || hasTempoInside),
         partIndex: i
       }));
     }
@@ -2293,7 +2299,7 @@
   }
 
   function simplifyTemposMml(text, options = {}) {
-    const partCount = Math.max(1, Math.min(6, Number(options.partCount) || 6));
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, Number(options.partCount) || 6));
     const sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
     while (sourceParts.length < partCount) sourceParts.push("");
 

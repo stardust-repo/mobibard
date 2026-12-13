@@ -26,9 +26,9 @@
 <link href="https://stardust-repo.github.io/mobibard/player/?lang=zh-CN" hreflang="zh-CN" rel="alternate"/>
 <link href="https://stardust-repo.github.io/mobibard/player/?lang=zh-TW" hreflang="zh-TW" rel="alternate"/>
 <link href="https://stardust-repo.github.io/mobibard/player/" hreflang="x-default" rel="alternate"/>
-<link href="styles.css?v=6.0.0&amp;rev=20261212-sw3" rel="stylesheet"/><link href="../plugins/common/site-navigation.css?v=20261120-rec1" rel="stylesheet"/><link href="../plugins/common/soundbank-stack.css?v=20261120-12" rel="stylesheet"/>
+<link href="styles.css?v=6.0.0&amp;rev=20261214-par1" rel="stylesheet"/><link href="../plugins/common/site-navigation.css?v=20261120-rec1" rel="stylesheet"/><link href="../plugins/common/soundbank-stack.css?v=20261120-12" rel="stylesheet"/>
 <link href="../plugins/common/supported-files-ui.css?v=5.1.0&amp;rev=20260823-final25" rel="stylesheet"/>
-<link as="script" href="js/app.js?v=6.0.0&amp;rev=20261213-trm1" rel="preload"/>
+<link as="script" href="js/app.js?v=6.0.0&amp;rev=20261214-par2" rel="preload"/>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("mobibard.player.theme")==="dark"?"dark":"light";}catch(_){document.documentElement.dataset.theme="light";}</script>
 <script>
 (() => {
@@ -243,6 +243,12 @@
 <button class="tab-btn part-tab part-3" data-i18n="part.harmony3" data-tab="part3" type="button"></button>
 <button class="tab-btn part-tab part-4" data-i18n="part.harmony4" data-tab="part4" type="button"></button>
 <button class="tab-btn part-tab part-5" data-i18n="part.harmony5" data-tab="part5" type="button"></button>
+<button class="tab-btn part-tab part-0 score-b-slot" data-i18n="part.b_melody" data-score-b="1" data-tab="part6" type="button"></button>
+<button class="tab-btn part-tab part-1 score-b-slot" data-i18n="part.b_harmony1" data-score-b="1" data-tab="part7" type="button"></button>
+<button class="tab-btn part-tab part-2 score-b-slot" data-i18n="part.b_harmony2" data-score-b="1" data-tab="part8" type="button"></button>
+<button class="tab-btn part-tab part-3 score-b-slot" data-i18n="part.b_harmony3" data-score-b="1" data-tab="part9" type="button"></button>
+<button class="tab-btn part-tab part-4 score-b-slot" data-i18n="part.b_harmony4" data-score-b="1" data-tab="part10" type="button"></button>
+<button class="tab-btn part-tab part-5 score-b-slot" data-i18n="part.b_harmony5" data-score-b="1" data-tab="part11" type="button"></button>
 </div>
 <div aria-live="polite" class="char-count" data-i18n="ui.no_chars" id="charCount"></div>
 </div>
@@ -286,6 +292,42 @@
 <div class="colored-textarea">
 <pre aria-hidden="true" class="mml-highlight ch5" id="part5Highlight"></pre>
 <textarea class="highlight-source" id="part5" spellcheck="false"></textarea>
+</div>
+</div>
+<div class="mml-panel part-panel part-0" data-panel="part6" hidden="">
+<div class="colored-textarea">
+<pre aria-hidden="true" class="mml-highlight ch0" id="part6Highlight"></pre>
+<textarea class="highlight-source" id="part6" spellcheck="false"></textarea>
+</div>
+</div>
+<div class="mml-panel part-panel part-1" data-panel="part7" hidden="">
+<div class="colored-textarea">
+<pre aria-hidden="true" class="mml-highlight ch1" id="part7Highlight"></pre>
+<textarea class="highlight-source" id="part7" spellcheck="false"></textarea>
+</div>
+</div>
+<div class="mml-panel part-panel part-2" data-panel="part8" hidden="">
+<div class="colored-textarea">
+<pre aria-hidden="true" class="mml-highlight ch2" id="part8Highlight"></pre>
+<textarea class="highlight-source" id="part8" spellcheck="false"></textarea>
+</div>
+</div>
+<div class="mml-panel part-panel part-3" data-panel="part9" hidden="">
+<div class="colored-textarea">
+<pre aria-hidden="true" class="mml-highlight ch3" id="part9Highlight"></pre>
+<textarea class="highlight-source" id="part9" spellcheck="false"></textarea>
+</div>
+</div>
+<div class="mml-panel part-panel part-4" data-panel="part10" hidden="">
+<div class="colored-textarea">
+<pre aria-hidden="true" class="mml-highlight ch4" id="part10Highlight"></pre>
+<textarea class="highlight-source" id="part10" spellcheck="false"></textarea>
+</div>
+</div>
+<div class="mml-panel part-panel part-5" data-panel="part11" hidden="">
+<div class="colored-textarea">
+<pre aria-hidden="true" class="mml-highlight ch5" id="part11Highlight"></pre>
+<textarea class="highlight-source" id="part11" spellcheck="false"></textarea>
 </div>
 </div>
 </section>
@@ -523,8 +565,8 @@
 <script src="../plugins/common/site-navigation.js?v=20261209-beta1"></script><script src="../plugins/common/mml-midi.js?v=1.0.0"></script>
 <script src="../plugins/common/spatial-audio.js?v=1.2.0&amp;rev=20261201-sp14"></script><script src="../plugins/common/spatial-room.js?v=1.10.0&amp;rev=20261201-sp23"></script>
 <script src="../plugins/common/save-menu.js?v=1.0.1"></script>
-<script src="js/app.js?v=6.0.0&amp;rev=20261213-trm1"></script>
-<script src="js/language-manager.js?v=6.0.0&amp;rev=20261212-sw2"></script>
+<script src="js/app.js?v=6.0.0&amp;rev=20261214-par2"></script>
+<script src="js/language-manager.js?v=6.0.0&amp;rev=20261214-par1"></script>
 <script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261213-so1"></script>
 <script src="../plugins/common/note-timing.js?v=1.0.0&amp;rev=20261130-ovl2"></script>
 <script src="../plugins/formats/vendor/pako_inflate.min.js?v=2.1.0"></script>
@@ -546,13 +588,13 @@
 <script src="../plugins/formats/guitarpro/format-guitarpro.js?v=5.1.0&amp;rev=20260819-194500"></script>
 <script src="../plugins/formats/vocal/format-vocal.js?v=5.1.0"></script>
 <script src="../plugins/common/mml-arranger.js?v=2.0.0&amp;rev=20261210-sus3"></script>
-<script src="../plugins/common/mml-autoslur.js?v=1.0.0&amp;rev=20261210-sus3"></script><script src="../plugins/common/midi-to-mml.js?v=5.1.1&amp;rev=20261213-so1"></script>
+<script src="../plugins/common/mml-autoslur.js?v=1.0.0&amp;rev=20261210-sus3"></script><script src="../plugins/common/midi-to-mml.js?v=5.1.1&amp;rev=20261214-par1"></script>
 <script src="../plugins/common/theater-link.js?v=1.0.0&amp;rev=20261130-th1"></script>
 <script src="../plugins/common/default-instrument-map.js?v=1.0.0&amp;rev=20261127-mobibard15"></script>
 <script src="js/mabinogi-instrument-map.js?v=5.1.0"></script>
 <script src="../plugins/common/supported-files-ui.js?v=5.1.3&amp;rev=20261112b"></script>
 <script src="../plugins/common/mml-parser.js?v=5.1.4&amp;rev=20261130-mmlrule"></script>
-<script src="../plugins/common/split-search.js?v=1.0.0"></script><script src="../plugins/common/mml-optimizer.js?v=5.1.0&amp;rev=20261213-so1"></script><script src="../plugins/common/mml-free-edit.js?v=1.2.0&amp;rev=20261129-slur1"></script>
+<script src="../plugins/common/split-search.js?v=1.0.0"></script><script src="../plugins/common/mml-optimizer.js?v=5.1.0&amp;rev=20261214-par1"></script><script src="../plugins/common/mml-free-edit.js?v=1.2.0&amp;rev=20261129-slur1"></script>
 <script src="../plugins/formats/soundbank/soundbank.js?v=5.1.0&amp;rev=20261130-range1"></script><script src="../plugins/common/soundbank-stack.js?v=20261127-13"></script>
 <script src="js/soundbank-cache.js?v=5.1.0"></script>
 <script src="../plugins/google/google-config.js?v=5.1.0"></script>

@@ -1,3 +1,20 @@
+// 병렬 악보(확장 채널): 켜면 악보 A(채널 1~6)와 악보 B(채널 7~12)를 한 화면에서 함께 다룬다.
+// 화면(작업대)과 재생기 두 부분이 같은 값을 보도록 전역에 둔다. 기본은 끔(6채널).
+window.MobibardPartSlots = window.MobibardPartSlots || (() => {
+  let parallel = false;
+  return {
+    get parallel() { return parallel; },
+    count() { return parallel ? 12 : 6; },
+    set(value, detail = {}) {
+      const next = Boolean(value);
+      if (next === parallel) return false;
+      parallel = next;
+      try { window.dispatchEvent(new CustomEvent("mobibard:part-slots-changed", { detail: Object.assign({ parallel }, detail) })); } catch (_) {}
+      return true;
+    }
+  };
+})();
+
 (() => {
   "use strict";
 
@@ -49,9 +66,19 @@
 
   const t = (key, values = []) => localeText(`layout.${key}`, values, key);
   const appText = (key, fallback = "") => localeText(key, [], fallback || key);
-  const channelKey = index => index === 0 ? "part.melody" : `part.harmony${index}`;
-  const channelFallback = index => ["Melody", "Harmony 1", "Harmony 2", "Harmony 3", "Harmony 4", "Harmony 5"][index] || `Channel ${index + 1}`;
-  const channelLabel = index => appText(channelKey(index), channelFallback(index));
+  const channelKey = index => index % 6 === 0 ? "part.melody" : `part.harmony${index % 6}`;
+  const channelFallback = index => ["Melody", "Harmony 1", "Harmony 2", "Harmony 3", "Harmony 4", "Harmony 5"][index % 6] || `Channel ${index + 1}`;
+  // 병렬 악보(확장 채널): 채널 7~12는 악보 B. 같은 이름 앞에 B를 붙인다.
+  const PART_SLOT_MAX = 12;
+  const partSlots = () => window.MobibardPartSlots?.count?.() || 6;
+  const channelLabel = index => {
+    const base = appText(channelKey(index), channelFallback(index));
+    return index >= 6 ? localeText("part.score_b", [base], `B ${base}`) : base;
+  };
+  const channelShortLabels = () => {
+    const base = [t("melShort"), "1", "2", "3", "4", "5"];
+    return [...base, ...base.map(label => `B${label}`)];
+  };
 
   const makeChannelOptions = index => ({
     restMode: "32",
@@ -123,21 +150,22 @@
     originalPreviewAvailable: false,
     midiQuantizeAvailable: false,
     midiQuantizeDivision: 64,
-    midiChannelQuantize: [64, 64, 64, 64, 64, 64],
-    midiChannelSlur: [[], [], [], [], [], []],
+    midiChannelQuantize: Array(12).fill(64),
+    midiChannelSlur: Array.from({ length: 12 }, () => []),
     midiSlurLinked: [],
     trackInfo: null,
     volumeSimplifyByPart: [],
     ui: {},
     options: {
-      channels: Array.from({ length: 6 }, (_, index) => makeChannelOptions(index)),
+      channels: Array.from({ length: PART_SLOT_MAX }, (_, index) => makeChannelOptions(index)),
       leading: { beats: 4 },
       fade: { inSeconds: 0, outSeconds: 0 },
       trim: { startSeconds: 0, endSeconds: null },
       tempo: { scale: 100, simplify: true },
       drumSimplify: true,
+      parallelScore: false,
       volumeSimplify: true,
-      volumeSimplifyChannels: [true, true, true, true, true, true],
+      volumeSimplifyChannels: Array(12).fill(true),
       dynamics: { genre: "" },
       split: { maxChars: 2400, searchPercent: 50 }
     }
@@ -162,7 +190,7 @@
   }
 
   function cloneChannelOptions(channels = state.options.channels) {
-    return Array.from({ length: 6 }, (_, index) => {
+    return Array.from({ length: PART_SLOT_MAX }, (_, index) => {
       const source = channels?.[index] || makeChannelOptions(index);
       return {
         restMode: String(source.restMode || "keep"),
@@ -402,7 +430,7 @@
       state.channelDraft = { channels, dynamics };
       return;
     }
-    for (let index = 0; index < 6; index += 1) {
+    for (let index = 0; index < PART_SLOT_MAX; index += 1) {
       const source = channels[index];
       const target = state.channelDraft.channels[index] || makeChannelOptions(index);
       target.restMode = source.restMode;
@@ -419,7 +447,7 @@
   function resetSubmenuStateForNewSource() {
     // A file/paste/Drive load is a new editing job. Keep the global "전체 설정"
     // controls, but reset every lower workspace to its clean defaults.
-    state.options.channels = Array.from({ length: 6 }, (_, index) => makeChannelOptions(index));
+    state.options.channels = Array.from({ length: PART_SLOT_MAX }, (_, index) => makeChannelOptions(index));
     state.options.dynamics = { genre: "" };
     state.options.split = { maxChars: 2400, searchPercent: 50 };
     state.options.trim = { startSeconds: 0, endSeconds: null };
@@ -1049,8 +1077,9 @@
         simplify: saved.tempo?.simplify !== false
       },
       drumSimplify: saved.drumSimplify !== false,
-      volumeSimplify: Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels.slice(0, 6).some(Boolean) : saved.volumeSimplify === true,
-      volumeSimplifyChannels: Array.from({ length: 6 }, (_, index) => Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels[index] === true : saved.volumeSimplify === true),
+      parallelScore: saved.parallelScore === true,
+      volumeSimplify: Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels.slice(0, PART_SLOT_MAX).some(Boolean) : saved.volumeSimplify === true,
+      volumeSimplifyChannels: Array.from({ length: PART_SLOT_MAX }, (_, index) => Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels[index] === true : saved.volumeSimplify === true),
       dynamics: cloneDynamicsOption(saved.dynamics),
       split: {
         maxChars: Math.max(200, Math.min(5000, Math.round(Number(saved.split?.maxChars) || 2400))),
@@ -1065,6 +1094,7 @@
     state.ui.fadeInControl?.setValue?.(String(normalizeFadeSeconds(state.options.fade?.inSeconds)));
     state.ui.fadeOutControl?.setValue?.(String(normalizeFadeSeconds(state.options.fade?.outSeconds)));
     updateTempoCleanButton();
+    syncParallelScoreUi();
     state.ui.leadingControl?.setSuffix?.(t("seconds"));
     syncMidiQuantizeControl();
     syncVolumeSimplifyControls();
@@ -1110,7 +1140,7 @@
       activeFeatureByTab: { ...state.activeFeatureByTab },
       activeChannelView: Number(state.activeChannelView),
       midiQuantizeDivision: Number(state.midiQuantizeDivision) === 32 ? 32 : 64,
-      midiChannelQuantize: state.midiChannelQuantize.slice(0, 6),
+      midiChannelQuantize: state.midiChannelQuantize.slice(0, PART_SLOT_MAX),
       midiChannelSlur: normalizeSlurList(state.midiChannelSlur),
       trackInfo: state.trackInfo,
       midiState
@@ -1151,7 +1181,7 @@
     const target = ensureChannelDraft();
     const sourceChannels = cloneChannelOptions(savedDraft?.channels || state.options.channels);
     const sourceDynamics = cloneDynamicsOption(savedDraft?.dynamics || state.options.dynamics);
-    for (let index = 0; index < 6; index += 1) {
+    for (let index = 0; index < PART_SLOT_MAX; index += 1) {
       const source = sourceChannels[index];
       const channel = target.channels[index] || makeChannelOptions(index);
       channel.restMode = source.restMode;
@@ -1166,10 +1196,10 @@
     // 간소화 · 양자화 · 슬러 유형 초안: 저장된 초안이 있으면 그것을, 없으면 복원한 적용값을 쓴다.
     // (예전에는 여기서 되살리지 않아 화면을 처음 만들 때의 기본값(간소화 전부 켬)이 초안으로 남았다.)
     state.simplifyDraft = Array.isArray(savedDraft?.simplifyDraft)
-      ? Array.from({ length: 6 }, (_, index) => savedDraft.simplifyDraft[index] === true)
+      ? Array.from({ length: PART_SLOT_MAX }, (_, index) => savedDraft.simplifyDraft[index] === true)
       : state.options.volumeSimplifyChannels.map(Boolean);
     state.quantizeDraft = Array.isArray(savedDraft?.quantizeDraft)
-      ? Array.from({ length: 6 }, (_, index) => normalizeQuantizeChoice(savedDraft.quantizeDraft[index]))
+      ? Array.from({ length: PART_SLOT_MAX }, (_, index) => normalizeQuantizeChoice(savedDraft.quantizeDraft[index]))
       : state.midiChannelQuantize.map(normalizeQuantizeChoice);
     state.slurDraft = Array.isArray(savedDraft?.slurDraft) ? normalizeSlurList(savedDraft.slurDraft) : normalizeSlurList(state.midiChannelSlur);
     return target;
@@ -1191,6 +1221,8 @@
     } catch (_) {}
     try {
       state.options = normalizeSessionOptions(snapshot.options || {});
+      window.MobibardPartSlots?.set?.(state.options.parallelScore, { reason: "restore" });
+      syncParallelScoreUi();
       state.sourceMml = String(snapshot.sourceMml || "");
       state.originalMml = String(snapshot.originalMml || snapshot.sourceMml || "");
       state.sourceMeta = { ...(snapshot.sourceMeta || {}), name: String(snapshot.name || snapshot.sourceMeta?.name || "") };
@@ -1200,7 +1232,7 @@
       state.manualEdited = Boolean(snapshot.manualEdited);
       state.tempoOverrides = normalizeTempoOverrides(snapshot.tempoOverrides);
       state.midiQuantizeDivision = Number(snapshot.midiQuantizeDivision) === 32 ? 32 : 64;
-      if (Array.isArray(snapshot.midiChannelQuantize)) state.midiChannelQuantize = snapshot.midiChannelQuantize.slice(0, 6).map(normalizeQuantizeChoice);
+      if (Array.isArray(snapshot.midiChannelQuantize)) state.midiChannelQuantize = snapshot.midiChannelQuantize.slice(0, PART_SLOT_MAX).map(normalizeQuantizeChoice);
       if (Array.isArray(snapshot.midiChannelSlur)) state.midiChannelSlur = normalizeSlurList(snapshot.midiChannelSlur);
       resetPipelineCache();
       state.metricsCache = { sourceVersion: -1, restInput: "", rest: new Map(), volumeSource: "", volume: [], noteStatsSource: "", noteStats: [], tempoInput: "", tempoResult: null };
@@ -1303,7 +1335,7 @@
         ...recalcFields
       };
     }
-    const part = Number.isInteger(Number(value.part)) ? Math.max(0, Math.min(5, Number(value.part))) : 0;
+    const part = Number.isInteger(Number(value.part)) ? Math.max(0, Math.min(PART_SLOT_MAX - 1, Number(value.part))) : 0;
     const beat = normalizeOverrideBeat(value.beat);
     const partOrdinal = Number.isInteger(Number(value.partOrdinal)) ? Math.max(-1, Number(value.partOrdinal)) : -1;
     const globalOrdinal = Number.isInteger(Number(value.globalOrdinal)) ? Math.max(-1, Number(value.globalOrdinal)) : -1;
@@ -1343,7 +1375,7 @@
     const sharedParser = window.MabiMml?.parseMabinogiMml;
     if (typeof sharedParser !== "function") return { parsed: null, events: [] };
     try {
-      const parsed = sharedParser(String(mml || ""), { maxParts: 6, padToParts: 6 });
+      const parsed = sharedParser(String(mml || ""), { maxParts: PART_SLOT_MAX, padToParts: partSlots() });
       const events = [];
       (parsed?.parts || []).forEach((partInfo, partIndex) => {
         (partInfo?.tempos || []).forEach((tempo, partOrdinal) => {
@@ -1377,7 +1409,7 @@
       return normalizeTempoOverride({ kind: "start", bpm, recalc: Boolean(detail.recalc), fromBpm: detail.beforeBpm });
     }
 
-    const part = Number.isInteger(Number(marker.part)) ? Math.max(0, Math.min(5, Number(marker.part))) : 0;
+    const part = Number.isInteger(Number(marker.part)) ? Math.max(0, Math.min(PART_SLOT_MAX - 1, Number(marker.part))) : 0;
     const start = Number(marker.globalSourceStart);
     const { events } = parseTempoCommandData(detail.sourceBefore);
     let target = events.find(tempo => Number.isInteger(start) && tempo.globalSourceStart === start) || null;
@@ -1560,7 +1592,7 @@
     if (hit && hit.source === source) return hit.result;
     let result = { mml: source, removedChanges: 0 };
     try {
-      result = window.MabiOptimizer?.simplifyVolumesMml?.(source, { partCount: 6, maxDelta: 1, parts: mask || undefined }) || result;
+      result = window.MabiOptimizer?.simplifyVolumesMml?.(source, { partCount: partSlots(), maxDelta: 1, parts: mask || undefined }) || result;
     } catch (_) {}
     cache.set(key, { source, result });
     if (cache.size > 4) cache.delete(cache.keys().next().value);
@@ -1573,7 +1605,7 @@
     let result = { mml: source, removedCount: 0 };
     try {
       result = window.MabiOptimizer?.simplifyTemposMml?.(source, {
-        partCount: 6,
+        partCount: partSlots(),
         maxBpmDeltaExclusive: 5,
         preserveExtrema: true
       }) || result;
@@ -1597,7 +1629,7 @@
   function applyTrimStage(input, optimizer) {
     const trim = normalizeTrimOption(state.options.trim);
     if ((trim.startSeconds <= 0 && trim.endSeconds == null) || !optimizer?.trimTimeRangeMml) return input;
-    return resultMml(optimizer.trimTimeRangeMml(input, { partCount: 6, startSeconds: trim.startSeconds, endSeconds: trim.endSeconds }), input);
+    return resultMml(optimizer.trimTimeRangeMml(input, { partCount: partSlots(), startSeconds: trim.startSeconds, endSeconds: trim.endSeconds }), input);
   }
 
   function transformPreviewSource(sourceMml, channelOptions, dynamicsOption) {
@@ -1613,7 +1645,7 @@
     if (dynamics.genre && optimizer.generateDynamicsMml) {
       for (const [strength, targets] of dynamicsStrengthGroups(channels)) {
         out = resultMml(optimizer.generateDynamicsMml(out, {
-          partCount: 6,
+          partCount: partSlots(),
           genre: dynamics.genre,
           strength,
           targetPartIndexes: targets,
@@ -1625,14 +1657,14 @@
     const previewRestModes = channels.map(channel => String(channel.restMode || "keep"));
     if (optimizer.trimShortRestsMml && previewRestModes.some(mode => mode !== "keep")) {
       out = resultMml(optimizer.trimShortRestsMml(out, {
-        partCount: 6,
+        partCount: partSlots(),
         partModes: previewRestModes
       }), out);
     }
     const previewFixedVolumes = channels.map(channel => channel.volumeFixed == null ? null : Number(channel.volumeFixed));
     if (optimizer.setVolumesMml && previewFixedVolumes.some(volume => volume != null)) {
       out = resultMml(optimizer.setVolumesMml(out, {
-        partCount: 6,
+        partCount: partSlots(),
         partVolumes: previewFixedVolumes,
         preserveZeroMinOne: true
       }), out);
@@ -1640,7 +1672,7 @@
     const previewVolumeDeltas = channels.map(channel => channel.volumeFixed == null ? (Number(channel.volumeDelta) || 0) : 0);
     if (optimizer.adjustVolumesMml && previewVolumeDeltas.some(delta => delta !== 0)) {
       out = resultMml(optimizer.adjustVolumesMml(out, {
-        partCount: 6,
+        partCount: partSlots(),
         partDeltas: previewVolumeDeltas,
         preserveZeroMinOne: true
       }), out);
@@ -1648,7 +1680,7 @@
     const previewOctaveDeltas = channels.map(channel => Number(channel.octaveDelta) || 0);
     if (optimizer.transposeOctavesMml && previewOctaveDeltas.some(octaves => octaves !== 0)) {
       out = resultMml(optimizer.transposeOctavesMml(out, {
-        partCount: 6,
+        partCount: partSlots(),
         partOctaves: previewOctaveDeltas
       }), out);
     }
@@ -1656,23 +1688,23 @@
     if (state.options.drumSimplify && window.MabiUtils?.simplifyDrumMml) out = window.MabiUtils.simplifyDrumMml(out, getDrumSimplifyMask()).mml;
     const leadingBeats = Math.max(0, Math.round((Number(state.options.leading.beats) || 0) * 2) / 2);
     if (leadingBeats > 0 && optimizer.addLeadingSilenceMml) {
-      out = resultMml(optimizer.addLeadingSilenceMml(out, { partCount: 6, beats: leadingBeats }), out);
+      out = resultMml(optimizer.addLeadingSilenceMml(out, { partCount: partSlots(), beats: leadingBeats }), out);
     }
     if (state.options.tempo.simplify && optimizer.simplifyTemposMml) {
       out = resultMml(optimizer.simplifyTemposMml(out, {
-        partCount: 6,
+        partCount: partSlots(),
         maxBpmDeltaExclusive: 5,
         preserveExtrema: true
       }), out);
     }
     if (state.options.volumeSimplify && optimizer.simplifyVolumesMml) {
-      out = resultMml(optimizer.simplifyVolumesMml(out, { partCount: 6, maxDelta: 1, parts: state.options.volumeSimplifyChannels }), out);
+      out = resultMml(optimizer.simplifyVolumesMml(out, { partCount: partSlots(), maxDelta: 1, parts: state.options.volumeSimplifyChannels }), out);
     }
     if (Number(state.options.tempo.scale) !== 100) out = scaleTempoCommands(out, state.options.tempo.scale);
     const fadeInSeconds = normalizeFadeSeconds(state.options.fade?.inSeconds);
     const fadeOutSeconds = normalizeFadeSeconds(state.options.fade?.outSeconds);
     if ((fadeInSeconds > 0 || fadeOutSeconds > 0) && optimizer.applyFadeMml) {
-      out = resultMml(optimizer.applyFadeMml(out, { partCount: 6, fadeInSeconds, fadeOutSeconds }), out);
+      out = resultMml(optimizer.applyFadeMml(out, { partCount: partSlots(), fadeInSeconds, fadeOutSeconds }), out);
     }
     return applyTempoOverridesToMml(out, state.tempoOverrides);
   }
@@ -1797,7 +1829,7 @@
         for (const [strength, targets] of dynamicsStrengthGroups(state.options.channels)) {
           transformCalls.dynamics += 1;
           next = resultMml(optimizer.generateDynamicsMml(next, {
-            partCount: 6,
+            partCount: partSlots(),
             genre: dynamics.genre,
             strength,
             targetPartIndexes: targets,
@@ -1819,7 +1851,7 @@
         if (!optimizer.trimShortRestsMml || !restModes.some(mode => mode !== "keep")) return input;
         transformCalls.rest += 1;
         return resultMml(optimizer.trimShortRestsMml(input, {
-          partCount: 6,
+          partCount: partSlots(),
           partModes: restModes
         }), input);
       }, diagnostics);
@@ -1831,7 +1863,7 @@
         if (!optimizer.setVolumesMml || !fixedVolumes.some(volume => volume != null)) return input;
         transformCalls.volumeFixed += 1;
         return resultMml(optimizer.setVolumesMml(input, {
-          partCount: 6,
+          partCount: partSlots(),
           partVolumes: fixedVolumes,
           preserveZeroMinOne: true
         }), input);
@@ -1844,7 +1876,7 @@
         if (!optimizer.adjustVolumesMml || !volumeDeltas.some(delta => delta !== 0)) return input;
         transformCalls.volume += 1;
         return resultMml(optimizer.adjustVolumesMml(input, {
-          partCount: 6,
+          partCount: partSlots(),
           partDeltas: volumeDeltas,
           preserveZeroMinOne: true
         }), input);
@@ -1857,7 +1889,7 @@
         if (!optimizer.transposeOctavesMml || !octaveDeltas.some(octaves => octaves !== 0)) return input;
         transformCalls.octave += 1;
         return resultMml(optimizer.transposeOctavesMml(input, {
-          partCount: 6,
+          partCount: partSlots(),
           partOctaves: octaveDeltas
         }), input);
       }, diagnostics);
@@ -1881,7 +1913,7 @@
       stage = pipelineStage(stageIndex++, previousKey, "leading", leadingBeats, out, input => {
         if (leadingBeats <= 0 || !optimizer.addLeadingSilenceMml) return input;
         transformCalls.leading += 1;
-        return resultMml(optimizer.addLeadingSilenceMml(input, { partCount: 6, beats: leadingBeats }), input);
+        return resultMml(optimizer.addLeadingSilenceMml(input, { partCount: partSlots(), beats: leadingBeats }), input);
       }, diagnostics);
       out = stage.output;
       previousKey = stage.key;
@@ -1922,7 +1954,7 @@
       stage = pipelineStage(stageIndex++, previousKey, "fade", { fadeInSeconds, fadeOutSeconds }, out, input => {
         if ((fadeInSeconds <= 0 && fadeOutSeconds <= 0) || !optimizer.applyFadeMml) return input;
         transformCalls.fade += 1;
-        return resultMml(optimizer.applyFadeMml(input, { partCount: 6, fadeInSeconds, fadeOutSeconds }), input);
+        return resultMml(optimizer.applyFadeMml(input, { partCount: partSlots(), fadeInSeconds, fadeOutSeconds }), input);
       }, diagnostics);
       out = stage.output;
       previousKey = stage.key;
@@ -1957,10 +1989,39 @@
     let source = String(text || "").trim();
     const match = source.match(/^\s*MML\s*@([\s\S]*?)\s*;?\s*$/i);
     if (match) source = match[1];
-    const parts = source.split(",").slice(0, 6).map(item => String(item || "").trim());
-    while (parts.length < 6) parts.push("");
+    const parts = source.split(",").slice(0, partSlots()).map(item => String(item || "").trim());
+    while (parts.length < partSlots()) parts.push("");
     return parts;
   }
+
+  function normalizeMainToPartsAll(text) {
+    let source = String(text || "").trim();
+    const match = source.match(/^\s*MML\s*@([\s\S]*?)\s*;?\s*$/i);
+    if (match) source = match[1];
+    return source.split(",").slice(0, PART_SLOT_MAX).map(item => String(item || "").trim());
+  }
+
+  // 병렬 악보: 12채널 MML에서 악보 하나(0 = A: 채널 1~6, 1 = B: 채널 7~12)를 꺼낸다.
+  // 악보 B 첫 채널에 템포가 없으면 공용 엔진으로 다시 써서 템포를 넣는다(게임에서 따로 연주되므로).
+  function scoreMmlFromSlots(mml, scoreIndex) {
+    let parts = normalizeMainToPartsAll(mml);
+    while (parts.length < PART_SLOT_MAX) parts.push("");
+    const head = scoreIndex * 6;
+    const hasTempo = text => /t\s*\d/i.test(String(text || "").replace(/[^a-z0-9\s]/gi, " "));
+    if (scoreIndex > 0 && parts.slice(head, head + 6).some(Boolean) && !hasTempo(parts[head]) && parts.some(hasTempo)) {
+      try {
+        const rendered = window.MabiOptimizer?.addLeadingSilenceMml?.(`MML@${parts.join(",")};`, { partCount: PART_SLOT_MAX, beats: 0, keepLeading: true });
+        if (rendered?.mml) {
+          parts = normalizeMainToPartsAll(rendered.mml);
+          while (parts.length < PART_SLOT_MAX) parts.push("");
+        }
+      } catch (_) {}
+    }
+    const list = parts.slice(head, head + 6);
+    while (list.length > 1 && !list[list.length - 1]) list.pop();
+    return `MML@${list.join(",")};`;
+  }
+  window.MobibardScoreMml = (mml, scoreIndex) => scoreMmlFromSlots(mml, scoreIndex);
 
   function partDetail(parts) {
     return parts.map((part, index) => ({ part, index })).filter(item => item.part).map(item => `${channelLabel(item.index)} ${item.part.length.toLocaleString()}`).join(" · ") || "0";
@@ -2150,7 +2211,7 @@
       && Array.isArray(plan.pages)
       && plan.pages.length;
     const result = window.MabiOptimizer.splitMmlPages(input, {
-      partCount: 6,
+      partCount: partSlots(),
       maxChars,
       searchEndPercent: searchPercent,
       maxCommonSilenceBeats: 2,
@@ -2191,8 +2252,8 @@
 
     const sourceParts = normalizeMainToParts(mml);
     let detailedParts = [];
-    try { detailedParts = window.MabiMml?.splitMmlPartsDetailed?.(mml)?.slice(0, 6) || []; } catch (_) { detailedParts = []; }
-    while (detailedParts.length < 6) {
+    try { detailedParts = window.MabiMml?.splitMmlPartsDetailed?.(mml)?.slice(0, partSlots()) || []; } catch (_) { detailedParts = []; }
+    while (detailedParts.length < partSlots()) {
       const index = detailedParts.length;
       detailedParts.push({ text: sourceParts[index] || "", sourceStart: 0, sourceEnd: 0 });
     }
@@ -2203,7 +2264,7 @@
       const units = Number(page.end);
       if (!Number.isFinite(units) || units < 0) continue;
       const beat = units / SCORE_SPLIT_UNITS_PER_BEAT;
-      const sourcePositions = Array.from({ length: 6 }, (_, partIndex) => {
+      const sourcePositions = Array.from({ length: partSlots() }, (_, partIndex) => {
         const textLength = String(sourceParts[partIndex] || "").length;
         const direct = Number(page?.sourcePositions?.[partIndex]);
         if (Number.isFinite(direct) && direct >= 0) return Math.max(0, Math.min(textLength, Math.round(direct)));
@@ -2227,7 +2288,7 @@
     if (!markers.length) return [];
     const mml = String($("mainMml")?.value || "");
     const sourceParts = normalizeMainToParts(mml);
-    if (Number.isInteger(partIndex) && partIndex >= 0 && partIndex < 6) {
+    if (Number.isInteger(partIndex) && partIndex >= 0 && partIndex < partSlots()) {
       const partText = String(sourceParts[partIndex] || "");
       if (!partText) return [];
       return markers.map(marker => ({
@@ -2238,7 +2299,7 @@
     }
     const out = [];
     for (const marker of markers) {
-      for (let channel = 0; channel < Math.min(6, marker.mainPositions?.length || 0); channel++) {
+      for (let channel = 0; channel < Math.min(partSlots(), marker.mainPositions?.length || 0); channel++) {
         if (!String(sourceParts[channel] || "")) continue;
         out.push({
           ...marker,
@@ -2478,6 +2539,7 @@
     refreshPlayerUiText();
     syncMidiQuantizeControl();
     updateTempoCleanButton();
+    syncParallelScoreUi();
     state.ui.leadingControl?.setSuffix?.(t("seconds"));
     scheduleOptionMetricsUpdate();
     syncVolumeModeControls();
@@ -2523,14 +2585,14 @@
       });
     });
 
-    const shortLabels = [t("melShort"), "1", "2", "3", "4", "5"];
+    const shortLabels = channelShortLabels();
     document.querySelectorAll(".wb9-playback-channel[data-playback-channel-index]").forEach(button => {
-      const index = Math.max(0, Math.min(5, Number(button.dataset.playbackChannelIndex) || 0));
+      const index = Math.max(0, Math.min(PART_SLOT_MAX - 1, Number(button.dataset.playbackChannelIndex) || 0));
       button.textContent = shortLabels[index];
       button.title = channelLabel(index);
     });
     document.querySelectorAll(".wb9-target-channel").forEach((button, index) => {
-      const normalized = Math.max(0, Math.min(5, index % 6));
+      const normalized = Math.max(0, Math.min(PART_SLOT_MAX - 1, index));
       button.textContent = shortLabels[normalized];
       button.title = button.getAttribute("aria-disabled") === "true" ? t("unavailableDynamics") : channelLabel(normalized);
     });
@@ -2570,7 +2632,8 @@
       role: "tablist",
       "aria-label": appText("mml.select_part", t("selectChannel"))
     });
-    const values = includeAll ? [-1, 0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5];
+    const channelValues = Array.from({ length: PART_SLOT_MAX }, (_, index) => index);
+    const values = includeAll ? [-1, ...channelValues] : channelValues;
     const buttons = [];
     values.forEach(value => {
       const activeValue = includeAll ? state.activeChannelView : state.activeChannel;
@@ -2634,12 +2697,12 @@
   // 노트 탭 > 양자화: 채널마다 64/32/16. 즉시 다시 변환한다(적용 버튼 없음).
   function getQuantizeDraft() {
     if (!Array.isArray(state.quantizeDraft)) state.quantizeDraft = state.midiChannelQuantize.map(normalizeQuantizeChoice);
-    return Array.from({ length: 6 }, (_, index) => normalizeQuantizeChoice(state.quantizeDraft[index]));
+    return Array.from({ length: PART_SLOT_MAX }, (_, index) => normalizeQuantizeChoice(state.quantizeDraft[index]));
   }
 
   function getSimplifyDraft() {
     if (!Array.isArray(state.simplifyDraft)) state.simplifyDraft = state.options.volumeSimplifyChannels.map(Boolean);
-    return Array.from({ length: 6 }, (_, index) => state.simplifyDraft[index] === true);
+    return Array.from({ length: PART_SLOT_MAX }, (_, index) => state.simplifyDraft[index] === true);
   }
 
   function dispatchChannelQuantize() {
@@ -2653,13 +2716,13 @@
     const controls = { batch: null, channels: [] };
     state.ui.quantizeControls = controls;
     controls.batch = segmented(quantizeDefs(), String(normalizeQuantizeChoice(state.midiChannelQuantize[0])), value => {
-      state.quantizeDraft = Array(6).fill(normalizeQuantizeChoice(value));
+      state.quantizeDraft = Array(PART_SLOT_MAX).fill(normalizeQuantizeChoice(value));
       syncMidiQuantizeControl();
       markChannelOptionsDirty();
     }, "wb16-quantize-segments");
     tagSegmentKeys(controls.batch, QUANTIZE_SEGMENT_KEYS);
     panel.append(wb9OptionListRow({ index: -1, control: controls.batch }));
-    for (let index = 0; index < 6; index += 1) {
+    for (let index = 0; index < PART_SLOT_MAX; index += 1) {
       const control = segmented(quantizeDefs(), String(normalizeQuantizeChoice(state.midiChannelQuantize[index])), value => {
         const list = getQuantizeDraft();
         list[index] = normalizeQuantizeChoice(value);
@@ -2686,13 +2749,13 @@
       markChannelOptionsDirty();
     };
     controls.batch = segmented(defs(), "off", value => {
-      state.simplifyDraft = Array(6).fill(value === "on");
+      state.simplifyDraft = Array(PART_SLOT_MAX).fill(value === "on");
       commit();
     }, "wb16-simplify-segments");
     tagSegmentKeys(controls.batch, SIMPLIFY_SEGMENT_KEYS);
     controls.batchBadge = el("span", "wb9-option-count", { text: t("itemCount", [0]) });
     panel.append(wb9OptionListRow({ index: -1, control: controls.batch, metric: { badge: controls.batchBadge } }));
-    for (let index = 0; index < 6; index += 1) {
+    for (let index = 0; index < PART_SLOT_MAX; index += 1) {
       const control = segmented(defs(), state.options.volumeSimplifyChannels[index] ? "on" : "off", value => {
         const list = getSimplifyDraft();
         list[index] = value === "on";
@@ -2729,7 +2792,7 @@
   const SLUR_TYPE_IDS = ["phrase", "bow", "run", "resolve", "ornament", "arpeggio", "motif"];
   function normalizeSlurList(list) {
     const source = Array.isArray(list) ? list : [];
-    return Array.from({ length: 6 }, (_, index) => SLUR_TYPE_IDS.filter(id => Array.isArray(source[index]) && source[index].includes(id)));
+    return Array.from({ length: PART_SLOT_MAX }, (_, index) => SLUR_TYPE_IDS.filter(id => Array.isArray(source[index]) && source[index].includes(id)));
   }
 
   // 소리 탭 > 슬러: 채널마다 자동 슬러 유형을 여러 개 고른다. 초안을 고친 뒤 상단 적용 막대로 적용한다.
@@ -2743,7 +2806,7 @@
   }
 
   function getAppliedSlurWindows() {
-    return Array.from({ length: 6 }, (_, index) => normalizeSlurWindow(state.options.channels?.[index]?.slurWindow));
+    return Array.from({ length: PART_SLOT_MAX }, (_, index) => normalizeSlurWindow(state.options.channels?.[index]?.slurWindow));
   }
 
   // 슬러 탭 아래: 채널별 슬러 탐색 시간 슬라이더(0.5~3초). 원본이 MML이어도 최종 결과의 & 판단에 쓰이므로 항상 켜 둔다.
@@ -2764,7 +2827,7 @@
     } });
     section.append(wb9OptionListRow({ index: -1, control: controls.windowBatch, extraClass: "wb18-slur-window-row" }));
     controls.windows = [];
-    for (let index = 0; index < 6; index += 1) {
+    for (let index = 0; index < PART_SLOT_MAX; index += 1) {
       const control = sliderNumber({ min: SLUR_WINDOW_MIN, max: SLUR_WINDOW_MAX, step: 0.1, value: SLUR_WINDOW_DEFAULT, suffix: unit, onChange: value => {
         const channel = ensureChannelDraft().channels[index];
         if (channel) channel.slurWindow = normalizeSlurWindow(value);
@@ -2924,7 +2987,7 @@
       commit();
     });
     panel.append(wb9OptionListRow({ index: -1, control: controls.batch }));
-    for (let index = 0; index < 6; index += 1) {
+    for (let index = 0; index < PART_SLOT_MAX; index += 1) {
       const control = slurChips(id => {
         const list = getSlurDraft();
         list[index] = list[index].includes(id) ? list[index].filter(type => type !== id) : [...list[index], id];
@@ -2961,7 +3024,7 @@
     controls.batch?.buttons.forEach(button => {
       const id = button.dataset.slurType;
       const count = list.filter(types => types.includes(id)).length;
-      setChip(button, count === 6, count > 0 && count < 6);
+      setChip(button, count === partSlots(), count > 0 && count < partSlots());
     });
     controls.channels.forEach((control, index) => control.buttons.forEach(button => setChip(button, list[index].includes(button.dataset.slurType))));
     const setAll = (control, count, total) => {
@@ -2975,7 +3038,7 @@
       button.setAttribute("aria-pressed", full ? "true" : mixed ? "mixed" : "false");
       setUnavailableReason(button, !state.midiQuantizeAvailable, "unavailableQuantize");
     };
-    setAll(controls.batch, list.reduce((sum, types) => sum + SLUR_TYPE_IDS.filter(id => types.includes(id)).length, 0), SLUR_TYPE_IDS.length * 6);
+    setAll(controls.batch, list.reduce((sum, types) => sum + SLUR_TYPE_IDS.filter(id => types.includes(id)).length, 0), SLUR_TYPE_IDS.length * partSlots());
     controls.channels.forEach((control, index) => setAll(control, SLUR_TYPE_IDS.filter(id => list[index].includes(id)).length, SLUR_TYPE_IDS.length));
     const linked = Array.isArray(state.midiSlurLinked) ? state.midiSlurLinked : [];
     const locale = document.documentElement.lang || undefined;
@@ -3016,7 +3079,7 @@
     const mainText = String($("mainMml")?.value || "");
     const mainParts = normalizeMainToParts(mainText);
     const counts = [];
-    for (let partIndex = 0; partIndex < 6; partIndex += 1) {
+    for (let partIndex = 0; partIndex < PART_SLOT_MAX; partIndex += 1) {
       const partText = String(mainParts[partIndex] || $(`part${partIndex}`)?.value || "");
       const count = partText.length;
       counts.push(count);
@@ -3061,7 +3124,7 @@
       "aria-label": wb6t("charsSummary")
     });
     state.ui.channelCharCounts = [];
-    for (let index = 0; index < 6; index += 1) {
+    for (let index = 0; index < PART_SLOT_MAX; index += 1) {
       const item = el("div", `wb6-channel-count wb6-channel-count-${index}`, {
         style: `--wb6-channel-color:var(--part${index})`
       });
@@ -3146,11 +3209,17 @@
       pendingActions.append(state.ui.instrumentApplyButton);
     }
     state.ui.instrumentApplyBar.append(pendingText, pendingActions);
+    // 드럼 간소화(노트 › 트랙에서 옮겨 옴): 바로 적용된다.
+    if (state.ui.drumSimplifyButton) {
+      state.ui.instrumentDrumRow = optionRow("drumSimplifyRow", state.ui.drumSimplifyButton, "", "wb9-common-simplify wb17-common-drum-simplify wb19-instrument-drum-row");
+    }
     state.ui.assignmentHost = el("div", "wb4-assignment-host wb6-assignment-host");
     state.ui.assignmentEmpty = wb6Text("noInstrumentSource", "wb4-assignment-empty wb6-assignment-empty");
     state.ui.assignmentEmpty.hidden = true; // 안내 문구 대신 악기 탭 내용을 항상 보여준다.
     state.ui.assignmentHost.append(state.ui.assignmentEmpty);
-    panel.append(state.ui.instrumentApplyBar, state.ui.assignmentHost);
+    panel.append(state.ui.instrumentApplyBar);
+    if (state.ui.instrumentDrumRow) panel.append(state.ui.instrumentDrumRow);
+    panel.append(state.ui.assignmentHost);
     return panel;
   }
 
@@ -3239,7 +3308,7 @@
 
   // ---- code tab: original (editable) / applied (read-only) -------------------------------------
   function composeSourceMml(parts) {
-    const list = parts.slice(0, 6).map(part => String(part || "").replace(/[\r\n]+/g, "").trim());
+    const list = parts.slice(0, partSlots()).map(part => String(part || "").replace(/[\r\n]+/g, "").trim());
     while (list.length > 1 && !list[list.length - 1]) list.pop();
     return `MML@${list.join(",")};`;
   }
@@ -3287,7 +3356,7 @@
     const pre = state.ui.sourceHighlight;
     if (!area || !pre) return;
     const view = state.activeChannelView;
-    const index = view < 0 ? -1 : Math.max(0, Math.min(5, view));
+    const index = view < 0 ? -1 : Math.max(0, Math.min(PART_SLOT_MAX - 1, view));
     if (state.ui.sourcePanel) state.ui.sourcePanel.className = `wb-source-panel part-panel ${index < 0 ? "main-panel" : `part-${index}`}`;
     pre.className = `mml-highlight${index < 0 ? "" : ` ch${index}`}`;
     const render = window.__mobibardRenderSourceHighlight;
@@ -3884,7 +3953,7 @@
       state.midiQuantizeAvailable = Boolean(event.detail?.available);
       state.midiQuantizeDivision = Number(event.detail?.division) === 32 ? 32 : 64;
       if (Array.isArray(event.detail?.channels)) {
-        state.midiChannelQuantize = event.detail.channels.slice(0, 6).map(normalizeQuantizeChoice);
+        state.midiChannelQuantize = event.detail.channels.slice(0, PART_SLOT_MAX).map(normalizeQuantizeChoice);
         if (!state.channelOptionsDirty) state.quantizeDraft = state.midiChannelQuantize.slice();
       }
       if (Array.isArray(event.detail?.slur)) {
@@ -3905,7 +3974,7 @@
       scheduleCopyRowsRender();
       scheduleSessionPersist();
     });
-    for (let index = 0; index < 6; index += 1) {
+    for (let index = 0; index < PART_SLOT_MAX; index += 1) {
       $(`part${index}`)?.addEventListener("input", event => {
         if (!state.applying && event.isTrusted) markPlayerEdited();
         scheduleChannelCountsUpdate();
@@ -4003,7 +4072,7 @@
   }
 
   function getRestRemovalCounts(mode) {
-    if (!state.sourceMml || mode === "keep") return Array.from({ length: 6 }, () => 0);
+    if (!state.sourceMml || mode === "keep") return Array.from({ length: PART_SLOT_MAX }, () => 0);
     if (state.metricsCache.sourceVersion !== state.sourceVersion) {
       state.metricsCache.sourceVersion = state.sourceVersion;
       state.metricsCache.restInput = "";
@@ -4011,14 +4080,14 @@
     }
     if (state.metricsCache.rest.has(mode)) return state.metricsCache.rest.get(mode);
     const metricInput = state.metricsCache.restInput || state.sourceMml;
-    let counts = Array.from({ length: 6 }, () => 0);
+    let counts = Array.from({ length: PART_SLOT_MAX }, () => 0);
     try {
       const result = window.MabiOptimizer?.countShortRestsMml?.(metricInput, {
-        partCount: 6,
+        partCount: partSlots(),
         all: mode === "all",
         denom: mode === "all" ? 64 : (/^d\d+$/.test(String(mode)) ? String(mode) : Number(mode))
       });
-      counts = Array.from({ length: 6 }, (_, index) => Math.max(0, Number(result?.counts?.[index]) || 0));
+      counts = Array.from({ length: PART_SLOT_MAX }, (_, index) => Math.max(0, Number(result?.counts?.[index]) || 0));
     } catch (_) {}
     state.metricsCache.rest.set(mode, counts);
     return counts;
@@ -4026,7 +4095,7 @@
 
   function getNoteMetricStats(source) {
     const input = String(source || "");
-    if (state.metricsCache.noteStatsSource === input && state.metricsCache.noteStats.length === 6) return state.metricsCache.noteStats;
+    if (state.metricsCache.noteStatsSource === input && state.metricsCache.noteStats.length === partSlots()) return state.metricsCache.noteStats;
     const parts = normalizeMainToParts(input);
     const stats = parts.map((part, index) => {
       if (!part) return { total: 0, volumeCounts: [], minMidi: null, maxMidi: null };
@@ -4065,7 +4134,7 @@
     const cacheKey = `${source}
 #draft-volume:${adjustments.join(",")}
 #draft-fixed:${fixed.join(",")}`;
-    if (state.metricsCache.volumeSource === cacheKey && state.metricsCache.volume.length === 6) return state.metricsCache.volume;
+    if (state.metricsCache.volumeSource === cacheKey && state.metricsCache.volume.length === partSlots()) return state.metricsCache.volume;
     const baseStats = getNoteMetricStats(source);
     const rows = baseStats.map((stats, index) => {
       if (!stats?.total) return { total: 0, items: [] };
@@ -4770,8 +4839,8 @@
     }
     if (quickControls && speedWrap) {
       const channels = el("div", "wb8-playback-channels wb9-playback-channels", { role: "group", "aria-label": t("playbackChannels") });
-      const labels = [t("melShort"), "1", "2", "3", "4", "5"];
-      for (let index = 0; index < 6; index += 1) {
+      const labels = channelShortLabels();
+      for (let index = 0; index < PART_SLOT_MAX; index += 1) {
         const button = el("button", `wb8-playback-channel wb8-playback-channel-${index} wb9-playback-channel active`, {
           type: "button",
           text: labels[index],
@@ -4832,10 +4901,44 @@
   function getDrumSimplifyMask() {
     try {
       const mask = window.MobibardPlayerDrumParts?.();
-      if (Array.isArray(mask)) return Array.from({ length: 6 }, (_, index) => Boolean(mask[index]));
+      if (Array.isArray(mask)) return Array.from({ length: PART_SLOT_MAX }, (_, index) => Boolean(mask[index]));
     } catch (_) {}
     return [false, false, false, false, false, false];
   }
+
+  // 병렬 악보 버튼 · 화면 표시(악보 B 채널 줄)를 지금 값에 맞춘다.
+  function syncParallelScoreUi() {
+    const on = Boolean(window.MobibardPartSlots?.parallel);
+    state.options.parallelScore = on;
+    document.body.classList.toggle("wb-parallel-score", on);
+    const button = state.ui.parallelScoreButton;
+    if (button) {
+      button.classList.toggle("active", on);
+      button.setAttribute("aria-pressed", on ? "true" : "false");
+      button.textContent = on ? t("parallelScoreOn") : t("parallelScoreOff");
+    }
+    if (!on && state.activeChannelView >= 6) activateChannelView(0);
+  }
+
+  window.addEventListener("mobibard:part-slots-changed", event => {
+    syncParallelScoreUi();
+    const reason = event?.detail?.reason || "";
+    if (reason === "restore") return;
+    state.lastApplySignature = "";
+    state.metricsCache = { sourceVersion: -1, restInput: "", rest: new Map(), volumeSource: "", volume: [], noteStatsSource: "", noteStats: [], tempoInput: "", tempoResult: null };
+    state.copySplitCache = null;
+    state.scoreSplitMarkerCache = null;
+    invalidateCopySplitPlan();
+    resetPipelineCache();
+    if (state.sourceMml) applyFromSource({ force: true });
+    scheduleChannelCountsUpdate();
+    scheduleOptionMetricsUpdate();
+    state.copyDirty = true;
+    scheduleCopyRowsRender();
+    if (reason === "user") markPlayerEdited();
+    scheduleSessionPersist();
+    window.dispatchEvent(new Event("resize"));
+  });
 
   function updateDrumSimplifyButton() {
     updateSimplifyButton(state.ui.drumSimplifyButton, state.options.drumSimplify, state.drumSimplifyCount, "drumSimplifyShort", "tempoCleanEnabledCount");
@@ -4850,14 +4953,14 @@
     const wrap = el("div", `wb9-target-channels ${className}`.trim(), { role: "group", "aria-label": t("channelApply") });
     const buttons = [];
     const disabledHint = el("span", "wb9-target-disabled-hint", { text: t("genreSelectFirstShort"), hidden: true, "aria-hidden": "true" });
-    const labels = [t("melShort"), "1", "2", "3", "4", "5"];
+    const labels = channelShortLabels();
     const sync = () => buttons.forEach((button, index) => {
       const active = Boolean(values[index]);
       button.classList.toggle("active", active);
       button.classList.toggle("is-inactive", !active);
       button.setAttribute("aria-pressed", active ? "true" : "false");
     });
-    for (let index = 0; index < 6; index += 1) {
+    for (let index = 0; index < PART_SLOT_MAX; index += 1) {
       const button = el("button", `wb9-target-channel wb9-target-channel-${index}`, {
         type: "button",
         text: labels[index],
@@ -4934,7 +5037,16 @@
       queueApply();
     });
     updateDrumSimplifyButton();
-    common.append(optionRow("drumSimplifyRow", state.ui.drumSimplifyButton, "", "wb9-common-simplify wb17-common-drum-simplify"));
+    // 드럼 간소화는 소리 › 악기 탭으로 옮겼다. 그 자리에는 병렬 악보(확장 채널, 기본 끔)를 둔다.
+    state.ui.parallelScoreButton = el("button", "wb9-tempo-clean-button wb19-parallel-score-button", {
+      type: "button",
+      "aria-pressed": state.options.parallelScore ? "true" : "false"
+    });
+    state.ui.parallelScoreButton.addEventListener("click", () => {
+      window.MobibardPartSlots?.set?.(!state.options.parallelScore, { reason: "user" });
+    });
+    syncParallelScoreUi();
+    common.append(optionRow("parallelScoreRow", state.ui.parallelScoreButton, "", "wb9-common-simplify wb19-common-parallel-score"));
 
     const leadingStepper = wb9NumberControl({ min: 0, max: 300, step: 0.25, value: state.options.leading.beats * 0.5, suffix: t("seconds"), label: t("leading"), onChange: value => {
       state.options.leading.beats = Math.round(value * 4) / 2;
@@ -4973,7 +5085,7 @@
     const key = String(state.sourceVersion);
     if (state.trimTimeline?.key === key) return state.trimTimeline;
     let timeline = { notes: [], durationSeconds: 0 };
-    try { timeline = window.MabiOptimizer?.getMmlTimeline?.(state.sourceMml, { partCount: 6 }) || timeline; } catch (_) {}
+    try { timeline = window.MabiOptimizer?.getMmlTimeline?.(state.sourceMml, { partCount: partSlots() }) || timeline; } catch (_) {}
     state.trimTimeline = { key, notes: timeline.notes || [], durationSeconds: Number(timeline.durationSeconds) || 0 };
     state.trimCanvasKey = "";
     return state.trimTimeline;
@@ -5028,7 +5140,7 @@
     const span = Math.max(12, maxMidi - minMidi);
     const rowHeight = Math.max(1.5, (height - 8) / span);
     const styles = getComputedStyle(document.documentElement);
-    const colors = Array.from({ length: 6 }, (_, index) => styles.getPropertyValue(`--part${index}`).trim() || "#6b6bd6");
+    const colors = Array.from({ length: PART_SLOT_MAX }, (_, index) => styles.getPropertyValue(`--part${index}`).trim() || "#6b6bd6");
     notes.forEach(note => {
       const x = note.start / duration * width;
       const w = Math.max(1, (note.end - note.start) / duration * width);
@@ -5169,11 +5281,16 @@
     if (!host) return;
     const mainMml = $("mainMml")?.value || "";
     const fullParts = normalizeMainToParts(mainMml);
+    const parallel = partSlots() > 6;
     host.replaceChildren();
 
+    // 병렬 악보: 전체 악보 줄을 악보 A(저장 · 복사)와 악보 B(복사)로 나눠 보여 준다.
     const fullRow = el("div", "copy-item wb4-copy-item wb8-full-copy-item");
     const meta = el("div", "copy-meta");
-    meta.append(el("strong", "copy-title", { text: t("copyAll") }), el("span", "copy-detail", { text: partDetail(fullParts) }));
+    meta.append(
+      el("strong", "copy-title", { text: parallel ? t("scoreFull", ["A"]) : t("copyAll") }),
+      el("span", "copy-detail", { text: partDetail(parallel ? fullParts.slice(0, 6) : fullParts) })
+    );
     const actions = el("div", "wb8-full-copy-actions");
     const audio = retained.audio;
     const midi = retained.midi;
@@ -5216,6 +5333,22 @@
     }
     fullRow.append(meta, actions);
     host.append(fullRow);
+    if (parallel) {
+      const rowB = el("div", "copy-item wb4-copy-item wb8-full-copy-item wb19-score-b-copy-item");
+      const metaB = el("div", "copy-meta");
+      metaB.append(
+        el("strong", "copy-title", { text: t("scoreFull", ["B"]) }),
+        el("span", "copy-detail", { text: partDetail(fullParts.map((part, index) => index >= 6 ? part : "")) })
+      );
+      const actionsB = el("div", "wb8-full-copy-actions");
+      const copyB = el("button", "copy-button wb4-copy-button", { type: "button", text: t("copy") });
+      copyB.addEventListener("click", async () => {
+        if (await confirmPendingExport("copy")) void copyText(scoreMmlFromSlots($("mainMml")?.value || "", 1));
+      });
+      actionsB.append(copyB);
+      rowB.append(metaB, actionsB);
+      host.append(rowB);
+    }
 
     const splitResults = el("div", "split-results wb4-split-results");
     const head = el("div", "results-head wb4-results-head");
@@ -5246,13 +5379,27 @@
     searchLabel.append(searchSelect);
     controls.append(limitLabel, searchLabel);
     const pages = splitPagesForCopy(mainMml);
-    const summary = el("span", "results-summary", { text: pages.length > 1 ? t("splitPages", [pages.length]) : t("splitNoNeed") });
+    const summary = el("span", "results-summary", { text: pages.length > 1 ? (parallel ? t("splitPagesPerScore", [pages.length]) : t("splitPages", [pages.length])) : t("splitNoNeed") });
     titleWrap.append(summary);
     head.append(titleWrap, controls);
     splitResults.append(head);
     if (pages.length > 1) {
       const copyButtons = el("div", "copy-buttons wb4-copy-buttons");
       pages.forEach((page, pageIndex) => {
+        if (parallel) {
+          // 악보 A · B를 같은 시각에서 나눴으므로 같은 번호끼리 함께 넘긴다.
+          const pageParts = Array.isArray(page.parts) && page.parts.length ? page.parts.slice(0, PART_SLOT_MAX) : normalizeMainToPartsAll(page.mml);
+          ["A", "B"].forEach((letter, scoreIndex) => {
+            const scoreParts = pageParts.map((part, index) => Math.floor(index / 6) === scoreIndex ? part : "");
+            if (scoreIndex > 0 && !scoreParts.some(Boolean)) return;
+            const button = el("button", "copy-button wb4-copy-button", { type: "button", text: t("copy") });
+            button.addEventListener("click", async () => {
+              if (await confirmPendingExport("copy")) void copyText(scoreMmlFromSlots(page.mml, scoreIndex));
+            });
+            copyButtons.append(renderCopyItem(t("scorePage", [letter, page.index || pageIndex + 1]), partDetail(scoreParts), button));
+          });
+          return;
+        }
         const parts = Array.isArray(page.parts) && page.parts.length ? page.parts.slice(0, 6) : normalizeMainToParts(page.mml);
         while (parts.length < 6) parts.push("");
         const button = el("button", "copy-button wb4-copy-button", { type: "button", text: t("copy") });
@@ -5312,7 +5459,7 @@
 
   function activateChannelView(index) {
     const numeric = Number(index);
-    const next = numeric < 0 ? -1 : Math.max(0, Math.min(5, Number.isFinite(numeric) ? numeric : 0));
+    const next = numeric < 0 ? -1 : Math.max(0, Math.min(PART_SLOT_MAX - 1, Number.isFinite(numeric) ? numeric : 0));
     state.activeChannelView = next;
     if (next >= 0) state.activeChannel = next;
     updateRevertButton();
@@ -5350,6 +5497,8 @@
         updateTrackInfo();
       }
     }
+    // 악보 두 장(채널 7~12에 내용)짜리 원본을 새로 열면 병렬 악보를 켠다.
+    if (startsNewSource && normalizeMainToPartsAll(nextSource).slice(6).some(Boolean)) window.MobibardPartSlots?.set?.(true, { reason: "source" });
     state.sourceMml = nextSource;
     state.originalMml = nextSource;
     freeEditDirty = false;
@@ -5455,10 +5604,15 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   const DEFAULT_SOUND_BANK_FILE_NAME = String(window.MOBIBARD_DEFAULT_SF3_NAME || "MobiBard_Instruments.sf3");
   const PART_LABEL_KEYS = ["part.melody", "part.harmony1", "part.harmony2", "part.harmony3", "part.harmony4", "part.harmony5"];
+  // 병렬 악보: 채널 7~12(악보 B)는 같은 이름 앞에 B를 붙인다.
+  const PART_SLOT_MAX = 12;
+  const partSlots = () => window.MobibardPartSlots?.count?.() || 6;
   const PART_LABELS = new Proxy(PART_LABEL_KEYS, {
     get(target, property, receiver) {
       if (typeof property === "string" && /^\d+$/.test(property)) {
-        return i18nText(target[Number(property)]);
+        const index = Number(property);
+        const base = i18nText(target[index % 6]);
+        return index >= 6 ? i18nText("part.score_b", [base]) : base;
       }
       return Reflect.get(target, property, receiver);
     }
@@ -5481,7 +5635,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   // 노트 탭의 채널별 양자화(64/32/16). MML 채널 순서대로 6칸.
   function normalizeChannelQuantizeList(list) {
     const source = Array.isArray(list) ? list : [];
-    return Array.from({ length: 6 }, (_, index) => {
+    return Array.from({ length: PART_SLOT_MAX }, (_, index) => {
       const n = Number(source[index]);
       return n === 16 || n === 32 ? n : 64;
     });
@@ -5489,11 +5643,11 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   const AUTO_SLUR_TYPES = ["phrase", "bow", "run", "resolve", "ornament", "arpeggio", "motif"];
   function normalizeChannelSlurList(list) {
     const source = Array.isArray(list) ? list : [];
-    return Array.from({ length: 6 }, (_, index) => AUTO_SLUR_TYPES.filter(id => Array.isArray(source[index]) && source[index].includes(id)));
+    return Array.from({ length: PART_SLOT_MAX }, (_, index) => AUTO_SLUR_TYPES.filter(id => Array.isArray(source[index]) && source[index].includes(id)));
   }
   // 슬러 탐색 시간(채널별 초). 화면 쪽 값과 같은 규칙으로 0.5~3초, 기본 1초.
   function normalizeChannelSlurWindowList(list) {
-    return Array.from({ length: 6 }, (_, index) => {
+    return Array.from({ length: PART_SLOT_MAX }, (_, index) => {
       const value = Array.isArray(list) ? list[index] : null;
       const raw = Number(value);
       if (value == null || value === "" || !Number.isFinite(raw)) return 1;
@@ -5700,7 +5854,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     ignoreSingle64thOverlap: true,
   });
   const { parseMabinogiMml: parseSharedMabinogiMml, splitMmlParts, splitMmlPartsDetailed, parseMmlPart, buildSchedule, composeMml, analyzeIrregularMmlLengths, normalizeIrregularMmlLengths } = window.MabiMml;
-  const parseMabinogiMml = (text) => parseSharedMabinogiMml(text, { maxParts: 6, padToParts: 6 });
+  const parseMabinogiMml = (text) => parseSharedMabinogiMml(text, { maxParts: PART_SLOT_MAX, padToParts: partSlots() });
   const { optimizeMml, addLeadingSilenceMml } = window.MabiOptimizer;
   const { parseSoundBank, loadEmbeddedSoundBank, prepareNotes, prepareDrumNotes, schedulePreparedNotes } = window.MabiSoundBank;
 
@@ -5855,8 +6009,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   const playbackChannelButtons = Array.from(document.querySelectorAll("[data-playback-channel-index]"));
   const mainMml = $("mainMml");
   const mainMmlHighlight = $("mainMmlHighlight");
-  const partTexts = PART_LABELS.map((_, i) => $(`part${i}`));
-  const partMmlHighlights = PART_LABELS.map((_, i) => $(`part${i}Highlight`));
+  const partTexts = Array.from({ length: PART_SLOT_MAX }, (_, i) => $(`part${i}`));
+  const partMmlHighlights = Array.from({ length: PART_SLOT_MAX }, (_, i) => $(`part${i}Highlight`));
   const tabs = Array.from(document.querySelectorAll(".tab-btn"));
   const panels = Array.from(document.querySelectorAll(".mml-panel"));
 
@@ -5885,7 +6039,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   let scheduleCache = null;
   let scheduleCacheVersion = 0;
   let timelineActivityIntervalsVersion = -1;
-  let timelineActivityIntervals = Array.from({ length: 6 }, () => []);
+  let timelineActivityIntervals = Array.from({ length: PART_SLOT_MAX }, () => []);
   let timelineActivityRenderSignature = "";
   let timelineActivityResizeObserver = null;
   let timelineActivityRefreshRaf = 0;
@@ -5938,7 +6092,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   let midiConvertRequestTimer = 0;
   let splitPreviewButton = null;
   let splitPreviewButtonText = "";
-  let partPresetKeys = Array.from({ length: 6 }, () => DEFAULT_PART_PRESET_KEY);
+  let partPresetKeys = Array.from({ length: PART_SLOT_MAX }, () => DEFAULT_PART_PRESET_KEY);
   // 악기 탭 draft를 미리 재생할 때만 쓰는 채널 음색(적용하거나 취소하면 비운다).
   let previewPartPresetKeys = null;
   let draftPartPresetKeys = null;
@@ -5946,7 +6100,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   let midiPartPresetKeys = null;
   let midiPartPresetName = defaultMidiSoundPresetLabel();
   let userSoundPresets = [];
-  let partMuteStates = Array.from({ length: 6 }, () => false);
+  let partMuteStates = Array.from({ length: PART_SLOT_MAX }, () => false);
   let googleTokenClient = null;
   let googleAccessToken = "";
   let googleTokenExpiresAt = 0;
@@ -5971,7 +6125,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   let activePlaybackScanBucket = -1;
   let activePlaybackScanSignature = "";
   let activePlaybackMainRanges = [];
-  let activePlaybackPartRanges = Array.from({ length: 6 }, () => []);
+  let activePlaybackPartRanges = Array.from({ length: PART_SLOT_MAX }, () => []);
   let scheduleTemporalIndexVersion = -1;
   let scheduleNoteTemporalIndex = null;
   let scheduleRestTemporalIndex = null;
@@ -5988,7 +6142,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     volumeCounts: null
   };
   let mainHighlightRenderSignature = "";
-  let partHighlightRenderSignatures = Array.from({ length: 6 }, () => "");
+  let partHighlightRenderSignatures = Array.from({ length: PART_SLOT_MAX }, () => "");
   const googlePickerSuspendedCloseDialogs = new WeakSet();
   let googlePickerLayerWatchTimer = 0;
   let googlePickerLayerObserver = null;
@@ -6166,11 +6320,29 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   window.addEventListener("mobibard:original-midi-preview", handlePlayerUiOriginalMidiPreview);
+  // 병렬 악보 켬/끔: 채널 칸 수를 맞추고, MIDI 원본이면 악보 A · B 설정으로 다시 정리한다.
+  window.addEventListener("mobibard:part-slots-changed", event => {
+    const reason = event?.detail?.reason || "";
+    document.body.classList.toggle("parallel-score", partSlots() > 6);
+    if (!partSlots() || partSlots() <= 6) {
+      const active = /^part(\d+)$/.exec(activeTabName || "");
+      if (active && Number(active[1]) >= 6) selectTab("main");
+    }
+    invalidateEditorDerivedState();
+    try { renderPartSoundRows(); } catch (_) {}
+    updatePartMuteControl();
+    invalidatePartMuteVisualState();
+    if (pendingMidiImport && pendingMidiSettings) {
+      try { renderMidiRoleList(); } catch (_) {}
+      // MML에서 만든 악기 탭 원본(fromMml)은 다시 정리하지 않는다. 악보 B는 원래 MML 그대로 둔다.
+      if (reason === "user" && !pendingMidiImport.fromMml && !isMidiManualMode(pendingMidiSettings)) requestMidiConvert({ force: true });
+    }
+  });
   window.addEventListener("mobibard:set-midi-quantize", event => {
     if (!pendingMidiSettings) return;
     const channels = normalizeChannelQuantizeList(Array.isArray(event?.detail?.channels)
       ? event.detail.channels
-      : Array(6).fill(Number(event?.detail?.division) === 32 ? 32 : 64));
+      : Array(PART_SLOT_MAX).fill(Number(event?.detail?.division) === 32 ? 32 : 64));
     const division = baseQuantizeOf(channels);
     const before = normalizeChannelQuantizeList(pendingMidiSettings.channelQuantize);
     if (Number(pendingMidiSettings.quantizeDivision) === division && before.join() === channels.join()) {
@@ -6373,7 +6545,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     partSoundPresetDelete?.addEventListener("click", () => void deleteSelectedSoundPreset());
     for (const button of playbackChannelButtons) {
       button.addEventListener("click", () => {
-        const index = clampInt(Number(button.dataset.playbackChannelIndex), 0, 5);
+        const index = clampInt(Number(button.dataset.playbackChannelIndex), 0, PART_SLOT_MAX - 1);
         const next = partMuteStates.slice();
         next[index] = !next[index];
         applyPartMuteStates(next);
@@ -6456,7 +6628,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     });
     window.addEventListener("mobibard:score-split-markers-changed", () => {
       mainHighlightRenderSignature = "";
-      partHighlightRenderSignatures = Array.from({ length: 6 }, () => "");
+      partHighlightRenderSignatures = Array.from({ length: PART_SLOT_MAX }, () => "");
       updateVisibleHighlight();
       requestPianoRollRefresh(true);
     });
@@ -6696,12 +6868,12 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
 
   function defaultPartPresetKeys() {
-    return Array.from({ length: 6 }, () => DEFAULT_PART_PRESET_KEY);
+    return Array.from({ length: PART_SLOT_MAX }, () => DEFAULT_PART_PRESET_KEY);
   }
 
   function normalizePresetKeyArray(input, fallback = DEFAULT_PART_PRESET_KEY) {
     const source = Array.isArray(input) ? input : [];
-    return Array.from({ length: 6 }, (_, i) => sanitizePresetKey(source[i] || fallback));
+    return Array.from({ length: PART_SLOT_MAX }, (_, i) => sanitizePresetKey(source[i] || fallback));
   }
 
   function samePresetKeys(a, b) {
@@ -7013,20 +7185,20 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function loadPartMutePrefs() {
     const saved = readPref("playbackChannelAudibleV8");
     if (!saved) {
-      partMuteStates = Array.from({ length: 6 }, () => false);
+      partMuteStates = Array.from({ length: PART_SLOT_MAX }, () => false);
       return;
     }
     try {
       const audible = JSON.parse(saved);
       if (!Array.isArray(audible)) throw new Error("invalid preference");
-      partMuteStates = Array.from({ length: 6 }, (_, i) => !Boolean(audible[i]));
+      partMuteStates = Array.from({ length: PART_SLOT_MAX }, (_, i) => !Boolean(audible[i]));
     } catch (_) {
-      partMuteStates = Array.from({ length: 6 }, () => false);
+      partMuteStates = Array.from({ length: PART_SLOT_MAX }, () => false);
     }
   }
 
   function savePartMutePrefs() {
-    partMuteStates = Array.from({ length: 6 }, (_, i) => Boolean(partMuteStates[i]));
+    partMuteStates = Array.from({ length: PART_SLOT_MAX }, (_, i) => Boolean(partMuteStates[i]));
     writePref("playbackChannelAudibleV8", JSON.stringify(partMuteStates.map(muted => !muted)));
   }
 
@@ -7151,8 +7323,12 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function buildRhythmGamePayload() {
     normalizeTextareaCommands(mainMml);
-    const mml = normalizeMmlForDisplay(mainMml?.value || "");
-    const parsed = parseMabinogiMml(mml);
+    // 병렬 악보: 모비시어터 · 모비비트는 6채널까지라 악보 A만 넘긴다.
+    const parallelA = partSlots() > 6 && typeof window.MobibardScoreMml === "function";
+    const mml = parallelA
+      ? normalizeMmlForCopy(window.MobibardScoreMml(mainMml?.value || "", 0))
+      : normalizeMmlForDisplay(mainMml?.value || "");
+    const parsed = parseSharedMabinogiMml(mml, { maxParts: 6, padToParts: 6 });
     const activeChannelCount = (parsed.parts || []).filter(part =>
       (part.notes || []).some(note => Number(note.volume ?? 8) > 0)
     ).length;
@@ -7161,7 +7337,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return {
       title: currentRhythmGameTitle(),
       mml,
-      instruments: normalizePresetKeyArray(partPresetKeys),
+      instruments: normalizePresetKeyArray(partPresetKeys).slice(0, 6),
       channelCount: activeChannelCount
     };
   }
@@ -8521,7 +8697,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     midiPartPresetKeys = null;
     midiPartPresetName = defaultMidiSoundPresetLabel();
     userSoundPresets = [];
-    partMuteStates = Array.from({ length: 6 }, () => false);
+    partMuteStates = Array.from({ length: PART_SLOT_MAX }, () => false);
     loadThemePref();
     loadPlaybackPrefs();
     loadPianoRollPrefs();
@@ -9358,14 +9534,14 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function updatePartMuteControl() {
     for (const button of playbackChannelButtons) {
-      const index = clampInt(Number(button.dataset.playbackChannelIndex), 0, 5);
+      const index = clampInt(Number(button.dataset.playbackChannelIndex), 0, PART_SLOT_MAX - 1);
       const audible = !partMuteStates[index];
       button.classList.toggle("active", audible);
       button.classList.toggle("muted", !audible);
       button.setAttribute("aria-pressed", audible ? "true" : "false");
       button.title = `${PART_LABELS[index]} · ${audible ? i18nText("player.play") : i18nText("snd.mute")}`;
     }
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < PART_SLOT_MAX; i++) {
       const tab = tabs.find(t => t.dataset.tab === `part${i}`);
       if (tab) tab.classList.toggle("muted", Boolean(partMuteStates[i]));
     }
@@ -9380,10 +9556,10 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
 
   function applyPartMuteAudioGains({ instant = false } = {}) {
-    if (!audioCtx || audioCtx.state === "closed" || partPlaybackGains.length !== 6) return;
+    if (!audioCtx || audioCtx.state === "closed" || partPlaybackGains.length !== PART_SLOT_MAX) return;
     const now = audioCtx.currentTime;
     const fadeSec = 0.012;
-    for (let part = 0; part < 6; part++) {
+    for (let part = 0; part < PART_SLOT_MAX; part++) {
       const gainNode = partPlaybackGains[part];
       const param = gainNode?.gain;
       if (!param) continue;
@@ -9411,7 +9587,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function applyPartMuteStates(nextStates) {
     const playbackOffset = isPlaying ? getCurrentPlaybackOffset() : currentOffset;
 
-    partMuteStates = Array.from({ length: 6 }, (_, i) => Boolean(nextStates?.[i]));
+    partMuteStates = Array.from({ length: PART_SLOT_MAX }, (_, i) => Boolean(nextStates?.[i]));
     savePartMutePrefs();
     applyPartMuteAudioGains();
 
@@ -9793,8 +9969,11 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   // 시작 공백은 자르기 뒤의 후처리 단계("leading")에서만 넣는다. 예전에는 여기서 2초를 미리 넣어
   // 자르기(원본 기준)의 시간 축이 시작 공백만큼 밀려 있었다.
   function normalizeImportedFullMml(text) {
-    return addLeadingSilenceMml(normalizeMmlForDisplay(text), {
-      partCount: 6,
+    const display = normalizeMmlForDisplay(text);
+    // 악보 B(채널 7~12)에 내용이 있으면 12채널 그대로 정리한다(병렬 악보는 작업대가 켠다).
+    const count = splitMmlParts(display).length > 6 ? PART_SLOT_MAX : partSlots();
+    return addLeadingSilenceMml(display, {
+      partCount: count,
       beats: 0
     });
   }
@@ -10555,8 +10734,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       const built = api.buildMidiFromMml(String(detail?.mml || ""), {
         title: name,
         embeddedDefault: true,
-        maxParts: 6,
-        partNames: [i18nText("part.melody"), ...[1, 2, 3, 4, 5].map(index => i18nText(`part.harmony${index}`))]
+        maxParts: PART_SLOT_MAX,
+        partNames: Array.from({ length: PART_SLOT_MAX }, (_, index) => PART_LABELS[index])
       });
       const bytes = built.bytes instanceof Uint8Array ? built.bytes : new Uint8Array(built.bytes || []);
       importData = {
@@ -10708,11 +10887,12 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       savedAt: Date.now(),
       groupSignatures: groups.map(midiGroupCacheSignature),
       arrange: normalizeArrangeSettings(settings?.arrange),
+      arrangeB: arrangeBOf(settings),
       includedGroupIndexes: Array.from(settings?.includedGroups || []).map(id => indexById.get(String(id))).filter(index => Number.isInteger(index)),
       quantizeDivision: Number(settings?.quantizeDivision) === 32 ? 32 : 64,
       channelQuantize: normalizeChannelQuantizeList(settings?.channelQuantize),
       channelSlur: normalizeChannelSlurList(settings?.channelSlur),
-      channels: Array.from({ length: 6 }, (_, index) => {
+      channels: Array.from({ length: PART_SLOT_MAX }, (_, index) => {
         const channel = settings?.channels?.[index] || {};
         const selectedGroupIndexes = Array.from(channel.selectedInstrumentGroups || [])
           .map(id => indexById.get(String(id)))
@@ -10738,7 +10918,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function createDefaultMidiSettings(groups) {
     const allGroups = Array.isArray(groups) ? groups : [];
-    const channelSettings = Array.from({ length: 6 }, (_, i) => {
+    const channelSettings = Array.from({ length: PART_SLOT_MAX }, (_, i) => {
       const role = "auto";
       const overlapMergeMode = "auto";
       return {
@@ -10757,7 +10937,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       partCount: 0,
       channels: channelSettings,
       includedGroups: new Set(),
-      arrange: defaultArrangeSettings()
+      arrange: defaultArrangeSettings(),
+      arrangeB: defaultArrangeSettingsB()
     };
   }
 
@@ -10777,7 +10958,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       partCount: Math.max(0, Number(settings.partCount) || 0),
       includedGroups,
       arrange: normalizeArrangeSettings(settings.arrange),
-      channels: Array.from({ length: 6 }, (_, index) => {
+      arrangeB: arrangeBOf(settings),
+      channels: Array.from({ length: PART_SLOT_MAX }, (_, index) => {
         const source = settings.channels?.[index] || {};
         const overlapMergeMode = normalizeOverlapMergeMode(source.overlapMergeMode ?? source.overlapMerge);
         return {
@@ -10879,6 +11061,14 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return { manual: false, total: 6, mainCount: 3, mainInst: "auto", mainMode: "part", rows: ["auto", "auto", "auto", "auto", "auto"], rowModes: ["part", "part", "part", "part", "part"], cymbalDensity: "max", drumDensity: "max" };
   }
 
+  // 병렬 악보 B의 기본값: 판단 기준을 문맥으로 둔다(악기 기준이면 악보 A가 파트를 먼저 가져가 B가 비기 쉽다).
+  function defaultArrangeSettingsB() {
+    return Object.assign(defaultArrangeSettings(), { mainMode: "context", rowModes: ["context", "context", "context", "context", "context"] });
+  }
+  function arrangeBOf(settings) {
+    return normalizeArrangeSettings(settings?.arrangeB || defaultArrangeSettingsB());
+  }
+
   function normalizeArrangeSettings(raw) {
     const base = defaultArrangeSettings();
     const source = raw && typeof raw === "object" ? raw : {};
@@ -10906,7 +11096,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   // 사용할 채널 수의 "메뉴얼": 정리 엔진 대신 예전처럼 채널마다 노트 배치·노트 길이 보호를 정하고 악기 파트를 채널에 직접 배정한다.
   function isMidiManualMode(settings = pendingMidiSettings) {
-    return Boolean(settings && normalizeArrangeSettings(settings.arrange).manual);
+    return Boolean(settings && !isParallelScore() && normalizeArrangeSettings(settings.arrange).manual);
   }
 
   // 메뉴얼로 처음 바꿨는데 어떤 채널에도 악기가 없으면, 예전 기본값처럼 첫 분류의 악기를 멜로디·화음1·화음2에 넣는다.
@@ -10968,13 +11158,13 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       const options = collectMidiConvertOptions();
       if (options?.manual || typeof window.MabiMidi?.arrangeMidiToMml !== "function") return null;
       patch?.(options);
-      return window.MabiMidi.arrangeMidiToMml(pendingMidiImport.bytes, pendingMidiImport.name, options).instIds?.slice(0, 6) || null;
+      return window.MabiMidi.arrangeMidiToMml(pendingMidiImport.bytes, pendingMidiImport.name, options).instIds?.slice(0, PART_SLOT_MAX) || null;
     } catch (_) { return null; }
   }
   // 직접 고른 칸들: 하나씩 "그 칸만 자동"으로 바꿔 계산한다(구성이 다시 바뀌면 멈춘다).
   function queueArrangeAltPicks(sig) {
     const arrange = normalizeArrangeSettings(pendingMidiSettings?.arrange);
-    if (arrange.manual) return;
+    if (arrange.manual || isParallelScore()) return;
     const jobs = [];
     if (arrange.mainInst !== "auto") jobs.push({ channel: 0, patch: options => { options.mainInst = "auto"; } });
     arrangeActiveRows(arrange).forEach((id, index) => {
@@ -11076,10 +11266,18 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   function updateArrangeSetting(mutator) {
+    updateArrangeSettingFor("arrange", mutator);
+  }
+
+  function isParallelScore() {
+    return Boolean(window.MobibardPartSlots?.parallel);
+  }
+
+  function updateArrangeSettingFor(key, mutator) {
     if (!pendingMidiSettings) return;
-    const next = normalizeArrangeSettings(pendingMidiSettings.arrange);
+    const next = key === "arrangeB" ? arrangeBOf(pendingMidiSettings) : normalizeArrangeSettings(pendingMidiSettings[key]);
     mutator(next);
-    pendingMidiSettings.arrange = normalizeArrangeSettings(next);
+    pendingMidiSettings[key] = normalizeArrangeSettings(next);
     renderMidiRoleList();
     updateMidiRoleControls();
     scheduleMidiConvertRequest();
@@ -11087,13 +11285,31 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function renderMidiRoleList() {
     if (!midiRoleList || !pendingMidiSettings) return;
-    const arrange = pendingMidiSettings.arrange = normalizeArrangeSettings(pendingMidiSettings.arrange);
     midiRoleList.replaceChildren();
     midiRoleList.classList.add("wb15-arr-options");
+    if (!isParallelScore()) {
+      renderArrangeBlock("arrange", 0);
+      return;
+    }
+    // 병렬 악보: 악보 A(채널 1~6) · 악보 B(채널 7~12)를 따로 정한다. 메뉴얼은 쓰지 않는다.
+    for (const [key, offset, titleKey] of [["arrange", 0, "arrange.score_a"], ["arrangeB", 6, "arrange.score_b"]]) {
+      const heading = document.createElement("div");
+      heading.className = "wb15-arr-score-heading";
+      heading.textContent = i18nText(titleKey);
+      midiRoleList.appendChild(heading);
+      renderArrangeBlock(key, offset);
+    }
+  }
+
+  function renderArrangeBlock(key, offset) {
+    const parallel = isParallelScore();
+    const arrange = pendingMidiSettings[key] = key === "arrangeB" ? arrangeBOf(pendingMidiSettings) : normalizeArrangeSettings(pendingMidiSettings[key]);
+    if (parallel) arrange.manual = false;
+    const updateArrangeSetting = mutator => updateArrangeSettingFor(key, mutator);
 
     // 사용할 채널 수: 맨 뒤가 "메뉴얼"(정리 엔진 대신 채널마다 직접 배정)
     midiRoleList.appendChild(arrangeField("arrange.total", renderArrangeSegmented(
-      [1, 2, 3, 4, 5, 6, "manual"], arrange.manual ? "manual" : arrange.total,
+      (parallel ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, "manual"]), arrange.manual ? "manual" : arrange.total,
       value => value === "manual" ? i18nText("arrange.trust_manual") : String(value),
       value => {
         if (value === "manual") applyInitialManualGroupAssignment(pendingMidiSettings);
@@ -11137,15 +11353,15 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     };
     const makeRow = (channelIndex, label) => {
       const row = document.createElement("div");
-      row.className = `wb15-arr-row part-${channelIndex}`;
-      row.style.setProperty("--wb15-channel-color", `var(--part${channelIndex})`);
+      row.className = `wb15-arr-row part-${channelIndex % 6}`;
+      row.style.setProperty("--wb15-channel-color", `var(--part${channelIndex % 6})`);
       row.appendChild(Object.assign(document.createElement("span"), { className: "wb15-arr-row-name", textContent: label }));
       return row;
     };
 
     const mainRows = section("arrange.main_inst", "arrange.main_desc");
-    const mainLabel = arrange.mainCount === 1 ? PART_LABELS[0] : `${PART_LABELS[0]}~${PART_LABELS[arrange.mainCount - 1]}`;
-    const mainRow = makeRow(0, mainLabel);
+    const mainLabel = arrange.mainCount === 1 ? PART_LABELS[offset] : `${PART_LABELS[offset]}~${PART_LABELS[offset + arrange.mainCount - 1]}`;
+    const mainRow = makeRow(offset, mainLabel);
     mainRow.append(
       renderArrangeModeSegmented(arrange.mainMode, value => updateArrangeSetting(next => { next.mainMode = value; }), `${i18nText("arrange.mode")} · ${i18nText("arrange.main_inst")}`),
       renderArrangeSelect(
@@ -11153,7 +11369,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         value => updateArrangeSetting(next => { next.mainInst = value; }),
         i18nText("arrange.main_inst"),
         null,
-        0
+        offset
       )
     );
     mainRows.appendChild(mainRow);
@@ -11167,7 +11383,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       rowsHost.appendChild(empty);
     }
     rows.forEach((id, index) => {
-      const channelIndex = arrange.mainCount + index;
+      const channelIndex = offset + arrange.mainCount + index;
       const label = PART_LABELS[channelIndex] || i18nText("ui.numbered", [channelIndex + 1]);
       const row = makeRow(channelIndex, label);
       const usedElsewhere = value => ARRANGE_DRUM_IDS.includes(value) && rows.some((other, otherIndex) => otherIndex !== index && other === value);
@@ -11282,7 +11498,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function toggleMidiGroupChannel(groupId, channelIndex, sourceButton = null) {
     if (!pendingMidiSettings) return;
-    const index = clampInt(Number(channelIndex), 0, 5);
+    const index = clampInt(Number(channelIndex), 0, PART_SLOT_MAX - 1);
     const group = pendingMidiSettings.groups.find(item => String(item.id) === String(groupId));
     const setting = pendingMidiSettings.channels[index];
     if (!group || !setting) return;
@@ -11356,7 +11572,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     if (!pendingMidiSettings) return;
     const channelIndexes = midiBulkChannelButtons
       .filter(button => button.getAttribute("aria-pressed") === "true")
-      .map(button => clampInt(Number(button.dataset.midiBulkChannel), 0, 5));
+      .map(button => clampInt(Number(button.dataset.midiBulkChannel), 0, PART_SLOT_MAX - 1));
     if (!channelIndexes.length) {
       showToast([i18nText("midi.bulk_assign"), i18nText("midi.choose_target_channel")].filter(Boolean).join(": "), "info");
       return;
@@ -11720,6 +11936,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function countActiveMidiExportChannels(settings = pendingMidiSettings) {
     if (isMidiManualMode(settings)) return getMidiExportChannelConfigs(settings).length;
     if (!settings || !getMidiIncludedGroupIds(settings).length) return 0;
+    if (isParallelScore()) return normalizeArrangeSettings(settings.arrange).total + arrangeBOf(settings).total;
     return normalizeArrangeSettings(settings.arrange).total;
   }
 
@@ -11757,11 +11974,26 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       cymbalDensity: arrange.cymbalDensity,
       drumDensity: arrange.drumDensity,
       selectedInstrumentGroups,
+      // 병렬 악보: 악보 A · B 설정을 함께 넘겨 12채널(A 1~6, B 7~12)로 정리한다.
+      ...(isParallelScore() ? { scores: [arrangeScoreOption(arrange), arrangeScoreOption(arrangeBOf(settings))] } : {}),
       quantizeDivision: baseQuantizeOf(settings.channelQuantize),
       channelQuantize: normalizeChannelQuantizeList(settings.channelQuantize),
       channelSlur: normalizeChannelSlurList(settings.channelSlur),
       channelSlurWindow: normalizeChannelSlurWindowList(settings.channelSlurWindow),
       sourceLabel
+    };
+  }
+
+  function arrangeScoreOption(arrange) {
+    return {
+      channelCount: arrange.total,
+      mainCount: arrange.mainCount,
+      mainInst: arrange.mainInst,
+      mainMode: arrange.mainMode,
+      rows: arrangeActiveRows(arrange),
+      rowModes: arrangeActiveRowModes(arrange),
+      cymbalDensity: arrange.cymbalDensity,
+      drumDensity: arrange.drumDensity
     };
   }
 
@@ -11776,7 +12008,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const result = arrange(pendingMidiImport.bytes, pendingMidiImport.name, options);
     const targets = window.MobibardDefaultInstrumentMap?.targets || [];
     const keys = defaultPartPresetKeys();
-    (result.instIds || []).slice(0, 6).forEach((instId, index) => {
+    (result.instIds || []).slice(0, PART_SLOT_MAX).forEach((instId, index) => {
       const id = ARRANGE_TO_SOUNDFONT_ID[instId] || instId;
       const target = targets.find(item => item.id === id);
       keys[index] = target?.presetKey ? sanitizePresetKey(target.presetKey) : DEFAULT_PART_PRESET_KEY;
@@ -11799,6 +12031,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     }
     return JSON.stringify({
       arrange,
+      ...(isParallelScore() ? { arrangeB: arrangeBOf(settings) } : {}),
       groups: getMidiIncludedGroupIds(settings).sort()
     });
   }
@@ -12364,7 +12597,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       rememberMidiPartSoundPreset(midiSoundPresetKeys);
       // 적용한 변환 결과는 지금 구성의 "자동 (악기명)" 값으로 그대로 쓴다(따로 다시 계산하지 않는다).
       if (!options?.manual && Array.isArray(result.instIds)) {
-        midiArrangeAutoPick = { sig: arrangeAutoPickSignature(), ids: result.instIds.slice(0, 6), alt: {} };
+        midiArrangeAutoPick = { sig: arrangeAutoPickSignature(), ids: result.instIds.slice(0, PART_SLOT_MAX), alt: {} };
         queueArrangeAltPicks(midiArrangeAutoPick.sig);
       }
       const midiGroupCount = Number(pendingMidiSettings?.groups?.length || 0);
@@ -12626,7 +12859,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   function buildPartPresetPreviewNotes(preset, partIndex = 0) {
-    const part = clampInt(Number(partIndex) || 0, 0, 5);
+    const part = clampInt(Number(partIndex) || 0, 0, PART_SLOT_MAX - 1);
     if (Number(preset?.bank) === 128) {
       return PART_PREVIEW_DRUM_NOTES.map((midi, i) => ({
         id: i,
@@ -12712,9 +12945,9 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       return;
     }
 
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < partSlots(); i++) {
       const row = document.createElement("div");
-      row.className = `part-sound-row part-${i}`;
+      row.className = `part-sound-row part-${i % 6}`;
       const label = document.createElement("label");
       label.className = "part-sound-label";
       label.htmlFor = `partSoundSelect${i}`;
@@ -12861,14 +13094,14 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   // Shared SoundFont list: ask the user's fonts (top = highest priority) for the MobiBard instrument this part
   // uses; when none of them has it, the bundled bank / current default handling stays in charge.
   function getPartBankPreset(partIndex) {
-    const ownKey = (previewPartPresetKeys || partPresetKeys)[clampInt(Number(partIndex), 0, 5)];
+    const ownKey = (previewPartPresetKeys || partPresetKeys)[clampInt(Number(partIndex), 0, PART_SLOT_MAX - 1)];
     const chosen = findStackPresetByKey(ownKey);
     if (chosen) return chosen;
     const base = getPartPreset(partIndex);
     if (!base) return null;
     const stack = window.MobibardSoundStack;
     if (stack?.banks?.length && soundFontUsesMobibardMapping()) {
-      const key = (previewPartPresetKeys || partPresetKeys)[clampInt(Number(partIndex), 0, 5)] || DEFAULT_PART_PRESET_KEY;
+      const key = (previewPartPresetKeys || partPresetKeys)[clampInt(Number(partIndex), 0, PART_SLOT_MAX - 1)] || DEFAULT_PART_PRESET_KEY;
       const m = /^(\d+):(\d+)$/.exec(String(key));
       if (m && Number(m[1]) === 0 && Number(m[2]) <= 13) {
         const picked = stack.pick({ targetPreset: Number(m[2]) });
@@ -12879,7 +13112,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   function getPartPreset(partIndex) {
-    const key = (previewPartPresetKeys || partPresetKeys)[clampInt(Number(partIndex), 0, 5)] || DEFAULT_PART_PRESET_KEY;
+    const key = (previewPartPresetKeys || partPresetKeys)[clampInt(Number(partIndex), 0, PART_SLOT_MAX - 1)] || DEFAULT_PART_PRESET_KEY;
     return findPresetByKey(key) || soundFont?.findPreset(0) || soundFont?.presets?.[0] || null;
   }
 
@@ -12915,7 +13148,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function prepareNotesWithPartPresets(ctx, notes) {
     const prepared = [];
     const list = Array.isArray(notes) ? notes : [];
-    for (let part = 0; part < 6; part++) {
+    for (let part = 0; part < PART_SLOT_MAX; part++) {
       // 음소거 채널도 미리 준비한다. 재생 중 음소거 해제 시 재스케줄 없이 즉시 소리가 나야 한다.
       const partNotes = list.filter(n => Number(n.part) === part);
       if (!partNotes.length) continue;
@@ -12933,7 +13166,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const prepared = [];
     const byPreset = new Map();
     for (const note of (Array.isArray(notes) ? notes : [])) {
-      const part = clampInt(Number(note?.part ?? note?.channel ?? 0), 0, 5);
+      const part = clampInt(Number(note?.part ?? note?.channel ?? 0), 0, PART_SLOT_MAX - 1);
       if (partMuteStates[part]) continue;
       const resolved = resolvePreviewPreset(note);
       if (!resolved?.preset || !resolved?.soundBank) continue;
@@ -13049,7 +13282,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function areAllScheduledNotesMuted(notes) {
     const list = Array.isArray(notes) ? notes : [];
     return list.length > 0 && list.every(n => {
-      const part = clampInt(Number(n?.part ?? 0), 0, 5);
+      const part = clampInt(Number(n?.part ?? 0), 0, PART_SLOT_MAX - 1);
       return Boolean(partMuteStates[part]);
     });
   }
@@ -13136,7 +13369,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     };
     if (!playbackSourceOverride) playbackAnalysisCache = { source: "", schedule: null };
     mainHighlightRenderSignature = "";
-    partHighlightRenderSignatures = Array.from({ length: 6 }, () => "");
+    partHighlightRenderSignatures = Array.from({ length: PART_SLOT_MAX }, () => "");
   }
 
   function getEditorDerivedState({ needSchedule = false, needVolumeCounts = false } = {}) {
@@ -13152,8 +13385,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     }
 
     if (!editorAnalysisCache.parts) {
-      const parts = splitMmlParts(source).slice(0, 6).map(normalizePartText);
-      while (parts.length < 6) parts.push("");
+      const parts = splitMmlParts(source).slice(0, partSlots()).map(normalizePartText);
+      while (parts.length < partSlots()) parts.push("");
       editorAnalysisCache.parts = parts;
     }
 
@@ -13300,18 +13533,18 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       return false;
     }
     try {
-      const instruments = Array.from({ length: 6 }, (_, index) => {
+      const instruments = Array.from({ length: PART_SLOT_MAX }, (_, index) => {
         const [bank, program] = sanitizePresetKey(partPresetKeys[index] || DEFAULT_PART_PRESET_KEY).split(":").map(Number);
         return { bank, program };
       });
-      const partNames = [i18nText("part.melody"), ...[1, 2, 3, 4, 5].map((index) => i18nText(`part.harmony${index}`))];
+      const partNames = Array.from({ length: PART_SLOT_MAX }, (_, index) => PART_LABELS[index]);
       const fileName = midiApi.midiFileName(defaultLocalSaveFileName());
       const { bytes } = midiApi.buildMidiFromMml(text, {
         title: fileName.replace(/\.mid$/i, ""),
         instruments,
         embeddedDefault: !soundFont || Boolean(soundFont.isEmbeddedDefault),
         partNames,
-        maxParts: 6,
+        maxParts: PART_SLOT_MAX,
       });
       const saved = await midiApi.saveMidiBytes(bytes, fileName, { description: "MIDI" });
       if (saved) showToast(i18nText("file.saved_midi"), "success");
@@ -13465,7 +13698,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       let candidates = [];
       for (let index = activeWindow.start; index < activeWindow.end; index++) {
         const note = activeWindow.list[index];
-        const part = clampInt(Number(note?.part ?? 0), 0, 5);
+        const part = clampInt(Number(note?.part ?? 0), 0, PART_SLOT_MAX - 1);
         if (partMuteStates[part] || Number(note?.volume ?? 0) <= 0) continue;
         const start = Math.max(0, Number(note?.start) || 0);
         const end = start + Math.max(0, Number(note?.durationSec) || 0);
@@ -13475,7 +13708,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         const futureWindow = temporalWindow(noteIndex, time - 0.000001, time + 0.1201);
         for (let index = futureWindow.start; index < futureWindow.end; index++) {
           const note = futureWindow.list[index];
-          const part = clampInt(Number(note?.part ?? 0), 0, 5);
+          const part = clampInt(Number(note?.part ?? 0), 0, PART_SLOT_MAX - 1);
           const start = Math.max(0, Number(note?.start) || 0);
           if (!partMuteStates[part] && Number(note?.volume ?? 0) > 0 && start >= time && start <= time + 0.12) candidates.push(note);
         }
@@ -13594,11 +13827,11 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function getTimelineActivityIntervals() {
     if (timelineActivityIntervalsVersion === scheduleCacheVersion) return timelineActivityIntervals;
     timelineActivityIntervalsVersion = scheduleCacheVersion;
-    timelineActivityIntervals = Array.from({ length: 6 }, () => []);
+    timelineActivityIntervals = Array.from({ length: PART_SLOT_MAX }, () => []);
 
     const notes = Array.isArray(scheduleCache?.notes) ? scheduleCache.notes : [];
     for (const note of notes) {
-      const part = clampInt(Number(note?.part ?? 0), 0, 5);
+      const part = clampInt(Number(note?.part ?? 0), 0, PART_SLOT_MAX - 1);
       const volume = Number(note?.volume ?? 0);
       if (!(volume > 0)) continue;
       const start = Math.max(0, Number(note?.start) || 0);
@@ -13612,7 +13845,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     let minMidi = Infinity;
     let maxMidi = -Infinity;
     const mergeGapSec = 0.004;
-    for (let part = 0; part < 6; part++) {
+    for (let part = 0; part < PART_SLOT_MAX; part++) {
       const source = timelineActivityIntervals[part];
       source.sort((a, b) => a.midi - b.midi || a.start - b.start || a.end - b.end);
       const merged = [];
@@ -13634,8 +13867,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   function timelinePartColor(part) {
-    const raw = getComputedStyle(document.documentElement).getPropertyValue(`--part${part}`).trim();
-    return raw || ["#dc2626", "#16a34a", "#2563eb", "#b58105", "#0891b2", "#c026d3"][part];
+    const raw = getComputedStyle(document.documentElement).getPropertyValue(`--part${part % 6}`).trim();
+    return raw || ["#dc2626", "#16a34a", "#2563eb", "#b58105", "#0891b2", "#c026d3"][part % 6];
   }
 
   function renderTimelineActivity(force = false) {
@@ -13672,7 +13905,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const pixelMergeGap = 0.85;
 
     ctx.lineCap = "butt";
-    for (let part = 0; part < 6; part++) {
+    for (let part = 0; part < PART_SLOT_MAX; part++) {
       const intervals = intervalsByPart[part] || [];
       if (!intervals.length) continue;
       ctx.strokeStyle = timelinePartColor(part);
@@ -14022,11 +14255,11 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function ensurePartPlaybackGains() {
     if (!audioCtx || !masterGain) return;
-    if (partPlaybackGains.length === 6 && partPlaybackGains.every(Boolean)) return;
+    if (partPlaybackGains.length === PART_SLOT_MAX && partPlaybackGains.every(Boolean)) return;
     for (const node of partPlaybackGains) {
       try { node?.disconnect(); } catch {}
     }
-    partPlaybackGains = Array.from({ length: 6 }, (_, part) => {
+    partPlaybackGains = Array.from({ length: PART_SLOT_MAX }, (_, part) => {
       const gain = audioCtx.createGain();
       gain.gain.value = partMuteStates[part] ? 0 : 1;
       gain.connect(masterGain);
@@ -14037,7 +14270,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   // 공간 사운드: 켜져 있으면 6개 파트를 공간 엔진(스피커/청자)으로 보내고, 꺼져 있으면 기존처럼 마스터로 보낸다.
   function applySpatialRouting() {
-    if (!audioCtx || !masterGain || partPlaybackGains.length !== 6) return;
+    if (!audioCtx || !masterGain || partPlaybackGains.length !== PART_SLOT_MAX) return;
     const SA = window.MobibardSpatialAudio;
     const config = spatialRoom?.getConfig?.();
     if (SA && config?.enabled) {
@@ -14068,7 +14301,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       getSongKey: () => window.MobibardPlayerLayout?.originalMml || null,
       getSpeakerLevels: () => spatialEngine?.getLevels?.() || null,
       getLang: () => document.documentElement.lang || "ko",
-      getChannels: () => Array.from({ length: 6 }, (_, index) => ({ id: String(index + 1), name: PART_LABELS[index] })),
+      getChannels: () => Array.from({ length: partSlots() }, (_, index) => ({ id: String(index + 1), name: PART_LABELS[index] })),
       onChange: () => { applySpatialRouting(); updateSpatialButton(); },
       onListener: listener => { if (spatialEngine) spatialEngine.setListener(listener); },
       onVisibility: () => updateSpatialButton(),
@@ -14269,7 +14502,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function seedEditorPartsCache(parts) {
     editorAnalysisCache.source = normalizeMmlForDisplay(mainMml?.value || "");
-    editorAnalysisCache.parts = Array.from({ length: 6 }, (_, index) => normalizePartText(parts?.[index] || ""));
+    editorAnalysisCache.parts = Array.from({ length: partSlots() }, (_, index) => normalizePartText(parts?.[index] || ""));
   }
 
   function syncPartsFromMain({ generatedByPlayerUi = false } = {}) {
@@ -14277,8 +14510,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     syncing = true;
     try {
       if (!generatedByPlayerUi) mainMml.value = normalizeMmlForDisplay(mainMml.value);
-      const parts = splitMmlParts(mainMml.value).slice(0, 6).map(normalizePartText);
-      while (parts.length < 6) parts.push("");
+      const parts = splitMmlParts(mainMml.value).slice(0, partSlots()).map(normalizePartText);
+      while (parts.length < partSlots()) parts.push("");
       partTexts.forEach((t, i) => { t.value = parts[i] || ""; });
       invalidateEditorDerivedState();
       seedEditorPartsCache(parts);
@@ -14296,7 +14529,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     try {
       partTexts.forEach(normalizeTextareaCommands);
       const parts = partTexts.map(t => t.value);
-      mainMml.value = normalizeMmlForDisplay(composeMml(parts, { preserveEmpty: true, partCount: 6 }));
+      mainMml.value = normalizeMmlForDisplay(composeMml(parts, { preserveEmpty: true, partCount: partSlots() }));
       invalidateEditorDerivedState();
       seedEditorPartsCache(parts);
       updateCharCount();
@@ -14316,8 +14549,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     updateVisibleHighlight();
   }
 
-  function getCurrentPartTexts(partCount = 6) {
-    const count = Math.max(1, Math.min(6, Number(partCount) || 6));
+  function getCurrentPartTexts(partCount = partSlots()) {
+    const count = Math.max(1, Math.min(PART_SLOT_MAX, Number(partCount) || 6));
     return getEditorDerivedState().parts.slice(0, count);
   }
 
@@ -14410,7 +14643,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         }
       } else {
         const parts = [normalizePartText(text), "", "", "", "", ""];
-        pasted = normalizeMmlForDisplay(composeMml(parts, { preserveEmpty: true, partCount: 6 }));
+        pasted = normalizeMmlForDisplay(composeMml(parts, { preserveEmpty: true, partCount: partSlots() }));
       }
       if (!pasted.trim()) throw new Error(i18nText("mml.paste_empty"));
       setPlayerUiOriginalMidiImport(null);
@@ -14569,6 +14802,11 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   function getFullMmlForExport() {
+    // 병렬 악보: 악보 A · B를 두 줄(MML@...; 두 개)로 저장한다. 다시 불러오면 병렬 악보로 열린다.
+    if (partSlots() > 6 && typeof window.MobibardScoreMml === "function") {
+      const scores = [0, 1].map(index => normalizeMmlForCopy(optimizeMml(window.MobibardScoreMml(mainMml?.value || "", index)).mml));
+      return { text: scores[1] !== "MML@;" ? scores.join("\n") : scores[0] };
+    }
     const text = normalizeMmlForCopy(optimizeMml(mainMml?.value || "").mml);
     return { text };
   }
@@ -14617,14 +14855,28 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     });
   }
 
+  // 악보 두 장(MML@...; MML@...;)을 붙여 넣으면 악보 A를 6칸으로 채운 뒤 악보 B를 이어 12채널로 읽는다.
+  function joinMmlScoreBlocks(text) {
+    const source = String(text || "");
+    const blocks = source.match(/MML\s*@[^;]*;?/gi);
+    if (!blocks || blocks.length < 2) return null;
+    const lists = blocks.slice(0, 2).map(block => block.replace(/^MML\s*@/i, "").replace(/;\s*$/, "").split(",").map(x => normalizePartText(x)).slice(0, 6));
+    while (lists[0].length < 6) lists[0].push("");
+    return lists[0].concat(lists[1]);
+  }
+
   function normalizeMmlForDisplay(text) {
     let s = String(text || "").replace(/^\s*mml\s*@/i, "MML@");
-
-    const m = s.match(/^\s*MML@([\s\S]*?)(;?)\s*$/i);
-    let parts;
-    if (m) parts = m[1].split(",").map(x => normalizePartText(x)).slice(0, 6);
-    else parts = [normalizePartText(s)];
-    while (parts.length < 6) parts.push("");
+    let parts = joinMmlScoreBlocks(s);
+    if (!parts) {
+      const m = s.match(/^\s*MML@([\s\S]*?)(;?)\s*$/i);
+      if (m) parts = m[1].split(",").map(x => normalizePartText(x));
+      else parts = [normalizePartText(s)];
+    }
+    // 악보 B(채널 7~12)에 내용이 있으면 병렬 악보가 꺼져 있어도 지우지 않는다(켜는 것은 작업대가 정한다).
+    const count = parts.slice(6, PART_SLOT_MAX).some(Boolean) ? PART_SLOT_MAX : partSlots();
+    parts = parts.slice(0, count);
+    while (parts.length < count) parts.push("");
     return `MML@${parts.join(",")};`;
   }
 
@@ -14637,7 +14889,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const match = /^part(\d+)$/.exec(activeTabName || "");
     if (!match) return -1;
     const index = Number(match[1]);
-    return Number.isInteger(index) && index >= 0 && index < 6 ? index : -1;
+    return Number.isInteger(index) && index >= 0 && index < partSlots() ? index : -1;
   }
 
   function getScoreSplitMarkers() {
@@ -14795,7 +15047,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     pianoRollVisibleCacheSignature = signature;
     pianoRollVisibleCache = [];
     for (const note of notes) {
-      const part = clampInt(Number(note?.part ?? 0), 0, 5);
+      const part = clampInt(Number(note?.part ?? 0), 0, PART_SLOT_MAX - 1);
       const midi = Number(note?.midi);
       if (!Number.isFinite(midi) || Number(note?.volume ?? 0) <= 0) continue;
       pianoRollVisibleCache.push({
@@ -15041,7 +15293,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       blackLane: dark ? "rgba(255, 255, 255, 0.035)" : "rgba(15, 23, 42, 0.035)",
       blackA: "#020617",
       blackB: "#111827",
-      parts: Array.from({ length: 6 }, (_, i) => getCanvasCssVar(`--part${i}`, ["#dc2626", "#16a34a", "#2563eb", "#b58105", "#0891b2", "#c026d3"][i]))
+      parts: Array.from({ length: PART_SLOT_MAX }, (_, i) => getCanvasCssVar(`--part${i % 6}`, ["#dc2626", "#16a34a", "#2563eb", "#b58105", "#0891b2", "#c026d3"][i % 6]))
     };
   }
 
@@ -15471,7 +15723,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       if (end <= current) continue;
       const midi = clampInt(Number(note.midi) || 0, 0, 127);
       if (midi < pianoRollKeyMin || midi > pianoRollKeyMax) continue;
-      const part = clampInt(Number(note.part ?? 0), 0, 5);
+      const part = clampInt(Number(note.part ?? 0), 0, PART_SLOT_MAX - 1);
       const muted = Boolean(note.muted);
       const active = start <= current + 0.012 && end >= current - 0.026;
       if (active) {
@@ -15560,7 +15812,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const noteWindow = temporalWindow(temporalIndexes.notes, current - ACTIVE_CODE_RELEASE_SEC, current + ACTIVE_CODE_LOOKAHEAD_SEC + 0.0001);
     const restWindow = temporalWindow(temporalIndexes.rests, current - ACTIVE_CODE_RELEASE_SEC, current + ACTIVE_CODE_LOOKAHEAD_SEC + 0.0001);
     const mainRanges = [];
-    const partRanges = Array.from({ length: 6 }, () => []);
+    const partRanges = Array.from({ length: PART_SLOT_MAX }, () => []);
     const activePartIndex = getActiveEditorPartIndex();
     const collectMainRanges = activeTabName === "main";
 
@@ -15591,7 +15843,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
     for (let noteIndex = noteWindow.start; noteIndex < noteWindow.end; noteIndex++) {
       const note = noteWindow.list[noteIndex];
-      const part = clampInt(Number(note?.part ?? 0), 0, 5);
+      const part = clampInt(Number(note?.part ?? 0), 0, PART_SLOT_MAX - 1);
       if (partMuteStates[part]) continue;
       if (Number(note?.volume ?? 0) <= 0) continue;
       if (!isCurrentItem(note)) continue;
@@ -15600,7 +15852,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
     for (let restIndex = restWindow.start; restIndex < restWindow.end; restIndex++) {
       const rest = restWindow.list[restIndex];
-      const part = clampInt(Number(rest?.part ?? 0), 0, 5);
+      const part = clampInt(Number(rest?.part ?? 0), 0, PART_SLOT_MAX - 1);
       if (partMuteStates[part]) continue;
       if (!isCurrentItem(rest)) continue;
       collectSourceRanges(rest, part);
@@ -15623,7 +15875,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     activePlaybackScanBucket = -1;
     activePlaybackScanSignature = "";
     activePlaybackMainRanges = [];
-    activePlaybackPartRanges = Array.from({ length: 6 }, () => []);
+    activePlaybackPartRanges = Array.from({ length: PART_SLOT_MAX }, () => []);
     updateVisibleHighlight();
   }
 
@@ -15662,9 +15914,9 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       if (s[i] === ",") addRangeClass(classes, i, i + 1, "mml-separator");
     }
 
-    const detailedParts = typeof splitMmlPartsDetailed === "function" ? splitMmlPartsDetailed(s).slice(0, 6) : [];
+    const detailedParts = typeof splitMmlPartsDetailed === "function" ? splitMmlPartsDetailed(s).slice(0, PART_SLOT_MAX) : [];
     detailedParts.forEach((info, index) => {
-      const partClass = `ch${Math.min(index, 5)}`;
+      const partClass = `ch${index % 6}`;
       addRangeClass(classes, info.sourceStart, info.sourceEnd, partClass);
       const invalid = findInvalidPartChars(info.text);
       invalid.forEach(pos => addRangeClass(classes, info.sourceStart + pos, info.sourceStart + pos + 1, "invalid-code"));
