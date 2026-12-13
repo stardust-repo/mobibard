@@ -1217,7 +1217,8 @@
       gain.gain.setValueAtTime(levelAt(end), end);
       gain.gain.exponentialRampToValueAtTime(0.0001, end + release);
 
-      const partIndex = Number.isFinite(Number(n.part)) ? Math.max(0, Math.min(5, Math.trunc(Number(n.part)))) : -1;
+      // 채널 번호는 6개로 자르지 않는다(Player 병렬 악보는 12채널). 채널별 출력이 없으면 공통 출력으로 보낸다.
+      const partIndex = Number.isFinite(Number(n.part)) ? Math.max(0, Math.trunc(Number(n.part))) : -1;
       const noteOutput = partIndex >= 0 && destinationsByPart?.[partIndex] ? destinationsByPart[partIndex] : output;
       source.connect(gain).connect(noteOutput);
       source.start(start);
