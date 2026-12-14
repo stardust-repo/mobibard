@@ -407,6 +407,29 @@
     };
   }
 
+  // 마비노기식 드럼(Player · Editor의 '드럼 변환'과 같은 규칙): 타격마다 볼륨 · 길이를 note.mabiPlay에 따로 담아 둔다.
+  // 원래 값은 그대로 두고, 재생 준비 때 MobiBard 호환 사운드폰트로 치는 음만 이 값으로 바꾼다.
+  // 같은 종류(가죽 · 금속)의 다음 타격이 오면 거기서 끊고, 오픈 하이햇은 한 번 더 친다.
+  function addMabiDrumPlay(drumHits, toSec, ppq) {
+    const metal = new Set(window.MobibardDefaultInstrumentMap?.metalNotes || []);
+    const next = new Map();   // 종류 → 지금 음보다 뒤에 오는 첫 타격 시각
+    const later = new Map();  // 종류 → 바로 뒤에 본 타격 시각
+    drumHits.sort((a, b) => b.tick - a.tick);
+    for (const { note, hit, tick } of drumHits) {
+      const kind = metal.has(note.midi);
+      const seen = later.get(kind);
+      if (seen !== undefined && seen > note.start + 1e-4) next.set(kind, seen);
+      later.set(kind, note.start);
+      const limit = next.get(kind) ?? Infinity;
+      const gridTicks = ppq / 16; // 64분음표 한 칸
+      const end = toSec(tick + hit.len * gridTicks);
+      note.mabiPlay = [{ offset: 0, durationSec: Math.min(end, limit) - note.start, volume: hit.volume }];
+      if (hit.echo && end < limit - 1e-4) {
+        note.mabiPlay.push({ offset: end - note.start, durationSec: Math.min(toSec(tick + hit.len * 2 * gridTicks), limit) - end, volume: hit.echo });
+      }
+    }
+  }
+
   function songFromMidi(bytes, title, sourceLabel) {
     const midi = window.MabiMidiParser.parse(bytes, { type2Policy: "first-track" });
     if (midi.smpteDivision) throw new Error("SMPTE MIDI");
@@ -415,7 +438,7 @@
     // Player처럼 트랙·채널과 관계없이 실제 음색(Bank+Program, 드럼은 종류별)마다 한 파트로 묶는다.
     const groupOf = window.MabiMidi?.instrumentGroupOf;
     const groupIndex = new Map(), groups = [];
-    const notes = [];
+    const notes = [], drumHits = [];
     for (const n of midi.notes || []) {
       const info = groupOf ? groupOf(n) : null;
       const isDrum = n.channel === 9;
@@ -437,7 +460,12 @@
         preset: Number(target?.preset) || 0,
         ...(g.drum ? { drum: true } : {}),
       });
+      if (n.channel === 9) {
+        const hit = window.MabiMidi?.mabiDrumHit?.(n.midi, Number(n.effectiveVelocity ?? n.velocity) || 100);
+        if (hit) drumHits.push({ note: notes[notes.length - 1], hit, tick: n.startTick });
+      }
     }
+    addMabiDrumPlay(drumHits, toSec, midi.ppq || 480);
     // 처음 소리 나는 순서대로 파트 번호를 다시 매긴다.
     const order = groups.map((g, i) => ({ g, i })).sort((a, b) => a.g.first - b.g.first || a.g.channel - b.g.channel);
     const remap = new Map(order.map((o, idx) => [o.i, idx]));
@@ -710,8 +738,13 @@
     const list = [];
     for (const g of groups.values()) {
       const picked = stack?.banks?.length ? stack.pick({ targetPreset: g.preset }) : null;
-      if (picked?.soundBank && picked?.preset) { list.push(...SB.prepareNotes(context, picked.soundBank, picked.preset, g.notes)); continue; }
-      const p = findPreset(g.preset); if (p) list.push(...SB.prepareNotes(context, bank, p, g.notes));
+      // 드럼룰은 MobiBard 호환 사운드폰트(기본 음색 포함)에서만 쓰고, 그 밖의 사운드폰트는 원본대로 친다.
+      const own = picked?.soundBank && picked?.preset;
+      const notes = !own || picked.soundBank.isMobibardCompatible
+        ? g.notes.flatMap(n => (n.mabiPlay ? n.mabiPlay.map(h => ({ ...n, start: n.start + h.offset, durationSec: h.durationSec, volume: h.volume })) : [n]))
+        : g.notes;
+      if (own) { list.push(...SB.prepareNotes(context, picked.soundBank, picked.preset, notes)); continue; }
+      const p = findPreset(g.preset); if (p) list.push(...SB.prepareNotes(context, bank, p, notes));
     }
     list.sort((a, b) => a.start - b.start || a.part - b.part || a.midi - b.midi);
     list.forEach((n, i) => { n.id = i; });
