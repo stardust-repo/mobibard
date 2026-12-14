@@ -836,7 +836,9 @@
     for (const choice of instrumentGroups) {
       for (const sourceId of choice.sourceGroupIds || []) sourceToChoice.set(sourceId, choice.id);
     }
-    const partCount = clampInt(options.partCount ?? (Array.isArray(options.exportChannels) ? options.exportChannels.length : 3), 1, 6);
+    // 병렬 악보(Player 12채널) 메뉴얼은 12칸을 그대로 넘긴다(scoreSize 6: 0 · 6번 채널이 각 악보의 템포를 갖는다).
+    const partCount = clampInt(options.partCount ?? (Array.isArray(options.exportChannels) ? options.exportChannels.length : 3), 1, 12);
+    const manualScoreSize = clampInt(options.scoreSize ?? partCount, 1, 12);
     const exportChannels = normalizeExportChannels(options, partCount, instrumentGroups);
     const roles = exportChannels.map(ch => ch.role);
     const selectedSet = new Set(exportChannels.flatMap(ch => ch.selectedInstrumentGroups));
@@ -919,7 +921,7 @@
       slurStats[i] = slurTypes?.length && window.MabiAutoSlur && !v.some(n => n.isBeat) ? window.MabiAutoSlur.apply(v, slurTypes, { sustainBlocked: (first, curEnd, nextStart, nextEnd) => slurSustainBlocked(first, curEnd, nextStart, nextEnd, tempoGridEvents, channelSlurWindow[i]) }) : null;
     });
     const finalEndGrid = Math.max(maxEndGrid, ...voices.flatMap(v => v.map(n => n.endGrid || 0)), 0);
-    let parts = voices.map((v, i) => voiceToMml64(v, i === 0 ? tempoGridEvents : [], i === 0 ? finalEndGrid : 0, tempoGridEvents));
+    let parts = voices.map((v, i) => voiceToMml64(v, i % manualScoreSize === 0 ? tempoGridEvents : [], i % manualScoreSize === 0 ? finalEndGrid : 0, tempoGridEvents));
     // 채널별 볼륨 간소화: 전체를 같은 규칙으로 간소화한 뒤 켠 채널의 결과만 가져온다.
     if (exportChannels.some(ch => ch.volumeSimplify) && window.MabiOptimizer?.simplifyVolumesMml) {
       const simplified = window.MabiOptimizer.simplifyVolumesMml(`MML@${parts.join(",")};`, { partCount: Math.max(1, Math.min(6, parts.length)), maxDelta: 1 });
