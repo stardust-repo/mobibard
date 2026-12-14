@@ -684,6 +684,11 @@ html:lang(ja) .option-row-quantize-channel .quantize-options .segment, html:lang
   transition: opacity .18s ease, transform .18s ease;
   backdrop-filter: blur(10px);
 }
+.simple-toast[popover] {
+  inset: auto auto max(22px, env(safe-area-inset-bottom)) 50%;
+  margin: 0;
+  overflow: visible;
+}
 .simple-toast[hidden] {
   display: none !important;
 }

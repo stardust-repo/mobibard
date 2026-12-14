@@ -1011,7 +1011,7 @@
     const cymbalGroups = drums.filter(st => Number.isInteger(st.choice.drumMidi) && RECOMMEND_CYMBAL_DRUMS.has(st.choice.drumMidi));
     const drumGroups = drums.filter(st => !cymbalGroups.includes(st));
 
-    const total = clampInt(options.total ?? 6, 1, 6);
+    const total = clampInt(options.total ?? 6, 1, 12); // 병렬 악보는 A + B 채널 수
     const channels = Array.from({ length: total }, () => []);
     const cfgs = Array.from({ length: total }, (_, i) => options.channels?.[i] || {});
     const useCymbal = options.cymbal === true && cymbalGroups.length > 0;

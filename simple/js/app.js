@@ -838,19 +838,30 @@
   }
 
   let toastTimer = 0;
+  let toastHideTimer = 0;
 
   function showToast(message, tone = "info", duration = 1800) {
     const toast = els.toast || $("simpleToast");
     if (!toast || !message) return;
     clearTimeout(toastTimer);
+    window.clearTimeout(toastHideTimer);
     toast.textContent = String(message);
     toast.dataset.tone = tone;
     toast.hidden = false;
+    // showModal() 팝업(top layer) 위에 보이도록 토스트를 매번 top layer 맨 위로 올린다.
+    if (toast.showPopover) {
+      toast.popover = "manual";
+      if (toast.matches(":popover-open")) toast.hidePopover();
+      toast.showPopover();
+    }
     toast.classList.remove("is-visible");
     requestAnimationFrame(() => toast.classList.add("is-visible"));
     toastTimer = window.setTimeout(() => {
       toast.classList.remove("is-visible");
-      window.setTimeout(() => { toast.hidden = true; }, 180);
+      toastHideTimer = window.setTimeout(() => {
+        toast.hidden = true;
+        if (toast.matches("[popover]:popover-open")) toast.hidePopover();
+      }, 180);
     }, duration);
   }
 

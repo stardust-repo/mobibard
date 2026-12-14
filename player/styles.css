@@ -11184,6 +11184,38 @@ body:not(.wb-parallel-score) .score-b-slot {
   .player-ui .wb19-copy-pair > .copy-button { min-width: 52px !important; padding-inline: 9px !important; }
 }
 
-/* 병렬 악보 + 메뉴얼: 일괄 선택 채널 버튼은 A 줄 아래에 B 줄. "전체" 버튼은 두 줄을 차지한다. */
-body.wb-parallel-score .midi-bulk-channel-grid .midi-bulk-all-channel { grid-row: span 2; align-self: stretch; }
-body.wb-parallel-score .midi-bulk-channel-grid .midi-bulk-channel[data-midi-bulk-channel="6"] { grid-column: 2; }
+/* 병렬 악보 + 메뉴얼: 일괄 선택 채널 버튼은 A 줄 아래에 B 줄이고 "모두" 버튼도 줄마다 하나씩이다. */
+.midi-recommend-score { display: block; margin: 6px 0 4px; font-size: 11px; font-weight: 800; }
+
+/* 토스트는 popover로 최상위 레이어에 올려 모달 팝업 위에 보이게 한다. 브라우저 기본 popover 배치만 되돌린다. */
+.wb9-toast[popover] { inset: auto auto 28px 50%; margin: 0; overflow: visible; }
+@media (max-width: 900px) { .wb9-toast[popover] { bottom: 18px; } }
+
+/* 재생 줄: 1줄 = 재생 · 처음 · 반복 · 원본 + 오른쪽 음소거, 2줄 = 볼륨 · 배속 · 3D · 소리(왼쪽) */
+.player-ui .wb4-preview-block .transport-row { flex-direction: column; align-items: stretch; gap: 8px; }
+.player-ui .wb4-preview-block .transport-actions { width: 100%; }
+.player-ui .wb4-preview-block .quick-controls { width: 100%; justify-content: flex-start; }
+.player-ui .transport-actions > .wb9-playback-channels { display: inline-grid; grid-template-columns: repeat(7, 28px); margin-left: auto; }
+.player-ui .wb8-playback-channel.wb19-playback-all { --wb8-channel-color: var(--wb4-accent); }
+
+/* 반복: editor와 같은 ↻ 아이콘 토글(체크박스는 화면에서만 숨긴다) */
+.player-ui .loop-label.wb19-loop-toggle {
+  position: relative; display: inline-grid; place-items: center; flex: 0 0 auto;
+  width: 36px; min-width: 36px; height: 36px; gap: 0; overflow: visible;
+  border: 1px solid var(--wb4-line); border-radius: 8px; cursor: pointer; font-size: 18px;
+}
+.player-ui .loop-label.wb19-loop-toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.player-ui .wb19-loop-glyph { display: block; line-height: 1; transform: translateY(-1px); font-weight: 900; }
+.player-ui .loop-label.wb19-loop-toggle:has(input:checked) {
+  border-color: color-mix(in srgb, #ee9900 68%, transparent);
+  background: color-mix(in srgb, #ee9900 30%, transparent);
+  color: #ee9900;
+}
+.player-ui .loop-label.wb19-loop-toggle:has(input:focus-visible) { outline: 2px solid var(--wb4-accent); outline-offset: 2px; }
+@media (max-width: 620px) {
+  .player-ui .transport-actions > .wb9-playback-channels.is-mobile-transport { grid-template-columns: repeat(7, 24px); }
+}
+@media (max-width: 375px) {
+  .player-ui .transport-actions > .wb9-playback-channels.is-mobile-transport { grid-template-columns: repeat(7, 20px); }
+  .player-ui .loop-label.wb19-loop-toggle { width: 32px; min-width: 32px; height: 32px; }
+}

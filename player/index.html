@@ -26,9 +26,9 @@
 <link href="https://stardust-repo.github.io/mobibard/player/?lang=zh-CN" hreflang="zh-CN" rel="alternate"/>
 <link href="https://stardust-repo.github.io/mobibard/player/?lang=zh-TW" hreflang="zh-TW" rel="alternate"/>
 <link href="https://stardust-repo.github.io/mobibard/player/" hreflang="x-default" rel="alternate"/>
-<link href="styles.css?v=6.0.0&amp;rev=20261214-mode1" rel="stylesheet"/><link href="../plugins/common/site-navigation.css?v=20261120-rec1" rel="stylesheet"/><link href="../plugins/common/soundbank-stack.css?v=20261120-12" rel="stylesheet"/>
+<link href="styles.css?v=6.0.0&amp;rev=20261214-tp2" rel="stylesheet"/><link href="../plugins/common/site-navigation.css?v=20261120-rec1" rel="stylesheet"/><link href="../plugins/common/soundbank-stack.css?v=20261120-12" rel="stylesheet"/>
 <link href="../plugins/common/supported-files-ui.css?v=5.1.0&amp;rev=20260823-final25" rel="stylesheet"/>
-<link as="script" href="js/app.js?v=6.0.0&amp;rev=20261214-mode1" rel="preload"/>
+<link as="script" href="js/app.js?v=6.0.0&amp;rev=20261214-tp2" rel="preload"/>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("mobibard.player.theme")==="dark"?"dark":"light";}catch(_){document.documentElement.dataset.theme="light";}</script>
 <script>
 (() => {
@@ -174,7 +174,7 @@
 <div class="transport-actions">
 <button class="primary" id="playToggleBtn" type="button"><span aria-hidden="true" class="shared-transport-icon shared-icon-play"></span></button>
 <button class="compact soft-tool-button" data-i18n-title="ui.return_beginning" id="rewindBtn" title="" type="button"><span aria-hidden="true" class="shared-transport-icon shared-icon-first"></span></button>
-<label class="loop-label"><input id="loopPlayback" type="checkbox"/> <span data-i18n="play.loop"></span></label>
+<label class="loop-label wb19-loop-toggle" data-i18n-title="play.loop" title=""><input data-i18n-aria-label="play.loop" id="loopPlayback" type="checkbox"/><span aria-hidden="true" class="wb19-loop-glyph">↻</span></label>
 <span class="play-info" id="playInfo">00:00.00 / 00:00.00</span>
 </div>
 <div aria-label="" class="quick-controls" data-i18n-aria-label="vol.speed">
@@ -519,6 +519,7 @@
 <button aria-pressed="false" class="midi-part-chip midi-part-toggle part-3 midi-bulk-channel" data-i18n-title="part.harmony3" data-midi-bulk-channel="3" title="" type="button">3</button>
 <button aria-pressed="false" class="midi-part-chip midi-part-toggle part-4 midi-bulk-channel" data-i18n-title="part.harmony4" data-midi-bulk-channel="4" title="" type="button">4</button>
 <button aria-pressed="false" class="midi-part-chip midi-part-toggle part-5 midi-bulk-channel" data-i18n-title="part.harmony5" data-midi-bulk-channel="5" title="" type="button">5</button>
+<button aria-pressed="false" class="midi-part-chip midi-part-toggle midi-bulk-all-channel score-b-slot" data-i18n="ui.all" id="midiBulkAllBBtn" type="button"></button>
 <button aria-pressed="false" class="midi-part-chip midi-part-toggle part-0 midi-bulk-channel score-b-slot" data-i18n-title="part.b_melody" data-midi-bulk-channel="6" title="" type="button">B<span data-i18n="ui.mel"></span></button>
 <button aria-pressed="false" class="midi-part-chip midi-part-toggle part-1 midi-bulk-channel score-b-slot" data-i18n-title="part.b_harmony1" data-midi-bulk-channel="7" title="" type="button">B1</button>
 <button aria-pressed="false" class="midi-part-chip midi-part-toggle part-2 midi-bulk-channel score-b-slot" data-i18n-title="part.b_harmony2" data-midi-bulk-channel="8" title="" type="button">B2</button>
@@ -539,7 +540,17 @@
 <h3 data-i18n="midi.recommend_assign" id="midiRecommendTitle"></h3>
 <div class="midi-bulk-field-group">
 <span class="dialog-field" data-i18n="midi.recommend_total"></span>
+<span class="midi-recommend-score score-b-slot" data-i18n="arrange.score_a"></span>
 <div class="midi-recommend-seg" data-midi-recommend="total" role="group">
+<button aria-pressed="false" class="midi-recommend-opt" data-value="1" type="button">1</button>
+<button aria-pressed="false" class="midi-recommend-opt" data-value="2" type="button">2</button>
+<button aria-pressed="false" class="midi-recommend-opt" data-value="3" type="button">3</button>
+<button aria-pressed="false" class="midi-recommend-opt" data-value="4" type="button">4</button>
+<button aria-pressed="false" class="midi-recommend-opt" data-value="5" type="button">5</button>
+<button aria-pressed="false" class="midi-recommend-opt" data-value="6" type="button">6</button>
+</div>
+<span class="midi-recommend-score score-b-slot" data-i18n="arrange.score_b"></span>
+<div class="midi-recommend-seg score-b-slot" data-midi-recommend="totalB" role="group">
 <button aria-pressed="false" class="midi-recommend-opt" data-value="1" type="button">1</button>
 <button aria-pressed="false" class="midi-recommend-opt" data-value="2" type="button">2</button>
 <button aria-pressed="false" class="midi-recommend-opt" data-value="3" type="button">3</button>
@@ -571,8 +582,8 @@
 <script src="../plugins/common/site-navigation.js?v=20261209-beta1"></script><script src="../plugins/common/mml-midi.js?v=1.0.0"></script>
 <script src="../plugins/common/spatial-audio.js?v=1.2.0&amp;rev=20261201-sp14"></script><script src="../plugins/common/spatial-room.js?v=1.10.0&amp;rev=20261201-sp23"></script>
 <script src="../plugins/common/save-menu.js?v=1.0.1"></script>
-<script src="js/app.js?v=6.0.0&amp;rev=20261214-mode1"></script>
-<script src="js/language-manager.js?v=6.0.0&amp;rev=20261214-mode1"></script>
+<script src="js/app.js?v=6.0.0&amp;rev=20261214-tp2"></script>
+<script src="js/language-manager.js?v=6.0.0&amp;rev=20261214-tp2"></script>
 <script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261213-so1"></script>
 <script src="../plugins/common/note-timing.js?v=1.0.0&amp;rev=20261130-ovl2"></script>
 <script src="../plugins/formats/vendor/pako_inflate.min.js?v=2.1.0"></script>
@@ -594,7 +605,7 @@
 <script src="../plugins/formats/guitarpro/format-guitarpro.js?v=5.1.0&amp;rev=20260819-194500"></script>
 <script src="../plugins/formats/vocal/format-vocal.js?v=5.1.0"></script>
 <script src="../plugins/common/mml-arranger.js?v=2.0.0&amp;rev=20261210-sus3"></script>
-<script src="../plugins/common/mml-autoslur.js?v=1.0.0&amp;rev=20261210-sus3"></script><script src="../plugins/common/midi-to-mml.js?v=5.1.1&amp;rev=20261214-man12"></script>
+<script src="../plugins/common/mml-autoslur.js?v=1.0.0&amp;rev=20261210-sus3"></script><script src="../plugins/common/midi-to-mml.js?v=5.1.1&amp;rev=20261214-tp2"></script>
 <script src="../plugins/common/theater-link.js?v=1.0.0&amp;rev=20261130-th1"></script>
 <script src="../plugins/common/default-instrument-map.js?v=1.0.0&amp;rev=20261127-mobibard15"></script>
 <script src="js/mabinogi-instrument-map.js?v=5.1.0"></script>

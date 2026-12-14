@@ -2069,14 +2069,24 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       document.body.append(toast);
     }
     clearTimeout(state.toastTimer);
+    window.clearTimeout(state.toastHideTimer);
     toast.textContent = String(message || "");
     toast.dataset.tone = tone;
     toast.hidden = false;
+    // showModal() 팝업은 z-index보다 위(top layer)에 그려지므로, 토스트도 매번 top layer 맨 위로 다시 올린다.
+    if (toast.showPopover) {
+      toast.popover = "manual";
+      if (toast.matches(":popover-open")) toast.hidePopover();
+      toast.showPopover();
+    }
     toast.classList.remove("is-visible");
     requestAnimationFrame(() => toast.classList.add("is-visible"));
     state.toastTimer = window.setTimeout(() => {
       toast.classList.remove("is-visible");
-      window.setTimeout(() => { toast.hidden = true; }, 180);
+      state.toastHideTimer = window.setTimeout(() => {
+        toast.hidden = true;
+        if (toast.matches("[popover]:popover-open")) toast.hidePopover();
+      }, 180);
     }, duration);
   }
 
@@ -2631,6 +2641,9 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       const index = Math.max(0, Math.min(PART_SLOT_MAX - 1, Number(button.dataset.playbackChannelIndex) || 0));
       button.textContent = shortLabels[index];
       button.title = channelLabel(index);
+    });
+    document.querySelectorAll(".wb19-playback-all").forEach(button => {
+      button.textContent = localeText("ui.all", [], "All");
     });
     document.querySelectorAll(".wb9-target-channel").forEach((button, index) => {
       const normalized = Math.max(0, Math.min(PART_SLOT_MAX - 1, index));
@@ -4841,19 +4854,11 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
 
   function syncPlaybackChannelPlacement() {
     const channels = state.ui.playbackChannels;
-    const quickControls = state.ui.playbackQuickControls;
     const transportActions = state.ui.playbackTransportActions;
-    const speedWrap = state.ui.playbackSpeedWrap;
-    const volumeWrap = state.ui.playbackVolumeWrap;
-    if (!channels || !quickControls || !transportActions) return;
+    if (!channels || !transportActions) return;
+    // 음소거 버튼은 늘 재생 버튼 줄의 오른쪽에 두고, 볼륨 · 배속 · 3D · 소리는 다음 줄 왼쪽에 둔다.
+    if (channels.parentElement !== transportActions) transportActions.append(channels);
     const narrow = window.matchMedia?.("(max-width: 620px)")?.matches ?? window.innerWidth <= 620;
-    if (narrow) {
-      if (channels.parentElement !== transportActions) transportActions.append(channels);
-    } else if (channels.parentElement !== quickControls) {
-      if (volumeWrap?.parentElement === quickControls) quickControls.insertBefore(channels, volumeWrap);
-      else if (speedWrap?.parentElement === quickControls) quickControls.insertBefore(channels, speedWrap);
-      else quickControls.prepend(channels);
-    }
     channels.classList.toggle("is-mobile-transport", narrow);
   }
 
@@ -4897,6 +4902,16 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       const channels = el("div", "wb8-playback-channels wb9-playback-channels", { role: "group", "aria-label": t("playbackChannels") });
       const labels = channelShortLabels();
       for (let index = 0; index < PART_SLOT_MAX; index += 1) {
+        // 악보(채널 6개)마다 맨 앞에 "모두" 버튼: 그 악보 전체를 한 번에 음소거하거나 푼다.
+        if (index % 6 === 0) {
+          const score = index / 6;
+          channels.append(el("button", `wb8-playback-channel wb19-playback-all active${score ? " score-b-slot" : ""}`, {
+            type: "button",
+            text: localeText("ui.all", [], "All"),
+            "data-playback-all": score,
+            "aria-pressed": "true"
+          }));
+        }
         const button = el("button", `wb8-playback-channel wb8-playback-channel-${index} wb9-playback-channel active`, {
           type: "button",
           text: labels[index],
@@ -4912,9 +4927,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       state.ui.playbackTransportActions = transportActions;
       state.ui.playbackSpeedWrap = speedWrap;
       state.ui.playbackVolumeWrap = volumeWrap;
-      if (volumeWrap?.parentElement === quickControls) quickControls.insertBefore(channels, volumeWrap);
-      else if (speedWrap?.parentElement === quickControls) quickControls.insertBefore(channels, speedWrap);
-      else quickControls.prepend(channels);
+      transportActions?.append(channels);
     }
     if (quickControls && soundButton) {
       soundButton.classList.add("wb9-sound-button");
@@ -6019,11 +6032,17 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   const midiConvertSummary = $("midiConvertSummary");
   const midiBulkAssignDialog = $("midiBulkAssignDialog");
   const midiRecommendDialog = $("midiRecommendDialog");
-  const midiRecommendOptions = { total: 6, mainCount: 3, cymbal: 0, drum: 0 };
+  const midiRecommendOptions = { total: 6, totalB: 6, mainCount: 3, cymbal: 0, drum: 0 };
   const midiBulkChannelButtonsAll = Array.from(document.querySelectorAll(".midi-bulk-channel"));
   // 병렬 악보가 꺼져 있으면 악보 B(채널 7~12) 버튼은 숨기고 계산에서도 뺀다.
   const midiBulkChannelButtonsProxy = () => midiBulkChannelButtonsAll.filter(button => Number(button.dataset.midiBulkChannel) < partSlots());
   const midiBulkAllBtn = $("midiBulkAllBtn");
+  const midiBulkAllBBtn = $("midiBulkAllBBtn");
+  // "모두" 버튼은 악보(채널 6개 묶음)마다 하나씩이다.
+  const midiBulkAllButtons = () => [midiBulkAllBtn, midiBulkAllBBtn].map((button, score) => ({
+    button,
+    channels: midiBulkChannelButtonsProxy().filter(item => Math.floor(Number(item.dataset.midiBulkChannel) / 6) === score)
+  })).filter(entry => entry.button);
   const midiBulkInstrumentButtons = Array.from(document.querySelectorAll(".midi-bulk-instrument"));
   const midiBulkAllInstrumentBtn = $("midiBulkAllInstrumentBtn");
   const midiBulkSelectBtn = $("midiBulkSelectBtn");
@@ -6593,6 +6612,15 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         applyPartMuteStates(next);
       });
     }
+    for (const button of document.querySelectorAll("[data-playback-all]")) {
+      button.addEventListener("click", () => {
+        const start = Number(button.dataset.playbackAll) * 6;
+        const next = partMuteStates.slice();
+        const mute = next.slice(start, start + 6).every(muted => !muted);
+        next.fill(mute, start, start + 6);
+        applyPartMuteStates(next);
+      });
+    }
     for (const button of midiBulkChannelButtonsAll) {
       button.addEventListener("click", () => {
         const selected = button.getAttribute("aria-pressed") !== "true";
@@ -6600,11 +6628,12 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         updateMidiBulkAllButtonState();
       });
     }
-    midiBulkAllBtn?.addEventListener("click", () => {
-      const shouldSelectAll = !midiBulkChannelButtonsProxy().every(button => button.getAttribute("aria-pressed") === "true");
-      for (const button of midiBulkChannelButtonsProxy()) setMidiBulkChannelButtonState(button, shouldSelectAll);
+    [midiBulkAllBtn, midiBulkAllBBtn].forEach(allButton => allButton?.addEventListener("click", () => {
+      const channels = midiBulkAllButtons().find(entry => entry.button === allButton)?.channels || [];
+      const shouldSelectAll = !channels.every(button => button.getAttribute("aria-pressed") === "true");
+      for (const button of channels) setMidiBulkChannelButtonState(button, shouldSelectAll);
       updateMidiBulkAllButtonState();
-    });
+    }));
     for (const button of midiBulkInstrumentButtons) {
       button.addEventListener("click", () => {
         if (button.disabled) return;
@@ -9584,6 +9613,14 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       button.setAttribute("aria-pressed", audible ? "true" : "false");
       button.title = `${PART_LABELS[index]} · ${audible ? i18nText("player.play") : i18nText("snd.mute")}`;
     }
+    for (const button of document.querySelectorAll("[data-playback-all]")) {
+      const start = Number(button.dataset.playbackAll) * 6;
+      const audible = partMuteStates.slice(start, start + 6).every(muted => !muted);
+      button.classList.toggle("active", audible);
+      button.classList.toggle("muted", !audible);
+      button.setAttribute("aria-pressed", audible ? "true" : "false");
+      button.title = `${button.dataset.playbackAll === "1" ? "B " : ""}${button.textContent} · ${audible ? i18nText("player.play") : i18nText("snd.mute")}`;
+    }
     for (let i = 0; i < PART_SLOT_MAX; i++) {
       const tab = tabs.find(t => t.dataset.tab === `part${i}`);
       if (tab) tab.classList.toggle("muted", Boolean(partMuteStates[i]));
@@ -11610,10 +11647,10 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   function updateMidiBulkAllButtonState() {
-    if (!midiBulkAllBtn) return;
-    const allSelected = midiBulkChannelButtonsProxy().length > 0
-      && midiBulkChannelButtonsProxy().every(button => button.getAttribute("aria-pressed") === "true");
-    setMidiBulkChannelButtonState(midiBulkAllBtn, allSelected);
+    for (const { button: allButton, channels } of midiBulkAllButtons()) {
+      const allSelected = channels.length > 0 && channels.every(button => button.getAttribute("aria-pressed") === "true");
+      setMidiBulkChannelButtonState(allButton, allSelected);
+    }
   }
 
   function updateMidiBulkAllInstrumentButtonState() {
@@ -11730,16 +11767,20 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function applyMidiRecommendation() {
     if (!pendingMidiSettings || !pendingMidiImport?.bytes) { midiRecommendDialog?.close(); return; }
     const available = midiRecommendAvailability();
+    // 병렬 악보는 A · B를 한 합주로 보고 악기 파트를 나눈다. slots는 추천 결과 순서대로의 실제 채널 번호다.
+    const slots = Array.from({ length: midiRecommendOptions.total }, (_, i) => i);
+    if (partSlots() > 6) for (let i = 0; i < midiRecommendOptions.totalB; i += 1) slots.push(6 + i);
     let rec;
     try {
       rec = window.MabiMidi.recommendInstrumentAssignment(pendingMidiImport.bytes, {
-        total: midiRecommendOptions.total,
-        mainCount: normalizeArrangeSettings(pendingMidiSettings.arrange).mainCount,
+        total: slots.length,
+        // 메인 주자는 악보 A 안에서만 둔다. B 채널로 넘치지 않게 A 채널 수로 막는다.
+        mainCount: Math.min(midiRecommendOptions.total, normalizeArrangeSettings(pendingMidiSettings.arrange).mainCount),
         cymbal: Boolean(midiRecommendOptions.cymbal) && available.cymbal,
         drum: Boolean(midiRecommendOptions.drum) && available.drum,
-        channels: pendingMidiSettings.channels.map(channel => ({
-          role: channel.role,
-          overlapMergeMode: normalizeOverlapMergeMode(channel.overlapMergeMode ?? channel.overlapMerge)
+        channels: slots.map(index => pendingMidiSettings.channels[index]).map(channel => ({
+          role: channel?.role,
+          overlapMergeMode: normalizeOverlapMergeMode(channel?.overlapMergeMode ?? channel?.overlapMerge)
         }))
       });
     } catch (error) {
@@ -11750,7 +11791,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const byId = new Map(pendingMidiSettings.groups.map(group => [String(group.id), group.id]));
     pendingMidiSettings.channels.forEach((channel, index) => {
       channel.selectedInstrumentGroups.clear();
-      for (const id of rec.channels[index] || []) if (allowed.has(String(id))) channel.selectedInstrumentGroups.add(byId.get(String(id)));
+      for (const id of rec.channels[slots.indexOf(index)] || []) if (allowed.has(String(id))) channel.selectedInstrumentGroups.add(byId.get(String(id)));
     });
     midiRecommendDialog?.close();
     renderMidiRoleList();
