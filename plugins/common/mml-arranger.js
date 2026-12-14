@@ -448,7 +448,7 @@ function drumLine(drumNotes, typeMap, outPitch, density, G, div, metric, barOf) 
     const sc = .45 * w + .35 * metric(n.s) + .2 * n.v / 127;
     const o = hits.get(n.s);
     // src: 이 자리에서 친 원본 타악기 [GM 키, 세기] 목록(볼륨을 종류별로 정할 때 쓴다)
-    const src = o ? o.src.concat([[n.p, n.v]]) : [[n.p, n.v]];
+    const src = o ? o.src.concat([[n.p, n.v, n.len]]) : [[n.p, n.v, n.len]];
     if (!o || sc > o.sc) hits.set(n.s, { t: n.s, v: Math.max(n.v, o ? o.v : 0), sc, src });
     else o.src = src;
   }
@@ -497,7 +497,7 @@ function arrangeSource(src0, opt) {
     const f = GPB / gcdInt(src.div, GPB);
     src = Object.assign({}, src0, {
       div: src0.div * f,
-      notes: src0.notes.map(n => Object.assign({}, n, { s: n.s * f, e: n.e * f })),
+      notes: src0.notes.map(n => Object.assign({}, n, { s: n.s * f, e: n.e * f, len: n.len * f })),
       tempos: src0.tempos.map(([t, u]) => [t * f, u]),
       tsigs: (src0.tsigs || []).map(([t, a, b]) => [t * f, a, b]),
     });
@@ -538,7 +538,7 @@ function arrangeSource(src0, opt) {
     let a = q(n.s), b = q(n.e); if (b <= a) b = a + G;
     // n.fe: 판단용으로 줄이기 전의 원래 끝(MABI_MAX_SUSTAIN). 마지막 단계에서 다음 음 시작 전까지 이 길이로 되살린다.
     const ob = n.fe != null ? Math.max(b, q(n.fe)) : b;
-    qn.push({ s: a, e: b, p: n.p, v: n.v, ch: n.ch, oe: ob, dup: 1 });
+    qn.push({ s: a, e: b, p: n.p, v: n.v, ch: n.ch, oe: ob, dup: 1, len: n.len });
   }
   const drumNotes = qn.filter(n => n.ch === 9), pitched = qn.filter(n => n.ch !== 9);
 

@@ -436,8 +436,61 @@
     const velocityDb = Math.max(-10, Math.min(1.5, 20 * Math.log10(v / 100)));
     return clampInt(Math.round(DRUM_HIT_MAX * Math.pow(10, (kindDb + velocityDb) / 32)), 1, DRUM_HIT_MAX);
   }
+  // MABI_DRUM_STYLE: 마비노기 북 · 심벌 체계로 다시 해석한 타격 모양(options.drumStyle === "mabi").
+  // 북 · 심벌은 음높이가 소리를 바꾸지 않으므로 타악기 종류를 볼륨(v)과 길이(len, 64분음표 칸)로 나타낸다.
+  // v가 없으면 세기에 따라 V7~V9, echo는 32분음표 뒤에 한 번 더 치는 볼륨(오픈 하이햇).
+  const MABI_DRUM_RULES = (() => {
+    const table = {};
+    const set = (keys, rule) => keys.forEach(key => { table[key] = Object.freeze(rule); });
+    set([35, 36], { len: 8 });                        // 큰북: 8분
+    set([38, 40], { v: 12, len: 2 });                 // 스네어: 32분
+    set([37], { v: 9, len: 2 });                      // 사이드 스틱
+    set([39], { v: 10, len: 2 });                     // 클랩
+    set([50], { v: 13, len: 4 });                     // 하이 탐: 16분
+    set([48], { v: 11, len: 4 });                     // 미들 탐
+    set([41, 43, 45, 47], { v: 10, len: 4 });         // 로우미드 · 로우 · 플로어 탐
+    set([42], { len: 2 });                            // 클로즈 하이햇: 32분
+    set([44], { v: 7, len: 2 });                      // 페달 하이햇
+    set([46], { v: 9, len: 2, echo: 7 });             // 오픈 하이햇: 32분 두 번
+    set([49], { v: 10, len: 64 });                    // 크래시: 온음표(다음 타격까지)
+    set([51, 52, 53, 55, 57, 59], { v: 9, len: 4 });  // 라이드 · 보조 크래시: 16분
+    set([54, 56, 67, 68, 69, 80, 81], { v: 8, len: 2 });      // 금속 퍼커션
+    set([60, 61, 62, 63, 64, 65, 66, 78, 79], { v: 9, len: 4 }); // 가죽 퍼커션
+    return table;
+  })();
+  function mabiDrumHit(key, velocity) {
+    const rule = MABI_DRUM_RULES[Math.trunc(Number(key))];
+    if (!rule) return null;
+    const v = clampInt(Math.round(Number(velocity) || 0), 0, 127);
+    const volume = rule.v ? rule.v - (v < 45 ? 2 : 0) : (v <= 70 ? 7 : v <= 100 ? 8 : 9);
+    return { volume, len: rule.len, echo: rule.echo || 0 };
+  }
+  // 채널에 배치한 뒤 타격 길이를 준다. 같은 채널의 다음 음이 먼저 오면 거기서 끊는다.
+  function applyMabiDrumLengths(voice) {
+    const source = Array.from(voice || []);
+    if (!source.some(note => note.drumHit)) return voice;
+    voice.length = 0;
+    source.forEach((note, index) => {
+      const hit = note.drumHit;
+      if (!hit) { voice.push(note); return; }
+      const next = index + 1 < source.length ? source[index + 1].startGrid : Infinity;
+      const end = Math.min(note.startGrid + hit.len, next);
+      note.endGrid = end;
+      note.durGrid = end - note.startGrid;
+      voice.push(note);
+      const again = note.startGrid + hit.len;
+      if (hit.echo && again < next) {
+        const echoEnd = Math.min(again + hit.len, next);
+        voice.push({ ...note, id: `${note.id}-echo`, startGrid: again, endGrid: echoEnd, durGrid: echoEnd - again, velocity: hit.echo, slur: false, drumHit: null });
+      }
+    });
+    return voice;
+  }
   // 드럼 노트는 종류별 볼륨, 그 밖의 노트는 세기를 그대로 볼륨으로 바꾼다.
+  // drumHit: 마비노기식 재해석, drumRaw: 파일의 세기 그대로.
   function noteMmlVolume(note, velocity) {
+    if (note?.drumHit) return note.drumHit.volume;
+    if (note?.drumRaw) return midiVelocityToMmlVolume(velocity);
     return note?.isBeat ? drumHitVolume(note.midi, velocity) : midiVelocityToMmlVolume(velocity);
   }
 
@@ -766,12 +819,12 @@
     }
   }
   // 슬러 묶음이 첫 음 시작부터 지금 위치까지 3초에 닿았는가(닿았으면 다음 음을 &로 잇지 않는다)
-  // seconds: 슬러 탐색 시간(채널별, 0.5~3초). 없으면 3초. 음 길이 판단(배정용 3초)에는 쓰지 않고 슬러 판단에만 쓴다.
+  // seconds: 슬러 탐색 시간(채널별, 0.1~3초). 없으면 3초. 음 길이 판단(배정용 3초)에는 쓰지 않고 슬러 판단에만 쓴다.
   function slurWindowSeconds(seconds) {
     const max = maxSustainSeconds();
     const raw = Number(seconds);
     if (seconds == null || seconds === "" || !Number.isFinite(raw)) return max;
-    return Math.max(0.5, Math.min(max, Math.round(raw * 10) / 10));
+    return Math.max(0.1, Math.min(max, Math.round(raw * 10) / 10));
   }
   function normalizeChannelSlurWindowOption(list) {
     return Array.from({ length: Array.isArray(list) ? Math.max(6, Math.min(12, list.length)) : 12 }, (_, index) => slurWindowSeconds(Array.isArray(list) ? list[index] : list));
@@ -885,6 +938,24 @@
       })
       .filter(Boolean);
 
+    // 드럼 해석(Player): "mabi" = 마비노기식 북 · 심벌, "raw" = 파일의 길이 · 세기 그대로. 없으면 종류별 볼륨 표.
+    if (options.drumStyle === "mabi" || options.drumStyle === "raw") {
+      for (const note of rawNotes) {
+        if (note.channel !== 9) continue;
+        const hit = options.drumStyle === "mabi" ? mabiDrumHit(note.midi, note.midiVelocity) : null;
+        if (options.drumStyle === "raw") {
+          note.drumRaw = true;
+          note.velocity = midiVelocityToMmlVolume(note.midiVelocity);
+        } else if (hit) {
+          note.drumHit = hit;
+          note.velocity = hit.volume;
+          // 배치하는 동안은 32분으로 두어 타격끼리 자리를 뺏지 않게 한다(길이는 배치 뒤에 준다).
+          note.durGrid = 2;
+          note.endGrid = note.startGrid + 2;
+        }
+      }
+    }
+
     if (!rawNotes.length) throw new Error(tr("midi.err_selected_no_notes"));
     // MABI_MAX_SUSTAIN: 채널에 나눠 담는 동안만 3초를 넘는 음을 3초까지로 본다(그 뒤로는 다른 음이 그 자리를 쓸 수 있다).
     capGridNotesSustain(rawNotes, tempoGridEvents, gridStep);
@@ -917,6 +988,7 @@
       const division = cfg.quantizeDivision || channelQuantizeList[i] || globalDivision;
       const step = division === 16 ? 4 : division === 32 ? 2 : 1;
       if (step > gridStep) requantizeVoiceNotes(v, step);
+      applyMabiDrumLengths(v);
       const slurTypes = cfg.slurTypes?.length ? cfg.slurTypes : channelSlurList[i];
       slurStats[i] = slurTypes?.length && window.MabiAutoSlur && !v.some(n => n.isBeat) ? window.MabiAutoSlur.apply(v, slurTypes, { sustainBlocked: (first, curEnd, nextStart, nextEnd) => slurSustainBlocked(first, curEnd, nextStart, nextEnd, tempoGridEvents, channelSlurWindow[i]) }) : null;
     });
@@ -2058,7 +2130,8 @@
       // 드럼(10번 채널)은 나머지 주자 악기로 드럼 심벌/드럼 북을 고른 경우에만 엔진에 넘긴다.
       if (info.isBeat && !(useDrums && ch === 9)) continue;
       if (!(ch in progs) && ch !== 9) progs[ch] = normalizeProgram(n.program);
-      notes.push({ s: n.startTick, e: n.endTick, p: clampInt(n.midi, 0, 127), v: Math.max(1, playbackVelocity(n)), ch });
+      // len: 겹침 정리 전의 원본 길이(드럼을 파일 그대로 옮길 때 쓴다).
+      notes.push({ s: n.startTick, e: n.endTick, p: clampInt(n.midi, 0, 127), v: Math.max(1, playbackVelocity(n)), ch, len: n.endTick - n.startTick });
     }
     if (!notes.length) throw new Error(tr("midi.err_selected_no_notes"));
     notes.sort((a, b) => a.s - b.s || a.p - b.p);
@@ -2102,12 +2175,23 @@
     while (voiceInstIds.length < channelCount) voiceInstIds.push('piano');
     const voices = voiceChannels.map(c => c.notes.map(n => {
       const startGrid = quantizeGridValue(n.s / ticksPerGrid, gridStep, 0);
-      const endGrid = Math.max(startGrid + gridStep, quantizeGridValue(n.e / ticksPerGrid, gridStep, 0));
-      // 드럼 북 · 심벌 채널: 같은 자리에서 친 원본 타악기들 중 가장 큰 종류별 볼륨을 쓴다.
-      const velocity = Array.isArray(n.src) && n.src.length
-        ? Math.max(...n.src.map(([key, v]) => drumHitVolume(key, v)))
-        : midiVelocityToMmlVolume(n.v);
-      return { midi: fold(n.p), startGrid, endGrid, durGrid: endGrid - startGrid, velocity };
+      let endGrid = Math.max(startGrid + gridStep, quantizeGridValue(n.e / ticksPerGrid, gridStep, 0));
+      // 드럼 북 · 심벌 채널: 같은 자리에서 친 원본 타악기들 중 대표 타격 하나로 볼륨 · 길이를 정한다.
+      let velocity = midiVelocityToMmlVolume(n.v);
+      let drumHit = null;
+      if (Array.isArray(n.src) && n.src.length) {
+        if (options.drumStyle === "mabi") {
+          drumHit = n.src.map(([key, v]) => mabiDrumHit(key, v)).filter(Boolean)
+            .sort((a, b) => b.volume - a.volume || b.len - a.len)[0] || null;
+        }
+        if (drumHit) velocity = drumHit.volume;
+        else if (options.drumStyle === "raw") {
+          velocity = Math.max(...n.src.map(([, v]) => midiVelocityToMmlVolume(v)));
+          const length = Math.max(0, ...n.src.map(item => Number(item[2]) || 0)) * (result.div / ppq);
+          if (length > 0) endGrid = Math.max(startGrid + gridStep, quantizeGridValue((n.s + length) / ticksPerGrid, gridStep, 0));
+        } else velocity = Math.max(...n.src.map(([key, v]) => drumHitVolume(key, v)));
+      }
+      return { midi: fold(n.p), startGrid, endGrid, durGrid: endGrid - startGrid, velocity, drumHit };
     }).sort((a, b) => a.startGrid - b.startGrid));
     for (const voice of voices) for (let i = 1; i < voice.length; i++) {
       if (voice[i - 1].endGrid > voice[i].startGrid) { voice[i - 1].endGrid = voice[i].startGrid; voice[i - 1].durGrid = voice[i - 1].endGrid - voice[i - 1].startGrid; }
@@ -2138,6 +2222,7 @@
       const division = channelQuantizeList[i] || quantizeDivision;
       const step = division === 16 ? 4 : division === 32 ? 2 : 1;
       if (step > gridStep) requantizeVoiceNotes(voice, step);
+      applyMabiDrumLengths(voice);
     });
     const srcTicksPerGrid = ppq / 16;
     // alignStart: 모든 채널에서 가장 먼저 나는 음까지의 무음을 한꺼번에 걷는다(템포도 같은 만큼 당긴다).
@@ -2174,5 +2259,5 @@
     };
   }
 
-  window.MabiMidi = Object.freeze({ version: "5.1.0", drumHitVolume, instrumentGroupOf: getInstrumentGroupInfo, midiToMml, arrangeMidiToMml, analyzeMidi, buildMidiInstrumentPreview, buildMidiFilePreview, parseMidiFile, assignNotesToVoices, recommendInstrumentAssignment, applySmartAutoToGridNotes });
+  window.MabiMidi = Object.freeze({ version: "5.1.0", mabiDrumHit, drumHitVolume, instrumentGroupOf: getInstrumentGroupInfo, midiToMml, arrangeMidiToMml, analyzeMidi, buildMidiInstrumentPreview, buildMidiFilePreview, parseMidiFile, assignNotesToVoices, recommendInstrumentAssignment, applySmartAutoToGridNotes });
 })();

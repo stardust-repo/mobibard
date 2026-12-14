@@ -86,13 +86,13 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     volumeFixed: null,
     octaveDelta: 0,
     dynamicsStrength: "normal",
-    slurWindow: 1
+    slurWindow: 0.5
   });
 
-  // 슬러 탐색 시간(초): 슬러 묶음이 첫 음부터 이어질 수 있는 최대 길이. 0.5~3초, 0.1초 단위(마비노기 규칙의 3초가 최대). 기본 1초.
-  const SLUR_WINDOW_MIN = 0.5;
-  const SLUR_WINDOW_MAX = 3;
-  const SLUR_WINDOW_DEFAULT = 1;
+  // 슬러 탐색 시간(초): 슬러 묶음이 첫 음부터 이어질 수 있는 최대 길이. 0.1~2초, 0.1초 단위. 기본 0.5초.
+  const SLUR_WINDOW_MIN = 0.1;
+  const SLUR_WINDOW_MAX = 2;
+  const SLUR_WINDOW_DEFAULT = 0.5;
   function normalizeSlurWindow(value) {
     const raw = Number(value);
     if (value == null || value === "" || !Number.isFinite(raw)) return SLUR_WINDOW_DEFAULT;
@@ -163,6 +163,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       trim: { startSeconds: 0, endSeconds: null },
       tempo: { scale: 100, simplify: true },
       drumSimplify: true,
+      drumReinterpret: true,
       parallelScore: false,
       volumeSimplify: true,
       volumeSimplifyChannels: Array(12).fill(true),
@@ -1077,6 +1078,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
         simplify: saved.tempo?.simplify !== false
       },
       drumSimplify: saved.drumSimplify !== false,
+      drumReinterpret: saved.drumReinterpret !== false,
       parallelScore: saved.parallelScore === true,
       volumeSimplify: Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels.slice(0, PART_SLOT_MAX).some(Boolean) : saved.volumeSimplify === true,
       volumeSimplifyChannels: Array.from({ length: PART_SLOT_MAX }, (_, index) => Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels[index] === true : saved.volumeSimplify === true),
@@ -3276,11 +3278,15 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       };
       const drumCell = cell("drumSimplifyRow", "wb19-drum-cell");
       drumCell.body.append(state.ui.drumSimplifyButton);
+      // 드럼 재해석(마비노기식 북 · 심벌): MIDI를 연 상태에서만 보인다.
+      const styleCell = cell("drumReinterpretRow", "wb19-drum-style-cell");
+      styleCell.box.hidden = true;
+      styleCell.body.append(state.ui.drumReinterpretButton);
       // 배치 방식 버튼은 재생기 쪽(MIDI 설정)에서 채운다. MIDI 설정이 없으면 칸을 숨긴다.
       const modeCell = cell("arrangeModeRow", "wb19-mode-cell");
       modeCell.box.hidden = true;
       state.ui.instrumentDrumRow = el("div", "wb19-instrument-drum-row");
-      state.ui.instrumentDrumRow.append(drumCell.box, modeCell.box);
+      state.ui.instrumentDrumRow.append(drumCell.box, styleCell.box, modeCell.box);
     }
     state.ui.assignmentHost = el("div", "wb4-assignment-host wb6-assignment-host");
     state.ui.assignmentEmpty = wb6Text("noInstrumentSource", "wb4-assignment-empty wb6-assignment-empty");
@@ -5013,6 +5019,16 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     updateSimplifyButton(state.ui.drumSimplifyButton, state.options.drumSimplify, state.drumSimplifyCount, "drumSimplifyShort", "tempoCleanEnabledCount");
   }
 
+  function updateDrumReinterpretButton() {
+    const button = state.ui.drumReinterpretButton;
+    if (!button) return;
+    const on = state.options.drumReinterpret !== false;
+    button.replaceChildren(el("span", "wb9-simplify-title", { text: t(on ? "drumReinterpretOn" : "drumReinterpretOff") }));
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  window.MobibardPlayerDrumStyle = () => (state.options.drumReinterpret !== false ? "mabi" : "raw");
+
   function updateTempoCleanButton() {
     updateSimplifyButton(state.ui.tempoCleanButton, state.options.tempo.simplify, state.tempoCleanCount, "tempoCleanShort", "tempoCleanEnabledCount");
     syncVolumeSimplifyControls();
@@ -5106,6 +5122,18 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       queueApply();
     });
     updateDrumSimplifyButton();
+    // 드럼 재해석(기본 켬): 마비노기식 북 · 심벌의 길이 · 볼륨으로 변환한다. 끄면 MIDI 파일의 길이 · 세기 그대로.
+    state.ui.drumReinterpretButton = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button wb19-drum-style-button", {
+      type: "button"
+    });
+    state.ui.drumReinterpretButton.addEventListener("click", () => {
+      state.options.drumReinterpret = !state.options.drumReinterpret;
+      updateDrumReinterpretButton();
+      markPlayerEdited();
+      scheduleSessionPersist();
+      window.MobibardMidiEditor?.reconvert?.();
+    });
+    updateDrumReinterpretButton();
     // 드럼 간소화는 소리 › 악기 탭으로 옮겼다. 그 자리에는 병렬 악보(확장 채널, 기본 끔)를 둔다.
     state.ui.parallelScoreButton = el("button", "wb9-tempo-clean-button wb19-parallel-score-button", {
       type: "button",
@@ -5697,13 +5725,13 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const source = Array.isArray(list) ? list : [];
     return Array.from({ length: PART_SLOT_MAX }, (_, index) => AUTO_SLUR_TYPES.filter(id => Array.isArray(source[index]) && source[index].includes(id)));
   }
-  // 슬러 탐색 시간(채널별 초). 화면 쪽 값과 같은 규칙으로 0.5~3초, 기본 1초.
+  // 슬러 탐색 시간(채널별 초). 화면 쪽 값과 같은 규칙으로 0.1~2초, 기본 0.5초.
   function normalizeChannelSlurWindowList(list) {
     return Array.from({ length: PART_SLOT_MAX }, (_, index) => {
       const value = Array.isArray(list) ? list[index] : null;
       const raw = Number(value);
-      if (value == null || value === "" || !Number.isFinite(raw)) return 1;
-      return Math.max(0.5, Math.min(3, Math.round(raw * 10) / 10));
+      if (value == null || value === "" || !Number.isFinite(raw)) return 0.5;
+      return Math.max(0.1, Math.min(2, Math.round(raw * 10) / 10));
     });
   }
   function baseQuantizeOf(list) {
@@ -11370,6 +11398,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     if (!cell || !host) return;
     const available = Boolean(pendingMidiImport && pendingMidiSettings);
     cell.hidden = !available;
+    const styleCell = cell.parentElement?.querySelector(".wb19-drum-style-cell");
+    if (styleCell) styleCell.hidden = !available;
     cell.parentElement?.classList.toggle("has-mode-cell", available);
     if (!available) { host.replaceChildren(); return; }
     const current = normalizeArrangeSettings(pendingMidiSettings.arrange).manual ? "manual" : "auto";
@@ -12085,6 +12115,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       const exportChannels = getMidiExportChannelConfigs(settings);
       if (!exportChannels.some(channel => channel.selectedInstrumentGroups.length)) throw new Error(i18nText("mml.select_one"));
       return {
+        drumStyle: window.MobibardPlayerDrumStyle?.() || "mabi",
         manual: true,
         ...(isParallelScore() ? { scoreSize: 6 } : {}),
         // "자동" 노트 배치·노트 길이 보호는 신형 노트 분류기를 참고한다(공용 midiToMml의 smartAuto).
@@ -12103,6 +12134,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     if (!selectedInstrumentGroups.length) throw new Error(i18nText("arrange.include_none"));
     const arrange = normalizeArrangeSettings(settings.arrange);
     return {
+      drumStyle: window.MobibardPlayerDrumStyle?.() || "mabi",
       partCount: arrange.total,
       channelCount: arrange.total,
       mainCount: arrange.mainCount,
@@ -12641,6 +12673,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return JSON.stringify({
       source: `${pendingMidiImport.name || ""}|${pendingMidiImport.bytes?.byteLength || pendingMidiImport.bytes?.length || 0}`,
       quantize: Number(settings.quantizeDivision) === 32 ? 32 : 64,
+      drumStyle: window.MobibardPlayerDrumStyle?.() || "mabi",
       channelQuantize: normalizeChannelQuantizeList(settings.channelQuantize),
       channelSlur: normalizeChannelSlurList(settings.channelSlur),
       channelSlurWindow: normalizeChannelSlurWindowList(settings.channelSlurWindow),
@@ -16321,6 +16354,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   window.MobibardMidiEditor = {
     hasSource() { return Boolean(pendingMidiImport && pendingMidiSettings); },
+    // 확정된 악기 구성은 두고 다시 변환한다(드럼 재해석 켬/끔).
+    reconvert() { requestMidiConvert({ force: true, reason: "quantize" }); },
     isDirty() {
       // 악기 선택 확인은 채널/악기 배정 변경에만 사용한다. 양자화 변경은
       // 별도로 즉시 재계산되므로 여기의 dirty 상태에 포함하지 않는다.

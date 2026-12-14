@@ -66,7 +66,7 @@
   document.documentElement.setAttribute("data-i18n-pending", "");
   window.__MOBIBARD_I18N_FAILSAFE__ = setTimeout(() => document.documentElement.removeAttribute("data-i18n-pending"), 3000);
   try { if (!querySelected && !storedSelected) localStorage.setItem(PREF_KEY, selected); } catch (_) {}
-  const suffix = location.protocol === "file:" ? "" : "?v=6.0.0&rev=20261209-drm1";
+  const suffix = location.protocol === "file:" ? "" : "?v=6.0.0&rev=20261215-nm1";
   const writeLocale = (language) => document.write('<script src="locale/' + FILES[language] + suffix + '"></' + 'script>');
   writeLocale(DEFAULT_LANGUAGE);
   if (selected !== DEFAULT_LANGUAGE) writeLocale(selected);
@@ -564,6 +564,11 @@
       </div>
     </div>
     <div class="midi-import-settings" id="midiImportMidiControls">
+      <div class="midi-import-radio-group" role="radiogroup" aria-labelledby="midiImportDrumStyleLegend">
+        <span class="midi-import-setting-title" id="midiImportDrumStyleLegend" data-i18n="import.drum_style">드럼 변환</span>
+        <label class="midi-import-radio"><input type="radio" name="midiImportDrumStyle" value="raw"/><span data-i18n="import.drum_style_raw">원본</span></label>
+        <label class="midi-import-radio"><input type="radio" name="midiImportDrumStyle" value="mabi" checked/><span data-i18n="import.drum_style_mabi">마비노기식</span></label>
+      </div>
       <div class="midi-import-radio-group" role="radiogroup" aria-labelledby="midiImportQuantizeLegend">
         <span class="midi-import-setting-title" id="midiImportQuantizeLegend" data-i18n="import.note_min_length">노트 최소길이</span>
         <label class="midi-import-radio"><input type="radio" name="midiImportQuantize" value="64" checked/><span data-i18n="ui.1_64_quantize">64박 양자화</span></label>
@@ -844,11 +849,11 @@
 <script src="../plugins/common/spatial-audio.js?v=1.2.0&amp;rev=20261201-sp14"></script><script src="../plugins/common/spatial-room.js?v=1.10.0&amp;rev=20261201-sp23"></script>
 <script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261213-so1"></script>
 <script src="../plugins/common/note-timing.js?v=1.0.0&amp;rev=20261130-ovl2"></script>
-<script src="../plugins/common/split-search.js?v=1.0.0"></script><script src="../plugins/common/mml-optimizer.js?v=5.1.0&amp;rev=20261214-par1"></script>
+<script src="../plugins/common/split-search.js?v=1.0.0"></script><script src="../plugins/common/mml-optimizer.js?v=5.1.0&amp;rev=20261215-sl1"></script>
 <script src="../plugins/formats/vendor/pako_inflate.min.js?v=2.1.0"></script>
 <script src="../plugins/formats/midi/midi-parser.js?v=5.1.1&amp;rev=20261129-slur5"></script>
-<script src="../plugins/common/midi-to-mml.js?v=5.1.1&amp;rev=20261214-tp1"></script>
-<script src="../plugins/common/mml-arranger.js?v=2.0.0&amp;rev=20261210-sus3"></script>
+<script src="../plugins/common/midi-to-mml.js?v=5.1.1&amp;rev=20261215-sl1"></script>
+<script src="../plugins/common/mml-arranger.js?v=2.0.0&amp;rev=20261215-dr1"></script>
 <script src="../plugins/formats/notation/notation-utils.js?v=5.1.0"></script>
 <script src="../plugins/formats/music-format-core.js?v=5.1.1&amp;rev=20261129-slur5"></script>
 <script src="../plugins/formats/console-gm-normalizer.js?v=5.1.0&amp;rev=20260820-003400"></script>
@@ -896,7 +901,7 @@
 <script src="../plugins/google/firebase-analytics.js?v=5.1.0&amp;rev=20260907-i18n-ready1" type="module"></script>
 <script src="js/item-tree.js?rev=20261003-unified-tree-v1"></script>
 <script src="../plugins/ai/wave2midi/wave2midi.js?v=2.1.0&amp;rev=npu1"></script>
-<script src="app.js?v=6.0.0&amp;rev=20261213-so1"></script>
+<script src="app.js?v=6.0.0&amp;rev=20261215-nm1"></script>
 <script src="js/account-drive.js?v=6.0.0&amp;rev=20261130-spsync1" type="module"></script>
 </body>
 </html>

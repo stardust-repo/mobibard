@@ -15041,6 +15041,50 @@
     return source;
   }
 
+  function getMidiImportDrumStyle() {
+    return getCheckedRadioValue("midiImportDrumStyle") === "raw" ? "raw" : "mabi";
+  }
+
+  // 드럼 재해석(마비노기식 북 · 심벌): 타악기 종류마다 볼륨과 길이를 다시 정한다(공용 MabiMidi.mabiDrumHit).
+  // 북과 심벌은 따로 울리므로, 길이는 같은 쪽의 다음 타격에서만 끊는다.
+  function applyMabiDrumStyle(notes) {
+    const hitOf = window.MabiMidi?.mabiDrumHit;
+    if (!hitOf) return notes;
+    const metal = new Set(window.MobibardDefaultInstrumentMap?.metalNotes || []);
+    const onsets = new Map([[true, []], [false, []]]);
+    for (const note of notes) onsets.get(metal.has(note.pitch)).push(note.startBeat);
+    for (const list of onsets.values()) list.sort((a, b) => a - b);
+    const nextOnset = (list, beat) => {
+      let low = 0;
+      let high = list.length;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (list[mid] > beat + 1e-6) high = mid; else low = mid + 1;
+      }
+      return low < list.length ? list[low] : Infinity;
+    };
+    const timed = (note, start, end, volume) => ({
+      ...note,
+      startBeat: Number(start.toFixed(6)),
+      durationBeat: Number((end - start).toFixed(6)),
+      rawStartBeat: Number(start.toFixed(6)),
+      rawEndBeat: Number(end.toFixed(6)),
+      velocity: mmlVolumeToVelocity(volume),
+    });
+    const shaped = notes.flatMap((note) => {
+      const hit = hitOf(note.pitch, note.velocity);
+      if (!hit) return [note];
+      const next = nextOnset(onsets.get(metal.has(note.pitch)), note.startBeat);
+      const length = hit.len / 16; // 64분음표 칸 → 박
+      const result = [timed(note, note.startBeat, Math.min(note.startBeat + length, next), hit.volume)];
+      const again = note.startBeat + length;
+      if (hit.echo && again < next - 1e-6) result.push(timed(note, again, Math.min(again + length, next), hit.echo));
+      return result;
+    });
+    // 덧친 음이 끼어들 수 있으므로 시작 순서로 다시 놓고 번호를 새로 매긴다.
+    return shaped.sort((a, b) => a.startBeat - b.startBeat || a.pitch - b.pitch).map((note, index) => ({ ...note, id: index + 1 }));
+  }
+
   function parseMidiArrayBuffer(arrayBuffer, fileName = "", options = {}) {
     const quantizeDivision = Number(options.quantizeDivision) === 32 ? 32 : 64;
     const quantizeUnit = 4 / quantizeDivision;
@@ -15150,8 +15194,9 @@
     let mergedDuplicateCount = 0;
     const groups = Array.from(instruments.values())
       .map((instrument, index) => {
-        const notes = mergeMidiInstrumentNotes(instrument.rawNotes, { reevaluateVelocity: sourceType !== "audio-ai" });
-        mergedDuplicateCount += instrument.rawNotes.length - notes.length;
+        const merged = mergeMidiInstrumentNotes(instrument.rawNotes, { reevaluateVelocity: sourceType !== "audio-ai" });
+        mergedDuplicateCount += instrument.rawNotes.length - merged.length;
+        const notes = options.drumStyle === "mabi" && instrument.key === "drums" ? applyMabiDrumStyle(merged) : merged;
         const sourceTracks = Array.from(instrument.sourceTracks);
         const sourceTrackIndices = Array.from(instrument.sourceTrackIndices).sort((left, right) => left - right);
         const ports = Array.from(instrument.ports).sort((left, right) => left - right);
@@ -15614,7 +15659,7 @@
     stateBias: 0, drumThreshold: 0.13, noteGate: 0,
     decoderMode: "state", peakOnset: 0.25, peakFrame: 0.4, peakOffset: 0.5, peakMinFrames: 2, tempoError: 0,
     volume: "auto", volumeFixed: 12, tempo: "auto", tempoBpm: 120,
-    colorMode: "channel",
+    colorMode: "channel", drumStyle: "mabi",
   });
   let importOptionsScope = "guest";
   let importOptionsCurrent = { ...IMPORT_OPTION_DEFAULTS };
@@ -15655,6 +15700,7 @@
       tempo: pick(src.tempo, ["auto", "fixed"], d.tempo),
       tempoBpm: clamp(Math.round(Number(src.tempoBpm) || d.tempoBpm), 32, 255),
       colorMode: normalizeImportChannelColorMode(src.colorMode),
+      drumStyle: pick(src.drumStyle, ["mabi", "raw"], d.drumStyle),
       w2m: 2.1,
     };
   }
@@ -15679,6 +15725,7 @@
       tempo: getCheckedRadioValue("w2mTempo"),
       tempoBpm: elements.w2mTempoBpm?.value,
       colorMode: state.midiImport.colorMode,
+      drumStyle: getMidiImportDrumStyle(),
       w2m: 2.1,
     });
   }
@@ -15687,6 +15734,7 @@
     const o = normalizeImportOptions(options);
     setMidiImportQuantizeDivision(o.quantize);
     setMidiImportOverlapMode(o.overlap);
+    setCheckedRadioValue("midiImportDrumStyle", o.drumStyle);
     if (elements.midiImportLimitChannelsPerInstrument) elements.midiImportLimitChannelsPerInstrument.checked = o.limitOn;
     if (elements.midiImportChannelLimitInput) {
       elements.midiImportChannelLimitInput.value = String(o.limitCount);
@@ -15745,7 +15793,7 @@
       importOptionsCurrent = { ...readImportOptionsFromControls(), colorMode: state.midiImport.colorMode };
     }
     const selector = [
-      'input[name="midiImportQuantize"]', 'input[name="midiImportOverlap"]',
+      'input[name="midiImportQuantize"]', 'input[name="midiImportOverlap"]', 'input[name="midiImportDrumStyle"]',
       "#midiImportLimitChannelsPerInstrument", "#midiImportChannelLimitInput",
       "#w2mStateBias", "#w2mDrum", "#w2mNoteGate",
       'input[name="w2mMode"]', "#w2mPeakOnset", "#w2mPeakFrame", "#w2mPeakOffset", "#w2mPeakMin", "#w2mTempoError",
@@ -16305,6 +16353,7 @@
     const selectedBefore = new Set(state.midiImport.selectedGroupIds);
     const quantizeDivision = getMidiImportQuantizeDivision();
     const parsed = parseMidiArrayBuffer(state.midiImport.midiBuffer, state.midiImport.fileName, {
+      drumStyle: getMidiImportDrumStyle(),
       quantizeDivision,
       sourceType: state.midiImport.sourceType,
       sourceLabel: state.midiImport.sourceLabel,
@@ -16645,6 +16694,7 @@
       if (!result.notes.length) throw Object.assign(new Error("No notes"), { code: "no-notes" });
       const midiBuffer = toStandaloneArrayBuffer(result.midi);
       const preview = parseMidiArrayBuffer(midiBuffer, state.midiImport.fileName, {
+        drumStyle: getMidiImportDrumStyle(),
         quantizeDivision: getMidiImportQuantizeDivision(),
         sourceType: "audio-ai",
         sourceLabel,
@@ -16693,6 +16743,7 @@
       state.midiImport.sourceLabel = converted.sourceLabel;
       state.midiImport.midiBuffer = converted.midiBuffer;
       const preview = parseMidiArrayBuffer(converted.midiBuffer, converted.fileName, {
+        drumStyle: getMidiImportDrumStyle(),
         quantizeDivision: 64,
         sourceType: converted.sourceType,
         sourceLabel: converted.sourceLabel,
@@ -17973,6 +18024,7 @@
     try {
       const converted = await convertImportFileToMidiBuffer(file);
       const parsed = parseMidiArrayBuffer(converted.midiBuffer, converted.fileName, {
+        drumStyle: getMidiImportDrumStyle(),
         quantizeDivision: options.quantizeDivision,
         sourceType: converted.sourceType,
         sourceLabel: converted.sourceLabel,
@@ -38868,7 +38920,7 @@
         }
       }
     };
-    document.querySelectorAll('input[type="radio"][name="midiImportQuantize"]').forEach((input) => input.addEventListener("change", onQuantizeChange));
+    document.querySelectorAll('input[type="radio"][name="midiImportQuantize"], input[type="radio"][name="midiImportDrumStyle"]').forEach((input) => input.addEventListener("change", onQuantizeChange));
     elements.midiImportPreviewAllButton?.addEventListener("click", () => { void previewMidiImportGroups(null, "all"); });
     elements.midiImportSelectAllButton?.addEventListener("click", () => {
       if (elements.midiImportPanel) { setAllImportTreeChecked(true); return; }

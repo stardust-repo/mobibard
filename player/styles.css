@@ -11103,7 +11103,7 @@ body:not(.wb-parallel-score) .score-b-slot {
   margin: 10px 0 0;
   padding: 6px 10px;
 }
-.player-ui .wb19-instrument-drum-row.has-mode-cell { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.player-ui .wb19-instrument-drum-row.has-mode-cell { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); }
 .player-ui .wb19-top-cell { display: grid; gap: 6px; min-width: 0; }
 .player-ui .wb19-top-cell[hidden] { display: none !important; }
 .player-ui .wb19-top-cell-label {
@@ -11133,7 +11133,8 @@ body:not(.wb-parallel-score) .score-b-slot {
 .player-ui .wb19-mode-segmented .wb4-segment { min-height: 34px; font-size: 11px; font-weight: 800; }
 .player-ui .wb19-instrument-drum-row + .wb4-assignment-host { padding-top: 0 !important; }
 @media (max-width: 640px) {
-  .player-ui .wb19-instrument-drum-row.has-mode-cell { grid-template-columns: minmax(0, 1fr); }
+  .player-ui .wb19-instrument-drum-row.has-mode-cell { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .player-ui .wb19-instrument-drum-row.has-mode-cell .wb19-mode-cell { grid-column: 1 / -1; }
 }
 }
 

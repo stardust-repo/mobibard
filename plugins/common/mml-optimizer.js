@@ -78,7 +78,7 @@
     const parsedParts = sourceParts.map((part, index) => parsePart(part, index));
     const tempoMap = normalizeTempoEvents(parsedParts.flatMap(p => p.tempos));
     const startTempo = tempoMap[0]?.bpm || DEFAULT_TEMPO;
-    // options.maxSeconds: 슬러 탐색 시간(초, 0.5~3). 숫자 하나면 모든 채널, 배열이면 채널별. 없으면 MABI_MAX_SUSTAIN(3초).
+    // options.maxSeconds: 슬러 탐색 시간(초, 0.1~3). 숫자 하나면 모든 채널, 배열이면 채널별. 없으면 MABI_MAX_SUSTAIN(3초).
     const secondsFor = index => normalizeSlurWindowSeconds(Array.isArray(options.maxSeconds) ? options.maxSeconds[index] : options.maxSeconds);
     const brokenByPart = parsedParts.map((p, partIndex) => {
       if (!p.events.some(ev => ev.slurFromPrev)) return 0;
@@ -105,12 +105,12 @@
     return { mml: composeMml(outputParts, { preserveEmpty: true, partCount }), broken };
   }
 
-  // 슬러 탐색 시간(초): 0.5~3, 0.1초 단위. 값이 없거나 잘못되면 MABI_MAX_SUSTAIN(3초).
+  // 슬러 탐색 시간(초): 0.1~3, 0.1초 단위. 값이 없거나 잘못되면 MABI_MAX_SUSTAIN(3초).
   function normalizeSlurWindowSeconds(value) {
     const max = Number(window.MabiUtils?.MABI_MAX_SUSTAIN_SECONDS) || 3;
     const raw = Number(value);
     if (value == null || value === "" || !Number.isFinite(raw)) return max;
-    return Math.max(0.5, Math.min(max, Math.round(raw * 10) / 10));
+    return Math.max(0.1, Math.min(max, Math.round(raw * 10) / 10));
   }
 
   function normalizeGenerationStrength(value) {
