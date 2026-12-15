@@ -701,9 +701,26 @@
   const toW = (x, y, z) => tp(GM, x, y, z);
   const toWd = (x, y, z) => td(GM, x, y, z);
   const toB = w => { const d = sub(w, G_O); return [dot(d, G_U), dot(d, G_N), -dot(d, G_V)]; };
+  // 높은 프렛으로 갈수록 기타를 몸 쪽으로 당겨(넥이 가슴 쪽으로 돈다) 앞판을 연주자 쪽으로 젖힌다.
+  // 몸통 뒷면이 배에 닿는 곳을 축으로 돌리고, 위 상수(G_O · G_U · G_N · G_V · GM)를 그 자리에서 고쳐 쓴다.
+  const G_BASE = { O: G_O.slice(), U: G_U.slice(), N: G_N.slice(), V: G_V.slice() };
+  const G_PIVOT = tp(GM, 0.02, -0.045, 0);
+  const rotAxis = (v, k, a) => { const c = Math.cos(a), s = Math.sin(a), kv = dot(k, v), x = cross(k, v); return [v[0] * c + x[0] * s + k[0] * kv * (1 - c), v[1] * c + x[1] * s + k[1] * kv * (1 - c), v[2] * c + x[2] * s + k[2] * kv * (1 - c)]; };
+  // 앞판이 연주자(+z) 쪽으로 젖혀지는 돌림 방향
+  const G_TILT_SIGN = rotAxis(G_BASE.N, G_BASE.U, 0.1)[2] > G_BASE.N[2] ? 1 : -1;
+  const G_TILT = { yaw: 0.17, roll: 0.24 };
+  function setGuitarTilt(h) {
+    const yaw = G_TILT.yaw * h, roll = G_TILT.roll * h * G_TILT_SIGN;
+    const R = v => rotAxis(rotAxis(v, G_BASE.U, roll), [0, 1, 0], yaw);
+    const o = add(G_PIVOT, R(sub(G_BASE.O, G_PIVOT))), u = R(G_BASE.U), n = R(G_BASE.N), v = R(G_BASE.V);
+    for (let i = 0; i < 3; i++) { G_O[i] = o[i]; G_U[i] = u[i]; G_N[i] = n[i]; G_V[i] = v[i]; }
+    GM.set(basis(G_O, G_U, G_N, sc(G_V, -1)));
+  }
   // 몸
   const SHOULDER = [[-0.185, 1.405, 0.07], [0.185, 1.405, 0.07]];
   const ELBOW = [[-0.30, 1.10, -0.02], [0.33, 1.13, 0.05]];
+  // 높은 프렛에서 왼팔꿈치는 옆 · 앞으로 벌어져 팔이 둥글게 말린다
+  const ELBOW_HIGH = [-0.40, 1.07, -0.15];
 
   function create(gl, host = {}) {
     const mesh = compile(gl, MESH_VS, MESH_FS);
@@ -791,7 +808,7 @@
       // 스트랩: 위 혼 단추 → 왼쪽 어깨 → 등 → 몸통 끝 단추
       // (가슴에 붙여 지나가게 해 눈앞을 가리지 않는다)
       const a = toW(0.336, -0.022, -0.110), b = [-0.13, 1.30, -0.01], c = [-0.115, 1.415, 0.105], e = [0.10, 1.30, 0.205], f = [0.20, 1.05, 0.15], d = toW(-0.121, -0.022, 0.0);
-      for (const [p, q] of [[a, b], [b, c], [c, e], [e, f], [f, d]]) {
+      for (const [p, q] of [[b, c], [c, e], [e, f]]) {
         const dv = sub(q, p), L = Math.hypot(...dv), z = nrm(sc(dv, -1)), side = nrm(cross(z, [0, 0, 1])), y = nrm(cross(side, z)), x = cross(y, z);
         push("strap", roundedBox(0.044, 0.004, L, 0.0018, 1), chain(basis(lerp3(p, q, 0.5), x, y, z)));
       }
@@ -820,9 +837,11 @@
     for (const s of [-1, 1]) push("wall", [s * 13, -2, EDGE, -s, 0, 0, s * 13, -2, -24, -s, 0, 0, s * 13, 12, -24, -s, 0, 0, s * 13, -2, EDGE, -s, 0, 0, s * 13, 12, -24, -s, 0, 0, s * 13, 12, EDGE, -s, 0, 0]);
     for (const key of Object.keys(groups)) { statics.push({ g: upload(groups[key]), mat: MAT[key], model: I4() }); delete groups[key]; }
 
-    const crowdGroups = [], phoneGroups = [], exitSigns = [];
+    const crowdGroups = [], sticks = [], exitSigns = [];
+    // 응원봉 색(분홍 · 하늘 · 초록 · 노랑 · 보라 · 주황 · 빨강 · 파랑)
+    const STICK_COLORS = [[1.0, 0.18, 0.55], [0.15, 0.75, 1.0], [0.30, 1.0, 0.35], [1.0, 0.85, 0.18], [0.70, 0.30, 1.0], [1.0, 0.45, 0.10], [1.0, 0.12, 0.12], [0.20, 0.35, 1.0]];
     {
-      const people = [[], [], [], [], [], []], phones = [[], [], [], [], [], []];
+      const people = [[], [], [], [], [], []];
       const headG = capsule(0, 0.108, 0.108, 10, 4), torsoG = roundedBox(0.40, 0.58, 0.22, 0.11, 3, p => [p[0] * (p[1] > 0.12 ? 1 - (p[1] - 0.12) * 1.2 : 1), p[1], p[2]]), armG = capsule(0.55, 0.045, 0.040, 8, 2);
       let id = 0;
       for (let row = 0; row < 22; row++) {
@@ -839,25 +858,34 @@
           for (const v of xform(torsoG, tm)) L.push(v);
           for (const v of xform(headG, T(x + (hash1(id) - 0.5) * 0.03, base + hgt - 0.10, z))) L.push(v);
           const raised = hash1(id * 11.3);
-          if (raised < 0.13) {
+          if (raised < 0.20) {
             for (const s of [-1, 1]) {
-              if (raised < 0.06 && s > 0) continue;
+              if (raised < 0.10 && s > 0) continue;
               const sh = [x + s * 0.18 * sw, base + hgt - 0.30, z], tip = [x + s * (0.28 + hash1(id * s) * 0.12), base + hgt + 0.42, z + 0.06];
               const d = sub(tip, sh), len = Math.hypot(...d), zz = nrm(sc(d, -1)), yy = nrm(cross(zz, [1, 0, 0])), xx = cross(yy, zz);
               for (const v of xform(armG, chain(basis(sh, xx, yy, zz), S(1, 1, len / 0.55)))) L.push(v);
-              if (raised < 0.05 && s < 0) phones[k].push(...xform(quadXY(), chain(T(...add(tip, [0, 0.06, 0.02])), RZ((hash1(id) - 0.5) * 0.4), S(0.062, 0.115, 1))));
+              if (raised < 0.15 && s < 0) sticks.push({ p: add(tip, [0, 0.02, 0.01]), k, c: Math.floor(hash1(id * 13.7) * STICK_COLORS.length), lean: (hash1(id) - 0.5) * 0.5, delay: hash1(id * 17.9) * 0.03 });
             }
-          } else if (raised > 0.965) phones[k].push(...xform(quadXY(), chain(T(x + 0.10, base + hgt - 0.12, z + 0.25), RX(-0.3), S(0.062, 0.115, 1))));
+          } else if (raised > 0.93) sticks.push({ p: [x + 0.12, base + hgt - 0.20, z + 0.22], k, c: Math.floor(hash1(id * 13.7) * STICK_COLORS.length), lean: (hash1(id) - 0.5) * 0.6, delay: hash1(id * 17.9) * 0.03, low: true });
         }
       }
       people.forEach(L => crowdGroups.push(upload(L)));
-      phones.forEach(L => phoneGroups.push(L.length ? upload(L) : null));
+
       for (const s of [-1, 1]) exitSigns.push(T(s * 12.9, 3.2, -20));
     }
     const quad = upload(quadXY());
     const exitGeo = upload(roundedBox(0.04, 0.22, 0.55, 0.01, 1));
+    const stickGeo = upload(capsule(1, 0.020, 0.020, 8, 3)), stickGripGeo = upload(capsule(1, 0.024, 0.024, 8, 2));
     // 줄(소리 나는 부분은 매 프레임 떨림에 따라 그린다): 줄 하나는 길이 1, 굵기 1인 상자를 늘려 쓴다.
     const unitBox = upload(roundedBox(1, 1, 1, 0.45, 1));
+    const strapGeo = upload(roundedBox(0.044, 0.004, 1, 0.0018, 1));
+    // 스트랩 양 끝(기타 단추에 걸린 칸)은 기타가 기울면 따라가야 하므로 매번 그린다.
+    function strapEnds(out) {
+      for (const [p, q] of [[toW(0.336, -0.022, -0.110), [-0.13, 1.30, -0.01]], [[0.20, 1.05, 0.15], toW(-0.121, -0.022, 0.0)]]) {
+        const dv = sub(q, p), L = Math.hypot(...dv), z = nrm(sc(dv, -1)), side = nrm(cross(z, [0, 0, 1])), y = nrm(cross(side, z)), x = cross(y, z);
+        drawItem(strapGeo, chain(basis(lerp3(p, q, 0.5), x, y, z), S(1, 1, L)), MAT.strap);
+      }
+    }
     const pickGeo = upload((() => {
       const P = spline([[0, -0.0145], [0.0115, 0.002], [0.0095, 0.0120], [0, 0.0145], [-0.0095, 0.0120], [-0.0115, 0.002]], 5);
       return [...capPoly(P, 0.0006, true), ...capPoly(P, -0.0006, false), ...wallPoly(P, -0.0006, 0.0006, true)];
@@ -950,6 +978,12 @@
 
     // ---- 시간 → 손 위치 · 손가락 · 피크 · 줄 ----
     const lastAt = (list, t, key = "start") => { let a = 0, b = list.length - 1, j = -1; while (a <= b) { const m = (a + b) >> 1; if (list[m][key] <= t) { j = m; a = m + 1; } else b = m - 1; } return j; };
+    // 기타 기울임 정도: 손 자리가 7프렛 → 16프렛으로 갈수록 0 → 1. 조금 앞서(0.3초) 미리 기울인다.
+    function tiltAt(t) {
+      const p = Math.max(poseAt(t).p, poseAt(t + 0.3).p);
+      const u = clamp((p - 7) / 9, 0, 1);
+      return u * u * (3 - 2 * u);
+    }
     function poseAt(t) {
       const P = plan.poses;
       const a = Math.max(0, lastAt(P, t, "moveStart"));
@@ -1030,11 +1064,43 @@
     // ---- 손 만들기(1인칭 피아니스트와 같은 손 모델; 손 틀 M과 손끝 목표만 다르다) ----
     // h: 0 왼손(누르는 손), 1 오른손(피크). M: 세상 좌표 손 틀. targets[f] = { E, w(0~1 누르는 정도), press }
     let dbgErr = null;
+    // 점이 몸통 윤곽(B의 x · z) 안에 있는가
+    function inBody(x, z) {
+      let inside = false;
+      for (let i = 0, j = body.length - 1; i < body.length; j = i++) {
+        const [xi, zi] = body[i], [xj, zj] = body[j];
+        if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+      }
+      return inside;
+    }
+    const ARM_R = 0.040;   // 팔뚝(소매) 반지름 + 여유
+    function forearmClearOfBody(wrist, dir) {
+      const front = toWd(0, 1, 0);
+      // 몸통 판(앞면 y = 0, 뒷면 y = -0.045)을 지나는 팔뚝 점을 가까운 쪽 면 밖으로 내보낸다.
+      // 손목은 손가락이 정하므로 팔꿈치만 움직인다(팔뚝이 넥 뒤 · 몸통 뒤로 돌아 들어가는 모양).
+      let side = 0;
+      for (let it = 0; it < 8; it++) {
+        const elbowP = add(wrist, sc(dir, FOREARM));
+        let need = 0;
+        for (let k = 2; k <= 14; k++) {
+          const u = k / 14, q = toB(lerp3(wrist, elbowP, u));
+          if (q[1] > ARM_R || q[1] < -0.045 - ARM_R || !inBody(q[0], q[2])) continue;
+          if (!side) side = q[1] > -0.0225 ? 1 : -1;
+          const d = side > 0 ? ARM_R + 0.004 - q[1] : q[1] + 0.045 + ARM_R + 0.004;
+          need = Math.max(need, d / u);
+        }
+        if (need < 0.002) break;
+        dir = nrm(add(sc(dir, FOREARM), sc(front, side * need)));
+      }
+      return dir;
+    }
     function handMesh(h, M, elbow, targets, thumbE, out, opts = {}) {
       const sx = h ? 1 : -1, HG = handGeo[h];
       const up = nrm(td(M, 0, 1, 0)), fwd = nrm(td(M, 0, 0, -1)), side = nrm(td(M, 1, 0, 0));
       const wristP0 = tp(M, 0, 0, 0);
-      const dir = nrm(sub(elbow, wristP0));
+      let dir = nrm(sub(elbow, wristP0));
+      // 왼팔: 높은 프렛(몸통 가까이)에서는 팔뚝이 몸통을 지나간다. 몸통 앞면(B y = 0) 위로 띄워 팔을 앞으로 내민다.
+      if (h === 0) dir = forearmClearOfBody(wristP0, dir);
       // 팔: 팔꿈치 → 손목 → 손바닥을 한 덩어리 피부로, 소매는 팔꿈치 쪽에
       {
         const z = dir, y0 = nrm(sub([0, 1, 0], sc(z, z[1]))), x0 = cross(y0, z);
@@ -1177,7 +1243,7 @@
       const M = reachFrame(R, origin, -1, reach);
       // 엄지: 넥 뒤, 손 자리 가운데쯤
       const thumbE = toW(palmX + 0.006, NECK_BACK - 0.0105, 0.010);
-      const elbow = ELBOW[0];
+      const elbow = lerp3(ELBOW[0], ELBOW_HIGH, tiltAt(t));
       handMesh(0, M, elbow, targets, thumbE, out, { k: 0.66, aMin: TUNE.aMin });
       return { palm: toW(palmX, 0, 0) };
     }
@@ -1241,6 +1307,19 @@
       return chain(GM, T(...lerp3(a, b, 0.5)), RY(ang), RZ(tilt), S(len, r * 2, Math.max(r * 2, wz)));
     }
     // 관객 반응: 덩어리 시작마다 크기만큼 '들썩임'을 쌓고 천천히 가라앉힌다.
+    // 응원봉 흔들기: 마지막 센 박(덩어리 크기 · 세기)에서 0.04초 만에 앞으로 젖히고 0.3초쯤에 걸쳐 돌아온다.
+    function stickSnap(t) {
+      const O = plan.onsets;
+      let a = 0, b = O.length;
+      while (a < b) { const m = (a + b) >> 1; if (O[m][0] <= t) a = m + 1; else b = m; }
+      for (let i = a - 1; i >= 0 && t - O[i][0] < 0.6; i--) {
+        const strength = Math.min(1, O[i][1] / 3 + 0.3) * O[i][2];
+        if (strength < 0.35) continue;
+        const age = t - O[i][0];
+        return strength * (age < 0.04 ? age / 0.04 : Math.exp(-(age - 0.04) * 9));
+      }
+      return 0;
+    }
     function crowdPulse(t) {
       const O = plan.onsets;
       let a = 0, b = O.length;
@@ -1255,6 +1334,8 @@
       const dbgT = typeof window !== "undefined" ? window.__guitaristDebugTime : null;
       const t = typeof dbgT === "number" ? dbgT : time, dt = Math.max(0, Math.min(0.1, realDt || 0.016));
       dbgErr = typeof window !== "undefined" && window.__guitaristDebug ? [] : null;
+      const tilt = tiltAt(t);
+      setGuitarTilt(tilt);
       const pk = pickAt(t);
       const items = [];
       const L = leftHand(t, items);
@@ -1324,17 +1405,24 @@
       gl.uniform3f(U("uAmbUp"), 0.012, 0.011, 0.018); gl.uniform3f(U("uAmbDn"), 0.004, 0.003, 0.005);
       gl.uniform3fv(U("uFogC"), fog); gl.uniform1f(U("uFogD"), 0.035);
       for (const s of statics) drawItem(s.g, s.model, s.mat);
+      strapEnds();
       // 관객(무리마다 따로 들썩인다)
       crowdGroups.forEach((g, k) => {
         const ph = k * 1.7, b = pulse.hit * 0.035 * (0.5 + 0.5 * Math.sin(ph + now * 0.7)) + Math.sin(now * (1.1 + k * 0.13) + ph) * 0.012;
         drawItem(g, T(0, b, 0), MAT.crowd);
       });
-      phoneGroups.forEach((g, k) => {
-        if (!g) return;
-        const ph = k * 1.7, b = pulse.hit * 0.035 * (0.5 + 0.5 * Math.sin(ph + now * 0.7)) + Math.sin(now * (1.1 + k * 0.13) + ph) * 0.012;
-        const flick = 0.85 + 0.15 * Math.sin(now * 3 + k);
-        drawItem(g, T(0, b, 0), MAT.glow, [0.55 * flick, 0.65 * flick, 0.85 * flick]);
-      });
+      // 응원봉: 센 박마다 앞(무대 쪽)으로 순간 '탁' 흔들고 돌아온다. 무리마다 · 사람마다 조금씩 늦게.
+      for (const st of sticks) {
+        const k = st.k, ph = k * 1.7, b = pulse.hit * 0.035 * (0.5 + 0.5 * Math.sin(ph + now * 0.7)) + Math.sin(now * (1.1 + k * 0.13) + ph) * 0.012;
+        const snap = stickSnap(t - k * 0.008 - st.delay);
+        const a = snap * (st.low ? 0.7 : 1.05) + Math.sin(now * 1.3 + k + st.lean * 5) * 0.06;
+        const dir = nrm([Math.sin(st.lean) * Math.cos(a), Math.cos(st.lean) * Math.cos(a), Math.sin(a)]);
+        const len = 0.36, zz = sc(dir, -1), yy = nrm(cross(zz, [1, 0, 0])), xx = cross(yy, zz);
+        const grip = add(st.p, [0, b, 0]);
+        const c = STICK_COLORS[st.c], I = 1.5 + 0.9 * snap;
+        drawItem(stickGeo, basis(grip, xx, yy, sc(zz, len)), MAT.glow, [c[0] * I, c[1] * I, c[2] * I]);
+        drawItem(stickGripGeo, basis(grip, xx, yy, sc(zz, -0.09)), MAT.crowd);
+      }
       for (const m of exitSigns) drawItem(exitGeo, m, MAT.glow, [0.02, 0.45, 0.12]);
       // 무대 앞 가장자리 띠 조명
       drawItem(unitBox, chain(T(0, -0.03, -2.325), S(14, 0.012, 0.012)), MAT.glow, [0.45 * (0.6 + 0.4 * pulse.hit), 0.20, 0.06]);
