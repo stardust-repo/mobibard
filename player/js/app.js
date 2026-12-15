@@ -3271,41 +3271,34 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       pendingActions.append(state.ui.instrumentApplyButton);
     }
     state.ui.instrumentApplyBar.append(pendingText, pendingActions);
-    // 드럼 간소화(노트 › 트랙에서 옮겨 옴): 바로 적용된다.
+    // 악기 탭 맨 위: 아래 메뉴(사용할 채널 수 등)와 같은 모양으로 한 줄씩 — 왼쪽 제목, 오른쪽 버튼(이름은 버튼 안에)
+    //   배치 방식(자동 정리 · 메뉴얼) → 드럼(간소화 · 변환) → 연주 효과(피치벤드 · 슬러 · 에코 · 코러스)
     if (state.ui.drumSimplifyButton) {
-      // 맨 위 한 줄을 반씩 나눠 쓴다: 왼쪽 드럼 간소화, 오른쪽 배치 방식(자동 정리 · 메뉴얼).
-      // 칸마다 이름표를 위에 두어(노트 › 트랙과 같은 2칸 모양) 서로 다른 설정으로 읽히게 한다.
-      const cell = (labelKey, extraClass = "") => {
-        const box = el("div", `wb19-top-cell ${extraClass}`.trim());
-        const label = keyedText(labelKey, "wb19-top-cell-label", "strong");
-        const body = el("div", "wb19-top-cell-body");
-        box.append(label, body);
+      const optionRow = (titleKey, extraClass = "") => {
+        const box = el("div", `wb19-option-row ${extraClass}`.trim());
+        const title = keyedText(titleKey, "wb19-effects-title", "strong");
+        const body = el("div", "wb19-top-cell-body wb19-option-buttons");
+        box.append(title, body);
         return { box, body };
       };
-      const drumCell = cell("drumSimplifyRow", "wb19-drum-cell");
-      drumCell.body.append(state.ui.drumSimplifyButton);
+      // 배치 방식 버튼은 재생기 쪽(MIDI 설정)에서 채운다. MIDI 설정이 없으면 줄을 숨긴다.
+      const modeRow = optionRow("arrangeModeRow", "wb19-mode-cell");
+      modeRow.box.hidden = true;
+      const drumRow = optionRow("drumOptionsTitle", "wb19-drum-cell");
       // 드럼 재해석(마비노기식 북 · 심벌): MIDI를 연 상태에서만 보인다.
-      const styleCell = cell("drumReinterpretRow", "wb19-drum-style-cell");
-      styleCell.box.hidden = true;
-      styleCell.body.append(state.ui.drumReinterpretButton);
-      // 연주 표현(페달 · 벤드): 드럼 변환과 같이 MIDI를 연 상태에서만 보인다.
-      const perfCell = cell("midiPerformanceRow", "wb19-drum-style-cell wb19-performance-cell");
-      perfCell.box.hidden = true;
-      perfCell.body.append(state.ui.midiPerformanceButton);
-      // 효과 채널(에코 · 코러스): MIDI를 연 상태에서만 보인다.
-      const echoCell = cell("effectEchoRow", "wb19-drum-style-cell wb19-effect-cell");
-      echoCell.box.hidden = true;
-      echoCell.body.append(state.ui.effectEchoButton);
-      const chorusCell = cell("effectChorusRow", "wb19-drum-style-cell wb19-effect-cell");
-      chorusCell.box.hidden = true;
-      chorusCell.body.append(state.ui.effectChorusButton);
-      // 배치 방식 버튼은 재생기 쪽(MIDI 설정)에서 채운다. MIDI 설정이 없으면 칸을 숨긴다.
-      const modeCell = cell("arrangeModeRow", "wb19-mode-cell");
-      modeCell.box.hidden = true;
+      const styleWrap = el("div", "wb19-drum-style-cell");
+      styleWrap.hidden = true;
+      styleWrap.append(state.ui.drumReinterpretButton);
+      drumRow.body.append(state.ui.drumSimplifyButton, styleWrap);
       state.ui.instrumentDrumRow = el("div", "wb19-instrument-drum-row");
-      // 편집 옵션: 드럼 간소화 · 드럼 변환 · 연주 표현 · 에코 · 코러스 · 배치 방식(메뉴얼, 맨 끝)
-      const rowTitle = keyedText("editOptionsTitle", "wb19-edit-options-title", "strong");
-      state.ui.instrumentDrumRow.append(rowTitle, drumCell.box, styleCell.box, perfCell.box, echoCell.box, chorusCell.box, modeCell.box);
+      state.ui.instrumentDrumRow.append(modeRow.box, drumRow.box);
+      // 연주 효과: MIDI를 연 상태에서만 보인다.
+      const effectsRow = optionRow("performanceEffectsTitle", "wb19-effects-row");
+      effectsRow.box.hidden = true;
+      effectsRow.body.classList.add("wb19-effects-buttons");
+      effectsRow.body.classList.remove("wb19-top-cell-body");
+      effectsRow.body.append(state.ui.midiPerformanceButton, state.ui.effectEchoButton, state.ui.effectChorusButton);
+      state.ui.instrumentEffectsRow = effectsRow.box;
     }
     state.ui.assignmentHost = el("div", "wb4-assignment-host wb6-assignment-host");
     state.ui.assignmentEmpty = wb6Text("noInstrumentSource", "wb4-assignment-empty wb6-assignment-empty");
@@ -3313,6 +3306,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     state.ui.assignmentHost.append(state.ui.assignmentEmpty);
     panel.append(state.ui.instrumentApplyBar);
     if (state.ui.instrumentDrumRow) panel.append(state.ui.instrumentDrumRow);
+    if (state.ui.instrumentEffectsRow) panel.append(state.ui.instrumentEffectsRow);
     panel.append(state.ui.assignmentHost);
     return panel;
   }
@@ -5035,14 +5029,17 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
   });
 
   function updateDrumSimplifyButton() {
-    updateSimplifyButton(state.ui.drumSimplifyButton, state.options.drumSimplify, state.drumSimplifyCount, "drumSimplifyShort", "tempoCleanEnabledCount");
+    // 이름(간소화 — 줄 제목이 '드럼')을 버튼 안에, 상태는 "옥타브 n개 삭제" · "끔"
+    updateSimplifyButton(state.ui.drumSimplifyButton, state.options.drumSimplify, state.drumSimplifyCount, "drumSimplifyButton", "tempoCleanEnabledCount");
+    const status = state.ui.drumSimplifyButton?.querySelector(".wb9-simplify-status");
+    if (status && state.options.drumSimplify) status.textContent = `${t("drumSimplifyShort")} ${status.textContent}`;
   }
 
   function updateDrumReinterpretButton() {
     const button = state.ui.drumReinterpretButton;
     if (!button) return;
     const on = state.options.drumReinterpret !== false;
-    button.replaceChildren(el("span", "wb9-simplify-title", { text: t(on ? "drumReinterpretOn" : "drumReinterpretOff") }));
+    button.replaceChildren(el("span", "wb9-simplify-title", { text: t("drumReinterpretButton") }), el("span", "wb9-simplify-status", { text: t(on ? "drumReinterpretOn" : "drumReinterpretOff") }));
     button.classList.toggle("active", on);
     button.setAttribute("aria-pressed", on ? "true" : "false");
   }
@@ -5050,27 +5047,25 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
 
   // 벤드 표현(기본 켬): 피치벤드 · 포르타멘토 · 모노 모드를 슬러로 옮긴다. 페달(서스테인 등)은 옵션과 관계없이 늘 반영한다.
   function updateMidiPerformanceButton() {
-    const button = state.ui.midiPerformanceButton;
-    if (!button) return;
-    const on = state.options.midiPerformance !== false;
-    button.replaceChildren(el("span", "wb9-simplify-title", { text: t(on ? "midiPerformanceOn" : "midiPerformanceOff") }));
-    button.classList.toggle("active", on);
-    button.setAttribute("aria-pressed", on ? "true" : "false");
-    button.title = t("midiPerformanceHint");
+    updateEffectButton(state.ui.midiPerformanceButton, state.options.midiPerformance !== false, "midiPerformanceRow", "midiPerformanceHint");
   }
   window.MobibardPlayerPerformance = () => state.options.midiPerformance !== false;
 
   // 효과 채널(에코 · 코러스, 기본 적용 안 함): 멜로디를 빈 채널에 다시 깔아 울림 · 두께를 더한다.
-  function updateEffectButton(button, on, hintKey) {
+  // 연주 효과 버튼: 이름(슬러 · 에코 · 코러스)과 상태(적용 · 적용 안 함)를 버튼 안에 함께 쓴다.
+  function updateEffectButton(button, on, nameKey, hintKey) {
     if (!button) return;
-    button.replaceChildren(el("span", "wb9-simplify-title", { text: t(on ? "effectOn" : "effectOff") }));
+    button.replaceChildren(
+      el("span", "wb9-simplify-title", { text: t(nameKey) }),
+      el("span", "wb9-simplify-status", { text: t(on ? "effectOn" : "effectOff") })
+    );
     button.classList.toggle("active", on);
     button.setAttribute("aria-pressed", on ? "true" : "false");
     button.title = t(hintKey);
   }
   function updateEffectButtons() {
-    updateEffectButton(state.ui.effectEchoButton, state.options.effectEcho === true, "effectEchoHint");
-    updateEffectButton(state.ui.effectChorusButton, state.options.effectChorus === true, "effectChorusHint");
+    updateEffectButton(state.ui.effectEchoButton, state.options.effectEcho === true, "effectEchoRow", "effectEchoHint");
+    updateEffectButton(state.ui.effectChorusButton, state.options.effectChorus === true, "effectChorusRow", "effectChorusHint");
   }
   window.MobibardPlayerEffects = () => ({ echo: state.options.effectEcho === true, chorus: state.options.effectChorus === true });
 
@@ -5157,7 +5152,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     common.append(optionRow("tempoScale", withOutsideUnit(tempoScale), "", "wb6-common-tempo wb8-common-tempo-scale wb9-common-tempo-scale"));
 
     // 드럼 간소화(정보 칸 자리, 기본 켬): 드럼 채널의 옥타브 코드를 지우고 o2로 고정한다.
-    state.ui.drumSimplifyButton = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button", {
+    state.ui.drumSimplifyButton = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button wb19-effect-button", {
       type: "button",
       "aria-pressed": state.options.drumSimplify ? "true" : "false"
     });
@@ -5168,7 +5163,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     });
     updateDrumSimplifyButton();
     // 드럼 재해석(기본 켬): 마비노기식 북 · 심벌의 길이 · 볼륨으로 변환한다. 끄면 MIDI 파일의 길이 · 세기 그대로.
-    state.ui.drumReinterpretButton = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button wb19-drum-style-button", {
+    state.ui.drumReinterpretButton = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button wb19-drum-style-button wb19-effect-button", {
       type: "button"
     });
     state.ui.drumReinterpretButton.addEventListener("click", () => {
@@ -5179,7 +5174,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       window.MobibardMidiEditor?.reconvert?.();
     });
     updateDrumReinterpretButton();
-    state.ui.midiPerformanceButton = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button wb19-drum-style-button wb19-performance-button", {
+    state.ui.midiPerformanceButton = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button wb19-effect-button wb19-performance-button", {
       type: "button"
     });
     state.ui.midiPerformanceButton.addEventListener("click", () => {
@@ -5191,7 +5186,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     });
     updateMidiPerformanceButton();
     const effectButton = (key) => {
-      const button = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button wb19-drum-style-button wb19-effect-button", { type: "button" });
+      const button = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button wb19-effect-button", { type: "button" });
       button.addEventListener("click", () => {
         state.options[key] = state.options[key] !== true;
         updateEffectButtons();
@@ -11470,6 +11465,9 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     cell.hidden = !available;
     cell.parentElement?.querySelectorAll(".wb19-drum-style-cell").forEach(styleCell => { styleCell.hidden = !available; });
     cell.parentElement?.classList.toggle("has-mode-cell", available);
+    // 연주 효과 줄(슬러 · 에코 · 코러스)도 MIDI를 연 상태에서만 보인다.
+    const effectsRow = document.querySelector(".wb19-effects-row");
+    if (effectsRow) effectsRow.hidden = !available;
     if (!available) { host.replaceChildren(); return; }
     const current = normalizeArrangeSettings(pendingMidiSettings.arrange).manual ? "manual" : "auto";
     host.replaceChildren(renderArrangeSegmented(

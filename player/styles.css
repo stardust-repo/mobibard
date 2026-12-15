@@ -11095,28 +11095,15 @@ body:not(.wb-parallel-score) .score-b-slot {
   font-size: 13px;
 }
 .wb15-arr-score-heading:first-child { margin-top: 0; }
-/* 소리 › 악기 맨 위 줄: 드럼 간소화 | 배치 방식(자동 정리 · 메뉴얼) 두 칸을 반씩(노트 › 트랙과 같은 2칸 모양) */
-.player-ui .wb19-instrument-drum-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px 16px;
-  margin: 10px 0 0;
-  padding: 6px 10px;
-}
-/* 편집 옵션: 드럼 간소화 · 드럼 변환 · 연주 표현 · 에코 · 코러스 · 배치 방식(2칸) */
-.player-ui .wb19-instrument-drum-row.has-mode-cell { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 2fr); }
-.player-ui .wb19-edit-options-title { grid-column: 1 / -1; margin: 0 0 -6px; font-size: 12px; font-weight: 800; color: var(--wb4-text, inherit); }
-.player-ui .wb19-top-cell { display: grid; gap: 6px; min-width: 0; }
-.player-ui .wb19-top-cell[hidden] { display: none !important; }
-.player-ui .wb19-top-cell-label {
-  margin: 0;
-  color: var(--wb4-accent);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.3;
-}
-.player-ui .wb19-top-cell-body { display: grid; min-width: 0; }
-.player-ui .wb19-instrument-drum-row .wb17-drum-simplify-button {
+/* 소리 › 악기 맨 위: 아래 메뉴(사용할 채널 수 등)와 같은 줄 모양 — 왼쪽 제목 150px, 오른쪽 버튼 균등
+   배치 방식 → 드럼(간소화 · 변환) → 연주 효과(피치벤드 · 슬러 · 에코 · 코러스) */
+.player-ui .wb19-instrument-drum-row { display: grid; grid-template-columns: minmax(0, 1fr); margin: 10px 0 0; }
+.player-ui .wb19-option-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; column-gap: 12px; margin: 0; padding: 6px 10px; min-width: 0; }
+.player-ui .wb19-option-row[hidden], .player-ui .wb19-drum-style-cell[hidden] { display: none !important; }
+.player-ui .wb19-option-row .wb19-effects-title { display: flex; align-items: center; min-height: 34px; margin: 0; color: var(--wb4-accent); font-size: 11px; font-weight: 700; }
+.player-ui .wb19-option-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.player-ui .wb19-drum-style-cell { display: grid; min-width: 0; }
+.player-ui .wb19-option-row .wb19-effect-button {
   width: 100% !important;
   min-height: 34px !important;
   height: 34px !important;
@@ -11128,15 +11115,21 @@ body:not(.wb-parallel-score) .score-b-slot {
   justify-content: center !important;
   gap: 0 !important;
 }
-.player-ui .wb19-instrument-drum-row .wb17-drum-simplify-button .wb9-simplify-title,
-.player-ui .wb19-instrument-drum-row .wb17-drum-simplify-button .wb9-simplify-status { font-size: 11px !important; font-weight: 800 !important; opacity: 1 !important; }
-.player-ui .wb19-instrument-drum-row .wb17-drum-simplify-button .wb9-simplify-status { margin-left: .35em; }
+.player-ui .wb19-option-row .wb19-effect-button .wb9-simplify-title,
+.player-ui .wb19-option-row .wb19-effect-button .wb9-simplify-status { font-size: 11px !important; font-weight: 800 !important; opacity: 1 !important; }
+.player-ui .wb19-option-row .wb19-effect-button .wb9-simplify-status { margin-left: .35em; font-weight: 600 !important; }
 .player-ui .wb19-mode-segmented { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 34px; }
 .player-ui .wb19-mode-segmented .wb4-segment { min-height: 34px; font-size: 11px; font-weight: 800; }
+/* 맨 위 설정(배치 방식 · 드럼 · 연주 효과)과 아래 채널 설정(사용할 채널 수 …) 사이 구분선 */
+.player-ui .wb19-effects-row:not([hidden]) { border-bottom: 1px solid var(--wb4-line); padding-bottom: 10px; margin-bottom: 4px; }
+.player-ui .wb19-effects-row + .wb4-assignment-host,
 .player-ui .wb19-instrument-drum-row + .wb4-assignment-host { padding-top: 0 !important; }
 @media (max-width: 640px) {
-  .player-ui .wb19-instrument-drum-row.has-mode-cell { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .player-ui .wb19-instrument-drum-row.has-mode-cell .wb19-mode-cell { grid-column: 1 / -1; }
+  .player-ui .wb19-option-row { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
+  .player-ui .wb19-option-row .wb19-effects-title { min-height: 0; }
+  /* 좁은 화면: 버튼 안의 이름과 상태를 두 줄로 */
+  .player-ui .wb19-option-row .wb19-effect-button { display: flex !important; flex-direction: column !important; white-space: normal !important; line-height: 1.25 !important; height: auto !important; min-height: 40px !important; padding: 4px 2px !important; }
+  .player-ui .wb19-option-row .wb19-effect-button .wb9-simplify-status { margin-left: 0; }
 }
 }
 
