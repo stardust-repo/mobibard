@@ -334,8 +334,8 @@
     }
     let vp = null, eye = [0, 0, 0], laneTop = 20, unitsPerSec = 8, tilt = [1, 0];
     let lookahead = 2.6;
-    // 플레이 방식: "keys" = 위에서 떨어지는 노트, "stage" · "pianist" · "organ" · "foto" · "electone" = 3D 장면(각각 별도 모듈)
-    const STYLES = ["keys", "stage", "pianist", "organ", "foto", "electone"];
+    // 플레이 방식: "keys" = 위에서 떨어지는 노트, "stage" · "pianist" · "guitarist" · "organ" · "foto" · "electone" = 3D 장면(각각 별도 모듈)
+    const STYLES = ["keys", "stage", "pianist", "guitarist", "organ", "foto", "electone"];
     let style = STYLES.includes(options.style) ? options.style : "keys";
     // 오케스트라 스테이지(stage.js): 같은 WebGL 컨텍스트를 나눠 쓴다. 처음 고를 때 만든다.
     let stageSys = null, rawNotes = [];
@@ -374,6 +374,15 @@
       fotoSys.setNotes(rawNotes);
       return fotoSys;
     }
+    // 1인칭 기타리스트(guitarist.js): 같은 WebGL 컨텍스트를 나눠 쓴다. 처음 고를 때 만든다.
+    let guitarSys = null;
+    function ensureGuitarist() {
+      if (guitarSys || !window.MobiTheaterGuitarist) return guitarSys;
+      try { guitarSys = window.MobiTheaterGuitarist.create(gl, { partColor: p => partColor(p) }); }
+      catch (err) { console.error(err); guitarSys = null; return null; }
+      guitarSys.setNotes(rawNotes);
+      return guitarSys;
+    }
     function ensurePianist() {
       if (pianistSys || !window.MobiTheaterPianist) return pianistSys;
       try { pianistSys = window.MobiTheaterPianist.create(gl, { partColor: p => partColor(p) }); }
@@ -385,7 +394,9 @@
     const ORBIT_DEFAULT = { yaw: 0, pitch: 0, zoom: 1 };
     // 좌우 끌기 범위: 화면 각도가 정면(0) 기준 좌우 대칭이 되도록, 기본 시점이 비스듬한 장면은
     // (기본 yaw - 한계) ~ (기본 yaw + 한계)로 잡는다. 기본 yaw · 한계는 각 장면 파일의 카메라 값과 같아야 한다.
-    const YAW_VIEW = { stage: [0, 1.4], pianist: [0, 0.65], organ: [0.40, 1.4], foto: [0.18, 1.4], electone: [0.78, 1.6] };
+    const YAW_VIEW = { stage: [0, 1.4], pianist: [0, 0.65], guitarist: [0, 1.2], organ: [0.40, 1.4], foto: [0.18, 1.4], electone: [0.78, 1.6] };
+    // 위아래 끌기 범위: 피아니스트는 위 35°·아래 15°, 기타리스트는 넥에서 관객석까지 고개를 든다
+    const pitchRange = () => (style === "pianist" ? [-0.62, 0.27] : style === "guitarist" ? [-1.35, 0.45] : [-0.42, 0.94]);
     const clampOrbitYaw = (v) => { const [b, l] = YAW_VIEW[style] || [0, 1.4]; return Math.max(b - l, Math.min(b + l, v)); };
 
     // ---- 카메라 연출: "fixed" = 사용자가 정한 시점 그대로, "auto" = 곡 흐름에 맞춰 여러 각도로 천천히 옮겨 다닌다 ----
@@ -399,6 +410,8 @@
       foto:     [[0.18, 0, 1], [0.80, 0.10, 0.75], [-0.80, 0.10, 0.75], [0, 0.32, 1.18], [0.30, -0.12, 0.66], [-0.40, 0, 0.68]],
       electone: [[0.78, 0, 1], [0, 0.10, 0.90], [1.30, 0.05, 0.80], [-0.70, 0.15, 0.82], [0.40, 0.35, 1.15], [0.95, -0.10, 0.68]],
       pianist:  [[0, 0, 1], [-0.30, -0.10, 0.92], [0.30, -0.10, 0.92], [0, -0.30, 1.15], [-0.15, 0.12, 0.85]],
+      // 기타리스트: 넥을 보다가 가끔 고개를 들어 관객석을 본다(높이 -0.95 ~ -1.05)
+      guitarist: [[0, 0, 1], [0.20, -0.95, 1], [-0.25, 0.10, 0.88], [-0.45, -1.05, 1], [0.15, -0.18, 1.1], [0.35, 0.05, 0.9]],
     };
     const SHOT_MIN = 6, SHOT_MAX = 10, SHOT_MOVE = 1.8;   // 한 시점 6~10초, 옮겨 가는 데 1.8초
     let shotCuts = [0];
@@ -453,9 +466,9 @@
       }
       const base = (YAW_VIEW[style] || [0])[0];
       const shotYaw = style === "stage" ? pose[0] : base - pose[0];   // 오케스트라만 orbit.yaw가 곧 화면 각, 나머지는 기본 각 - orbit.yaw
-      const pianist = style === "pianist";
+      const [pMin, pMax] = pitchRange();
       viewOrbit.yaw = clampOrbitYaw(shotYaw + (orbit.yaw || 0));
-      viewOrbit.pitch = Math.max(pianist ? -0.62 : -0.42, Math.min(pianist ? 0.27 : 0.94, pose[1] + (orbit.pitch || 0)));
+      viewOrbit.pitch = Math.max(pMin, Math.min(pMax, pose[1] + (orbit.pitch || 0)));
       viewOrbit.zoom = Math.max(0.35, Math.min(2.6, pose[2] * (orbit.zoom || 1)));
     }
     let orbit = { ...ORBIT_DEFAULT };
@@ -507,6 +520,7 @@
       buildShotCuts(notes);
       stageSys?.setNotes(notes);
       pianistSys?.setNotes(notes);
+      guitarSys?.setNotes(notes);
       organSys?.setNotes(notes);
       fotoSys?.setNotes(notes);
       elecSys?.setNotes(notes);
@@ -530,6 +544,7 @@
       if (camMode !== "auto") Object.assign(viewOrbit, orbit);
       if (style === "stage") { if (ensureStage()) stageSys.layout(width, height, viewOrbit); vp = vp || I_VP; return; }
       if (style === "pianist") { if (ensurePianist()) pianistSys.layout(width, height, viewOrbit); vp = vp || I_VP; return; }
+      if (style === "guitarist") { if (ensureGuitarist()) guitarSys.layout(width, height, viewOrbit); vp = vp || I_VP; return; }
       if (style === "organ") { if (ensureOrgan()) organSys.layout(width, height, viewOrbit); vp = vp || I_VP; return; }
       if (style === "foto") { if (ensureFoto()) fotoSys.layout(width, height, viewOrbit); vp = vp || I_VP; return; }
       if (style === "electone") { if (ensureElectone()) elecSys.layout(width, height, viewOrbit); vp = vp || I_VP; return; }
@@ -609,6 +624,7 @@
       }
       if (style === "stage" && ensureStage()) { stageSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
       if (style === "pianist" && ensurePianist()) { pianistSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
+      if (style === "guitarist" && ensureGuitarist()) { guitarSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
       if (style === "organ" && ensureOrgan()) { organSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
       if (style === "foto" && ensureFoto()) { fotoSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
       if (style === "electone" && ensureElectone()) { elecSys.render(time, playing, now, realDt, jumped, t0); prevTime = time; return; }
@@ -787,10 +803,10 @@
       orbitBy(dx, dy) {
         if (style === "keys") return;
         // 1인칭 피아니스트: 고개를 천천히 돌리듯 덜 민감하게, 좌우 약 37°, 위 35°·아래 15°까지
-        const pianist = style === "pianist";
-        orbit.yaw -= dx * (pianist ? 0.003 : 0.005); orbit.pitch += dy * (pianist ? 0.0025 : 0.004);
+        const fp = style === "pianist" || style === "guitarist", [pMin, pMax] = pitchRange();
+        orbit.yaw -= dx * (fp ? 0.003 : 0.005); orbit.pitch += dy * (fp ? 0.0025 : 0.004);
         orbit.yaw = clampOrbitYaw(orbit.yaw);
-        orbit.pitch = Math.max(pianist ? -0.62 : -0.42, Math.min(pianist ? 0.27 : 0.94, orbit.pitch));
+        orbit.pitch = Math.max(pMin, Math.min(pMax, orbit.pitch));
         layout();
       },
       zoomBy(f) { if (style === "keys") return; orbit.zoom = Math.max(0.35, Math.min(2.6, orbit.zoom * f)); layout(); },
