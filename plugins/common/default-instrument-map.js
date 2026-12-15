@@ -120,6 +120,16 @@
     return targetById.get(programTargetIds[safeProgram]) || DEFAULT_TARGET;
   }
 
+  // 10번 채널이 아닌 타악기 악기(GM 48 Timpani · 117 Taiko · 118 Melodic Tom · 119 Synth Drum → BigDrum, 120 Reverse Cymbal → Cymbals).
+  const DRUM_PROGRAMS = new Set([47, 116, 117, 118]);
+  const METAL_PROGRAMS = new Set([119]);
+  function resolvePercussionProgram(program) {
+    const value = normalizeProgram(program);
+    if (DRUM_PROGRAMS.has(value)) return targetById.get("drum");
+    if (METAL_PROGRAMS.has(value)) return targetById.get("metal");
+    return null;
+  }
+
   function resolveDrumNote(note) {
     const value = Math.trunc(Number(note));
     if (DRUM_NOTES.has(value)) return targetById.get("drum");
@@ -130,6 +140,10 @@
   function resolveGroup(group) {
     if (!group || typeof group !== "object") return DEFAULT_TARGET;
     if (isDrumGroup(group)) {
+      if (!Number.isInteger(group.drumMidi) && Number(group.channel) !== 9) {
+        const byProgram = resolvePercussionProgram(group.program ?? group.preset);
+        if (byProgram) return byProgram;
+      }
       const drumNote = Number.isInteger(group.drumMidi)
         ? group.drumMidi
         : (Number.isFinite(Number(group.midi)) ? Math.trunc(Number(group.midi)) : null);

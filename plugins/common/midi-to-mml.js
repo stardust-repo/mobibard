@@ -49,8 +49,19 @@
     77: "Low Wood Block", 78: "Mute Cuica", 79: "Open Cuica", 80: "Mute Triangle", 81: "Open Triangle"
   };
 
-  const PERCUSSION_NAME_RE = /(drum|percussion|perc|snare|cymbal|kick|tom|hi[- ]?hat|ride|crash|clap|taiko|gong|wood\s*block|timpani|북|드럼|스네어|심벌|심벌즈|퍼커션|킥|탐|하이햇|라이드|크래시|공|징|북|박수|클랩|우드블록|팀파니)/i;
-  const BEAT_PROGRAMS = new Set([47, 112, 113, 115, 116, 117, 118, 119]);
+  // 타악기(북 · 심벌즈로 소리 내는 음높이 없는 악기). 10번 채널이 아니어도 자동 정리에서는 드럼 줄로 간다.
+  //   북    : GM 48 Timpani · 117 Taiko Drum · 118 Melodic Tom · 119 Synth Drum (좁고 묵직한 타격)
+  //   심벌즈 : GM 120 Reverse Cymbal
+  // 음높이가 있는 타악기(GM 113 Tinkle Bell · 114 Agogo · 115 Steel Drums · 116 Woodblock)는 일반 악기로 둔다(오르골 · 실로폰).
+  const BEAT_PROGRAMS = new Set([47, 116, 117, 118, 119]);
+  const BEAT_PROGRAM_DRUM_KEY = { 47: 41, 116: 41, 117: 41, 118: 41, 119: 49 };
+  // 마비노기 악기에 배정하지 않은 GM 악기: 97~104 신스 효과(FX 1~8) · 121~128 효과음(기타 잡음 · 숨소리 · 파도 · 새 · 전화 · 헬리콥터 · 박수 · 총소리).
+  // 자동 정리에는 넣지 않는다. 메뉴얼과 Editor에서는 피아노 소리로 채널에 가져와 원하면 고쳐 쓸 수 있다.
+  const AUTO_SKIP_PROGRAMS = new Set([96, 97, 98, 99, 100, 101, 102, 103, 120, 121, 122, 123, 124, 125, 126, 127]);   // 드럼 줄에서 대신 쓰는 GM 드럼 번호(41 낮은 탐 = 북, 49 크래시 = 심벌즈)
+  // 파일에 적힌 악기 이름으로 타악기를 알아본다(GM 번호 이름에는 쓰지 않는다). 단어 단위로만 잡아 'Custom' · 'Override' · '공명' 같은 이름을 피한다.
+  const PERCUSSION_NAME_RE = /\b(drums?|drum\s*kit|percussions?|snares?|cymbals?|kick|toms?|hi[- ]?hats?|crash|claps?|taiko|gong|wood\s*blocks?|timpani)\b|드럼|스네어|심벌|퍼커션|하이햇|크래시|클랩|우드블록|팀파니|큰북|작은북|타악기|(?:^|[\s/·(\-_])(?:북|징|공|탐|킥)(?=$|[\s/·)\-_])/i;
+  const PITCHED_PERCUSSION_NAME_RE = /\bsteel\s*drums?\b|스틸\s*드럼/i;
+  const isPercussionName = name => Boolean(name) && PERCUSSION_NAME_RE.test(name) && !PITCHED_PERCUSSION_NAME_RE.test(name);
 
   function analyzeMidi(bytes, fileName = "MIDI", options = {}) {
     const midi = parseMidiFile(bytes, options);
@@ -342,8 +353,7 @@
     const bankLsb = normalizeBank(note.bankLsb);
     const partName = cleanPartName(note.trackName, note.trackIndex);
     const explicitInstrumentName = cleanInstrumentMetaName(note.instrumentMetaName);
-    const names = [programName(program), explicitInstrumentName].filter(Boolean).join(" / ");
-    const isBeat = note.channel === 9 || BEAT_PROGRAMS.has(program) || PERCUSSION_NAME_RE.test(names);
+    const isBeat = note.channel === 9 || BEAT_PROGRAMS.has(program) || isPercussionName(explicitInstrumentName);
     if (note.channel === 9) {
       // 드럼은 Drum Note마다 나누지 않고 킥/스네어/하이햇… 같은 종류별로 묶는다(에디터와 같은 규칙).
       // drumMidi는 종류의 대표 번호이며, 마비노기 악기 매핑(default-instrument-map)이 종류 안에서 항상 같은 악기로 풀리도록 나눴다.
@@ -440,6 +450,11 @@
   })();
   const DRUM_HIT_MAX = 13;
   const DRUM_HIT_DEFAULT_DB = -6;
+  // 타악기 음의 드럼 번호: 10번 채널은 그 음 번호, 다른 채널의 타악기(팀파니 등)는 악기별 대표 번호(음높이는 소리를 바꾸지 않는다).
+  function beatDrumKey(note) {
+    if (clampInt(note?.channel, 0, 15) === 9) return clampInt(note.midi, 0, 127);
+    return BEAT_PROGRAM_DRUM_KEY[normalizeProgram(note?.program)] ?? 41;
+  }
   function drumHitVolume(key, velocity) {
     const v = clampInt(Math.round(Number(velocity) || 0), 0, 127);
     if (v <= 0) return 0;
@@ -1044,7 +1059,7 @@
           endGrid: startGrid + durGrid,
           durGrid,
           midiVelocity: playbackVelocity(n),
-          velocity: (choice?.isBeat || sourceInfo.isBeat) ? drumHitVolume(n.midi, playbackVelocity(n)) : midiVelocityToMmlVolume(playbackVelocity(n)),
+          velocity: (choice?.isBeat || sourceInfo.isBeat) ? drumHitVolume(beatDrumKey(n), playbackVelocity(n)) : midiVelocityToMmlVolume(playbackVelocity(n)),
           startTick: n.startTick,
           endTick: n.endTick,
           // 벤드로 나뉜 뒤 조각은 늘 슬러(다시 치지 않음), 레가토 · 포르타멘토 페달은 가져오기 설정을 따른다.
@@ -2303,11 +2318,14 @@
       const info = getInstrumentGroupInfo(n);
       if (allowChoice && !allowChoice(info)) continue;
       const ch = clampInt(n.channel, 0, 15);
-      // 드럼(10번 채널)은 나머지 주자 악기로 드럼 심벌/드럼 북을 고른 경우에만 엔진에 넘긴다.
-      if (info.isBeat && !(useDrums && ch === 9)) continue;
-      if (!(ch in progs) && ch !== 9) progs[ch] = normalizeProgram(n.program);
+      // 드럼(10번 채널)과 북 · 심벌즈로 소리 내는 타악기(팀파니 등)는 나머지 주자 악기로 드럼 심벌/드럼 북을 고른 경우에만 엔진에 넘긴다.
+      // 10번 채널이 아닌 타악기는 드럼 채널의 대표 번호(북 = 낮은 탐, 심벌즈 = 크래시)로 옮겨 드럼 줄에서 함께 다룬다.
+      if (ch !== 9 && !info.isBeat && AUTO_SKIP_PROGRAMS.has(normalizeProgram(n.program))) continue;
+      if (info.isBeat && !useDrums) continue;
+      const asDrum = info.isBeat && ch !== 9;
+      if (!(ch in progs) && ch !== 9 && !asDrum) progs[ch] = normalizeProgram(n.program);
       // len: 겹침 정리 전의 원본 길이(드럼을 파일 그대로 옮길 때 쓴다).
-      notes.push({ s: n.startTick, e: n.endTick, p: clampInt(n.midi, 0, 127), v: Math.max(1, playbackVelocity(n)), ch, len: n.endTick - n.startTick,
+      notes.push({ s: n.startTick, e: n.endTick, p: asDrum ? beatDrumKey(n) : clampInt(n.midi, 0, 127), v: Math.max(1, playbackVelocity(n)), ch: asDrum ? 9 : ch, len: n.endTick - n.startTick,
         ...(n.pedalEndTick > n.endTick && ch !== 9 ? { pe: n.pedalEndTick } : {}) });
       if (ch !== 9 && (n.bendLink || (n.legato && window.MobibardImportSlur !== false))) linkKeys.add(linkKey(quantizeGridValue(n.startTick / (ppq / 16), gridStep, 0), n.midi));
       if (ch !== 9 && (n.reverb > 0 || n.chorus > 0)) {
