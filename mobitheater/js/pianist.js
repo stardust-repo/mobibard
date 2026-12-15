@@ -103,6 +103,9 @@
   const REST_GAP = 3.0, REST_MOVE = 0.95;
   const HAND_GAP = 0.118;   // 두 손 중심 사이 최소 거리(손바닥 폭 + 여유)
   const HOLD_MAX = 1.1;   // 손가락이 한 건반을 계속 누르는 최대 시간(그 뒤는 서스테인 페달)
+  // 페달 라이어: 바닥(-0.72) 위 페달 상자, 페달은 상자 앞에서 연주자 쪽으로 뻗는다(끝이 건반 앞보다 조금 안쪽).
+  const FLOOR_Y = -0.72, PEDAL_Y = -0.66, PEDAL_Z = -0.24, PEDAL_LEN = 0.17;
+  const PEDAL_PIVOT_Z = PEDAL_Z + 0.01, PEDAL_X = [-0.068, 0, 0.068], PEDAL_TRAVEL = 0.09;   // 소프트 · 소스테누토 · 서스테인
   // 음계(도~시)별 건반 빛 색: 네온 대신 깊고 무거운 보석 색(호박·가넷·와인·자두·바이올렛·사파이어·심해·딥 틸·포레스트·올리브 골드·앤틱 골드·구리).
   // 흰 기를 빼고 채도를 높인 색(밝기는 낮게 두어 하얗게 날아가지 않고 묵직하게 남는다)
   const PC_GLOW = [[1.00, 0.36, 0.02], [0.92, 0.05, 0.08], [0.80, 0.02, 0.30], [0.56, 0.03, 0.66], [0.34, 0.06, 0.88], [0.08, 0.16, 0.95],
@@ -313,7 +316,10 @@
       let m = Math.round(n.midi);
       while (m < 21) m += 12;
       while (m > 108) m -= 12;
-      notes.push({ midi: m, start: n.start, end: Math.max(n.start + 0.05, n.end), part: n.part | 0, vel: clamp((Number(n.vol ?? n.volume) || 10) / 15, 0.15, 1) });
+      // end = 소리 끝(건반 빛), keyEnd = 건반을 뗀 시각(그 뒤는 페달이 소리를 잇는다)
+      const end = Math.max(n.start + 0.05, n.end);
+      const keyEnd = clamp(Number.isFinite(n.keyEnd) ? n.keyEnd : end, n.start + 0.05, end);
+      notes.push({ midi: m, start: n.start, end, keyEnd, part: n.part | 0, vel: clamp((Number(n.vol ?? n.volume) || 10) / 15, 0.15, 1) });
     }
     notes.sort((a, b) => a.start - b.start || a.midi - b.midi);
     const hands = [0, 1].map(h => ({ h, x: KX(h ? 67 : 48), lastT: -1e9, held: [], fs: [[], [], [], [], []], poses: [{ t: -1e9, moveStart: -1e9, moveEnd: -1e9, x: KX(h ? 67 : 48), z: 0 }], starts: [] }));
@@ -342,7 +348,7 @@
       const byMidi = new Map();
       while (i < notes.length && notes[i].start - t <= 0.03) {
         const n = notes[i++], prev = byMidi.get(n.midi);
-        if (!prev) byMidi.set(n.midi, { ...n }); else { prev.end = Math.max(prev.end, n.end); prev.vel = Math.max(prev.vel, n.vel); }
+        if (!prev) byMidi.set(n.midi, { ...n }); else { prev.end = Math.max(prev.end, n.end); prev.keyEnd = Math.max(prev.keyEnd, n.keyEnd); prev.vel = Math.max(prev.vel, n.vel); }
       }
       const cl = [...byMidi.values()].sort((a, b) => a.midi - b.midi);
       t0Ref.t = t;
@@ -443,8 +449,8 @@
           const f = r.fing[j];
           const list = H.fs[f], prev = list[list.length - 1];
           if (prev && prev.end > t - 0.04) prev.end = Math.max(prev.start + 0.02, t - 0.04);
-          // 긴 음도 손가락은 길어야 HOLD_MAX만 누르고, 그다음은 페달이 소리를 잇는다.
-          const st = { midi: o.n.midi, start: t, end: Math.min(o.n.end, t + Math.max(HOLD_MAX, Math.min(o.n.end - t, 0))), sound: o.n.end, part: o.n.part, f, h: r.h, app: 0.08, vel: o.n.vel || 0.66 };
+          // 손가락은 건반을 뗀 시각(keyEnd)까지, 길어야 HOLD_MAX만 누르고, 그다음은 페달이 소리를 잇는다.
+          const st = { midi: o.n.midi, start: t, end: Math.min(o.n.keyEnd ?? o.n.end, t + HOLD_MAX), sound: o.n.end, part: o.n.part, f, h: r.h, app: 0.08, vel: o.n.vel || 0.66 };
           list.push(st); all.push(st); fresh.push(st); H.starts.push(t);
         });
         H.held = [...r.held, ...fresh];
@@ -861,6 +867,7 @@
     skin: { mode: 1, albedo: [0.52, 0.33, 0.25], spec: 0.16, gloss: 20 },
     nail: { mode: 1, albedo: [0.80, 0.60, 0.56], spec: 0.55, gloss: 80 },
     sleeve: { mode: 6, albedo: [0.014, 0.014, 0.019], spec: 0.05, gloss: 10 },
+    shoe: { mode: 0, albedo: [0.010, 0.008, 0.007], spec: 0.55, gloss: 70 },
   };
 
   function create(gl, host = {}) {
@@ -955,6 +962,10 @@
       const y = nrm(cross(z, [1, 0, 0])), x = cross(y, z);
       push(lacSoft, capsule(len, 0.011, 0.009, 12, 3), basis(lidPt, x, y, z));
     }
+    // 페달 라이어(건반 아래 두 기둥 · 페달 상자). 페달 세 개(왼쪽 소프트 · 가운데 소스테누토 · 오른쪽 서스테인)는 매 프레임 따로 그린다.
+    for (const sx of [-1, 1]) push(lac, roundedBox(0.03, 0.34, 0.035, 0.008, 2), T(sx * 0.085, PEDAL_Y + 0.20, PEDAL_Z - 0.02));
+    push(lac, roundedBox(0.27, 0.055, 0.08, 0.01, 2), T(0, PEDAL_Y + 0.005, PEDAL_Z - 0.03));
+    push(lac, roundedBox(0.24, 0.02, 0.05, 0.006, 2), T(0, -0.31, PEDAL_Z - 0.02));
     // 바닥
     push(floor, [-4, 0, -4, 0, 1, 0, 4, 0, -4, 0, 1, 0, 4, 0, 4, 0, 1, 0, -4, 0, -4, 0, 1, 0, 4, 0, 4, 0, 1, 0, -4, 0, 4, 0, 1, 0], T(0, -0.72, -1));
     addStatic(MAT.lacquer, lac); addStatic(MAT.lacquerSoft, lacSoft); addStatic(MAT.gold, gold); addStatic(MAT.steel, steel);
@@ -996,6 +1007,10 @@
       return { vao, buf, data, count: HAND_LAYOUT.idx.length, indexed: true };
     });
     const sleeveGeo = upload(capsule(0.16, 0.050, 0.046, 18, 4, 1.15));
+    // 페달(놋쇠 막대)과 발(구두 · 정강이)
+    const pedalGeo = upload(roundedBox(0.026, 0.012, PEDAL_LEN, 0.005, 2));
+    const shoeGeo = upload(roundedBox(0.085, 0.06, 0.25, 0.022, 3));
+    const shinGeo = upload(capsule(1, 0.048, 0.04, 14, 3, 1.1));
     const cuffGeo = upload(capsule(0.012, 0.048, 0.048, 18, 3, 1.15));
 
     // ---- 상태 ----
@@ -1007,8 +1022,18 @@
     const ZERO3 = [0, 0, 0];
     const partRgb = part => (typeof host.partColor === "function" ? host.partColor(part) : [0.4, 0.75, 1.0]);
 
-    function setNotes(list) {
+    // 페달: 파일 기록 또는 연주 규칙으로 정한 구간(renderer · pedal-plan.js). 규칙으로 정했을 때는
+    // 손이 옮겨 가며 일찍 뗀 건반의 소리도 페달이 잇도록 그 구간을 더한다(그래도 남는 것은 표현적 허용).
+    let pedal = { source: "none", sustain: [], sostenuto: [], soft: [] };
+    function setNotes(list, pedalPlan = null) {
       plan = buildPlan(Array.isArray(list) ? list : []);
+      pedal = { source: pedalPlan?.source || "none", sustain: (pedalPlan?.sustain || []).slice(), sostenuto: (pedalPlan?.sostenuto || []).slice(), soft: (pedalPlan?.soft || []).slice() };
+      if (pedal.source !== "file") {
+        const need = [];
+        for (const list2 of plan.byKey.values()) for (const st of list2) if ((st.sound || st.end) > st.end + 0.08) need.push([Math.max(st.start + 0.05, st.end - 0.04), st.sound]);
+        const merge = window.MobiTheaterPedal?.mergeIntervals;
+        pedal.sustain = merge ? merge([...pedal.sustain, ...need]) : pedal.sustain;
+      }
       cam.init = false;
       for (const h of ik) for (const s of h) { s[0] = 0.4; s[1] = 0.9; }
     }
@@ -1455,6 +1480,37 @@
       if (g.indexed) gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
       else gl.drawArrays(gl.TRIANGLES, g.first || 0, g.count);
     }
+    // ---- 페달과 발: 오른발은 서스테인, 왼발은 소프트(소스테누토를 쓸 때는 가운데로) ----
+    const feet = { lx: -0.16 };
+    function drawPedalsAndFeet(t, dt) {
+      const depthAt = window.MobiTheaterPedal?.depthAt || (() => 0);
+      const depth = [depthAt(pedal.soft, t), depthAt(pedal.sostenuto, t), depthAt(pedal.sustain, t)];
+      const tips = PEDAL_X.map((x, i) => {
+        const a = depth[i] * PEDAL_TRAVEL;
+        drawItem(pedalGeo, chain(T(x, PEDAL_Y + 0.012, PEDAL_PIVOT_Z), RX(a), T(0, 0, PEDAL_LEN / 2)), MAT.gold);
+        return [x, PEDAL_Y + 0.012 - Math.sin(a) * PEDAL_LEN + 0.004, PEDAL_PIVOT_Z + Math.cos(a) * PEDAL_LEN];
+      });
+      // 왼발: 소스테누토 > 소프트 > 바닥에서 쉼(천천히 옮긴다)
+      const lTarget = depth[1] > 0.01 ? 0 : depth[0] > 0.01 ? PEDAL_X[0] : -0.16;
+      feet.lx += (lTarget - feet.lx) * (1 - Math.exp(-dt * 10));
+      const onPedal = Math.abs(feet.lx - PEDAL_X[0]) < 0.02 || Math.abs(feet.lx) < 0.02;
+      const lIdx = Math.abs(feet.lx) < 0.02 ? 1 : 0;
+      const leftToe = onPedal ? [feet.lx, tips[lIdx][1] + 0.024, tips[lIdx][2] - 0.035] : [feet.lx, FLOOR_Y + 0.03, PEDAL_PIVOT_Z + PEDAL_LEN - 0.02];
+      // 오른발은 늘 서스테인 페달 위(밟지 않을 때도 발끝을 살짝 올려 두고 있다)
+      const rightToe = [PEDAL_X[2] + 0.004, tips[2][1] + 0.024 + (1 - depth[2]) * 0.008, tips[2][2] - 0.035];
+      for (const [toe, side] of [[leftToe, -1], [rightToe, 1]]) {
+        const heel = [toe[0] + side * 0.012, FLOOR_Y + 0.03, toe[2] + 0.21];
+        const z = nrm(sub(toe, heel)), y = nrm(cross([1, 0, 0], z)), x = cross(y, z);
+        const mid = sc(add(toe, heel), 0.5);
+        drawItem(shoeGeo, basis(add(mid, sc(y, 0.012)), x, y, z), MAT.shoe);
+        // 정강이: 발목에서 무릎(건반 아래 앞쪽)까지
+        const ankle = add(heel, [0, 0.07, -0.05]), knee = [side * 0.13 + toe[0] * 0.4, -0.20, 0.36];
+        const d = sub(knee, ankle), len = Math.hypot(...d), sz = sc(d, 1 / len);
+        const sy = nrm(cross(sz, [1, 0, 0])), sx = cross(sy, sz);
+        drawItem(shinGeo, basis(ankle, sx, sy, sc(sz, -len)), MAT.sleeve);   // capsule은 -z로 뻗는다
+      }
+    }
+
     const postPass = (prog, target, w, h, setup) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target); gl.viewport(0, 0, w, h);
       gl.useProgram(prog.p); setup(prog.u);
@@ -1496,9 +1552,9 @@
       const eye = [cam.lean * 0.33 + sway, 0.47 + bob, 0.40 - Math.abs(sway) * 0.4];
       const look = [cam.fx + sway * 0.5, 0.0, -0.11];
       let yaw = Math.atan2(look[0] - eye[0], -(look[2] - eye[2])), pitch = Math.atan2(look[1] - eye[1], Math.hypot(look[0] - eye[0], look[2] - eye[2]));
-      // 마우스로 돌린 고개: 좌우 약 37°, 위 35°·아래 15°
+      // 마우스로 돌린 고개: 좌우 약 37°, 위 35°·아래 32°(발과 페달이 보이게)
       yaw = clamp(yaw - clamp(orbit.yaw || 0, -0.65, 0.65), -1.45, 1.45);
-      pitch = clamp(pitch - clamp(orbit.pitch || 0, -0.62, 0.27), -1.40, 0.40);
+      pitch = clamp(pitch - clamp(orbit.pitch || 0, -0.62, 0.55), -1.40, 0.40);
       const dirv = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
       const aspect = width / height;
       let vfov = Math.max(46 * Math.PI / 180, Math.min(92 * Math.PI / 180, 2 * Math.atan(Math.tan(39 * Math.PI / 180) / aspect)));
@@ -1567,6 +1623,7 @@
         drawItem({ vao: keyGeo.vao, first: r.first, count: r.count }, model, KEYS[m].white ? MAT.ivory : MAT.ebony, emit);
       }
       for (const it of items) drawItem(it.g, it.m, it.mat);
+      drawPedalsAndFeet(t, dt);
       // 금박 글자(반투명)
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, decalTex); gl.uniform1i(U("uTex"), 0);

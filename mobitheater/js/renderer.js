@@ -387,7 +387,7 @@
       if (pianistSys || !window.MobiTheaterPianist) return pianistSys;
       try { pianistSys = window.MobiTheaterPianist.create(gl, { partColor: p => partColor(p) }); }
       catch (err) { console.error(err); pianistSys = null; return null; }
-      pianistSys.setNotes(rawNotes);
+      pianistSys.setNotes(rawNotes, pedalPlan);
       return pianistSys;
     }
     // 3D 장면 시점(마우스로 돌리기·확대): yaw/pitch는 라디안, zoom은 거리 배율
@@ -396,7 +396,7 @@
     // (기본 yaw - 한계) ~ (기본 yaw + 한계)로 잡는다. 기본 yaw · 한계는 각 장면 파일의 카메라 값과 같아야 한다.
     const YAW_VIEW = { stage: [0, 1.4], pianist: [0, 0.65], guitarist: [0, 1.2], organ: [0.40, 1.4], foto: [0.18, 1.4], electone: [0.78, 1.6] };
     // 위아래 끌기 범위: 피아니스트는 위 35°·아래 15°, 기타리스트는 넥에서 관객석까지 고개를 든다
-    const pitchRange = () => (style === "pianist" ? [-0.62, 0.27] : style === "guitarist" ? [-1.35, 0.45] : [-0.42, 0.94]);
+    const pitchRange = () => (style === "pianist" ? [-0.62, 0.55] : style === "guitarist" ? [-1.35, 0.45] : [-0.42, 0.94]);
     const clampOrbitYaw = (v) => { const [b, l] = YAW_VIEW[style] || [0, 1.4]; return Math.max(b - l, Math.min(b + l, v)); };
 
     // ---- 카메라 연출: "fixed" = 사용자가 정한 시점 그대로, "auto" = 곡 흐름에 맞춰 여러 각도로 천천히 옮겨 다닌다 ----
@@ -409,7 +409,7 @@
       organ:    [[0.40, 0, 1], [-0.60, 0.10, 0.88], [0.95, 0.05, 0.85], [0, 0.38, 1.20], [0.20, -0.12, 0.80], [-0.25, 0.05, 0.82]],
       foto:     [[0.18, 0, 1], [0.80, 0.10, 0.75], [-0.80, 0.10, 0.75], [0, 0.32, 1.18], [0.30, -0.12, 0.66], [-0.40, 0, 0.68]],
       electone: [[0.78, 0, 1], [0, 0.10, 0.90], [1.30, 0.05, 0.80], [-0.70, 0.15, 0.82], [0.40, 0.35, 1.15], [0.95, -0.10, 0.68]],
-      pianist:  [[0, 0, 1], [-0.30, -0.10, 0.92], [0.30, -0.10, 0.92], [0, -0.30, 1.15], [-0.15, 0.12, 0.85]],
+      pianist:  [[0, 0, 1], [-0.30, -0.10, 0.92], [0.30, -0.10, 0.92], [0, -0.30, 1.15], [-0.15, 0.12, 0.85], [0.05, 0.50, 1.05]],
       // 기타리스트: 넥을 보다가 가끔 고개를 들어 관객석을 본다(높이 -0.95 ~ -1.05)
       guitarist: [[0, 0, 1], [0.20, -0.95, 1], [-0.25, 0.10, 0.88], [-0.45, -1.05, 1], [0.15, -0.18, 1.1], [0.35, 0.05, 0.9]],
     };
@@ -509,17 +509,26 @@
       lo = a; hi = b; buildKeys();
     }
 
-    function setNotes(list) {
-      notes = (Array.isArray(list) ? list : []).map(n => ({ midi: n.midi, start: n.start, end: n.start + Math.max(0.03, n.durationSec || 0.03), part: n.part | 0, preset: n.preset | 0, vol: n.volume, drum: Boolean(n.drum) }))
+    // pedals: 파일의 페달 기록({ sustain, sostenuto, soft }) 또는 null(페달 지시가 없으면 연주 규칙으로 정한다).
+    // end = 소리 끝(빛 효과), keyEnd = 건반을 뗀 시각(건반 눌림). 그 사이는 페달이 소리를 잇는다.
+    let pedalPlan = { source: "none", sustain: [], sostenuto: [], soft: [] };
+    function setNotes(list, pedals = null) {
+      notes = (Array.isArray(list) ? list : []).map(n => {
+        const end = n.start + Math.max(0.03, n.durationSec || 0.03);
+        const keyEnd = n.keyDurationSec > 0 ? Math.min(end, n.start + Math.max(0.01, n.keyDurationSec)) : undefined;
+        return { midi: n.midi, start: n.start, end, ...(keyEnd != null ? { keyEnd } : {}), part: n.part | 0, preset: n.preset | 0, vol: n.volume, drum: Boolean(n.drum) };
+      })
         .filter(n => Number.isFinite(n.start) && Number.isFinite(n.midi))
         .sort((a, b) => a.start - b.start || a.midi - b.midi);
+      pedalPlan = window.MobiTheaterPedal ? window.MobiTheaterPedal.plan(notes, pedals) : pedalPlan;
+      for (const n of notes) if (!(n.keyEnd > n.start)) n.keyEnd = n.end;
       maxDur = notes.reduce((m, n) => Math.max(m, n.end - n.start), 0);
       let mn = Infinity, mx = -Infinity;
       for (const n of notes) { if (n.midi < mn) mn = n.midi; if (n.midi > mx) mx = n.midi; }
       rawNotes = notes;
       buildShotCuts(notes);
       stageSys?.setNotes(notes);
-      pianistSys?.setNotes(notes);
+      pianistSys?.setNotes(notes, pedalPlan);
       guitarSys?.setNotes(notes);
       organSys?.setNotes(notes);
       fotoSys?.setNotes(notes);
@@ -631,7 +640,7 @@
 
       // ---- 노트 · 눌린 건반 ----
       let qi = 0;
-      const active = new Map();
+      const active = new Map(), sounding = new Map();
       const from = firstIndexFrom(time - maxDur - 0.05);
       const until = time + lookahead + 0.2;
       // 옥타브 안내선(C 건반 왼쪽 경계)
@@ -646,51 +655,71 @@
         if (n.end < time) continue;
         const k = keyX.get(n.midi); if (!k) continue;
         const c = partColor(n.part);
+        // on = 소리가 나는 중(빛), down = 건반이 눌린 중(손가락). 건반을 뗀 뒤에도 페달로 소리가 날 수 있다.
         const on = n.start <= time && n.end > time;
+        const down = n.start <= time && n.keyEnd > time;
         if (on) {
-          const cur = active.get(n.midi);
-          if (!cur || cur.start < n.start) active.set(n.midi, { color: c, start: n.start, x: k.x, white: k.white });
+          const cur = sounding.get(n.midi);
+          if (!cur || cur.start < n.start) sounding.set(n.midi, { color: c, start: n.start, x: k.x, white: k.white });
           // 이번 프레임에 막 시작한 노트는 불꽃이 튄다
           if (playing && !jumped && n.start > t0 && n.start <= time) spawn(k.x, c, k.white ? 16 : 12, true);
         }
+        if (down) {
+          const cur = active.get(n.midi);
+          if (!cur || cur.start < n.start) active.set(n.midi, { color: c, start: n.start, x: k.x, white: k.white });
+        }
         const nw = k.white ? 0.84 : 0.56;
         const y0 = (n.start - time) * unitsPerSec;
+        // 건반을 누르는 부분은 굵게, 페달로만 울리는 꼬리는 가늘게 그린다.
+        const keyY = (n.keyEnd - time) * unitsPerSec;
+        const tail = n.end - n.keyEnd > 0.02;
         // 같은 음이 붙어 이어질 때 한 줄로 보이지 않게 끝을 살짝 띄운다.
-        const y1 = Math.max(y0 + 0.08, (n.end - time) * unitsPerSec - Math.min(0.14, (n.end - n.start) * unitsPerSec * 0.18));
-        pushQuad(qi++, k.x - nw / 2, y0, k.x + nw / 2, y1, c, on ? 1 : 0, 0, 0.55, k.white ? 0 : 0.03);
+        const y1 = tail ? Math.max(y0 + 0.08, keyY) : Math.max(y0 + 0.08, (n.end - time) * unitsPerSec - Math.min(0.14, (n.end - n.start) * unitsPerSec * 0.18));
+        pushQuad(qi++, k.x - nw / 2, y0, k.x + nw / 2, y1, c, down ? 1 : 0, 0, 0.55, k.white ? 0 : 0.03);
+        if (tail) {
+          const tw = nw * 0.34;
+          const ty1 = Math.max(y1 + 0.04, (n.end - time) * unitsPerSec - Math.min(0.14, (n.end - n.start) * unitsPerSec * 0.18));
+          pushQuad(qi++, k.x - tw / 2, y1, k.x + tw / 2, ty1, c, on && !down ? 0.7 : 0.25, 0, 0.45, k.white ? 0 : 0.03);
+        }
       }
       // 판정선
       pushQuad(qi++, 0, -0.01, nWhite, 0.01, [1.0, 0.45, 0.28], 1.1, 2, 0.35, 0.02);
 
       // 눌림 정도를 부드럽게 따라간다
+      // a = 건반 눌림(손가락), s = 소리(빛기둥 · 번짐 · 불티). 둘을 따로 부드럽게 따라간다.
+      for (const [m, info] of sounding) {
+        const p = keyPress.get(m) || { a: 0, s: 0, c: info.color };
+        p.c = info.color; keyPress.set(m, p);
+      }
       for (const [m, info] of active) {
-        const p = keyPress.get(m) || { a: 0, c: info.color };
-        p.c = info.color; p.on = true; keyPress.set(m, p);
+        const p = keyPress.get(m) || { a: 0, s: 0, c: info.color };
+        p.c = info.color; keyPress.set(m, p);
       }
       let sumEnergy = 0;
       for (const [m, p] of keyPress) {
-        const target = active.has(m) ? 1 : 0;
-        p.a += (target - p.a) * Math.min(1, realDt * (target ? 30 : 9));
-        if (!active.has(m) && p.a < 0.01) { keyPress.delete(m); continue; }
-        sumEnergy += p.a;
+        const pressT = active.has(m) ? 1 : 0, soundT = sounding.has(m) ? 1 : 0;
+        p.a += (pressT - p.a) * Math.min(1, realDt * (pressT ? 30 : 9));
+        p.s = (p.s || 0) + (soundT - (p.s || 0)) * Math.min(1, realDt * (soundT ? 30 : 9));
+        if (!pressT && !soundT && p.a < 0.01 && p.s < 0.01) { keyPress.delete(m); continue; }
+        sumEnergy += p.s;
         const k = keyX.get(m); if (!k) continue;
-        // 빛기둥
+        // 빛기둥(소리가 나는 동안)
         const bw = k.white ? 0.9 : 0.62;
-        pushQuad(qi++, k.x - bw / 2, 0, k.x + bw / 2, 3.4, p.c, p.a, 1, 0.5, 0.06);
-        if (playing && active.has(m) && Math.random() < realDt * 26) spawn(k.x, p.c, 1, false);
+        pushQuad(qi++, k.x - bw / 2, 0, k.x + bw / 2, 3.4, p.c, p.s, 1, 0.5, 0.06);
+        if (playing && soundT && Math.random() < realDt * 26) spawn(k.x, p.c, 1, false);
       }
       // 맞닿는 곳의 빛은 건반 위로도 번져야 하므로 깊이 검사 없이 맨 마지막에 따로 그린다.
       const flareStart = qi;
       for (const [m, p] of keyPress) {
-        const k = keyX.get(m); if (!k || p.a < 0.02) continue;
+        const k = keyX.get(m); if (!k || p.s < 0.02) continue;
         const fw = k.white ? 2.4 : 2.0;
-        pushQuad(qi++, k.x - fw, -1.1, k.x + fw, 1.5, p.c, p.a, 4, 0, 0.3);
+        pushQuad(qi++, k.x - fw, -1.1, k.x + fw, 1.5, p.c, p.s, 4, 0, 0.3);
       }
       energy += (Math.min(1, sumEnergy / 6) - energy) * Math.min(1, realDt * 3);
-      if (active.size) {
+      if (sounding.size) {
         let r = 0, g = 0, b = 0;
-        for (const v of active.values()) { r += v.color[0]; g += v.color[1]; b += v.color[2]; }
-        const s = 1 / active.size;
+        for (const v of sounding.values()) { r += v.color[0]; g += v.color[1]; b += v.color[2]; }
+        const s = 1 / sounding.size;
         accent = accent.map((v, i) => v + ([r, g, b][i] * s - v) * Math.min(1, realDt * 2));
       }
 

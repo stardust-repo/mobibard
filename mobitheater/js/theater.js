@@ -194,6 +194,8 @@
     const shift = settings.lead - first;
     s.shift = shift;
     s.notes = s.raw.map(n => ({ ...n, start: n.start + shift }));
+    // 파일 페달 구간도 같은 만큼 옮긴다.
+    s.pedals = s.pedalsRaw ? Object.fromEntries(Object.entries(s.pedalsRaw).map(([k, list]) => [k, list.map(([a, b]) => [a + shift, b + shift])])) : null;
     s.duration = Math.max(0.1, last + shift + settings.tail);
   }
   const spanOf = parsed => {
@@ -430,6 +432,28 @@
     }
   }
 
+  // 파일의 페달 기록(멜로디 채널 전체를 합친다): 서스테인(CC64 · 홀드 CC69) · 소스테누토(CC66) · 소프트(CC67), 초 단위 [밟음, 뗌].
+  // 서스테인 기록이 하나도 없으면 null(페달 지시가 없는 곡으로 보고 연주 규칙으로 정한다).
+  function midiPedalIntervals(midi, toSec, songEnd) {
+    const ccs = (midi.controlChanges || []).filter(c => c.channel !== 9 && [64, 66, 67, 69].includes(c.controller));
+    if (!ccs.some(c => c.controller === 64 || c.controller === 69)) return null;
+    const lanes = new Map();
+    for (const c of ccs.slice().sort((a, b) => a.tick - b.tick)) {
+      const kind = c.controller === 66 ? "sostenuto" : c.controller === 67 ? "soft" : "sustain";
+      const key = `${kind}:${c.port || 0}:${c.channel}:${c.controller}`;
+      if (!lanes.has(key)) lanes.set(key, { kind, open: null, list: [] });
+      const lane = lanes.get(key), down = Number(c.value) >= 64, at = toSec(c.tick);
+      if (down && lane.open == null) lane.open = at;
+      else if (!down && lane.open != null) { if (at > lane.open) lane.list.push([lane.open, at]); lane.open = null; }
+    }
+    const out = { sustain: [], sostenuto: [], soft: [] };
+    for (const lane of lanes.values()) {
+      if (lane.open != null && songEnd > lane.open) lane.list.push([lane.open, songEnd]);
+      out[lane.kind].push(...lane.list);
+    }
+    return out;
+  }
+
   function songFromMidi(bytes, title, sourceLabel) {
     const midi = window.MabiMidiParser.parse(bytes, { type2Policy: "first-track" });
     // 음소거 · 드럼 파트(GS · XG · GM2) · 조율 · 페달(서스테인 · 소스테누토 · 소프트) · 피치벤드 · 슬러를 반영한다.
@@ -456,8 +480,11 @@
       const start = toSec(n.startTick), end = toSec(Math.max(n.endTick, n.pedalEndTick || 0));   // 페달로 늘어난 길이까지 울린다
       if (!(end > start)) continue;
       const target = { preset: g.preset };
+      // 건반을 뗀 시각(소리는 페달로 더 울릴 수 있다): 건반 눌림 표시에 쓴다.
+      const keyEnd = toSec(n.endTick);
       notes.push({
         midi: n.midi, start, durationSec: end - start, part: groupIndex.get(key),
+        ...(keyEnd < end - 0.005 ? { keyDurationSec: Math.max(0.01, keyEnd - start) } : {}),
         volume: Math.max(1, Math.min(15, Math.round((Number(n.effectiveVelocity ?? n.velocity) || 100) / 127 * 15))),
         preset: Number(target?.preset) || 0,
         ...(g.drum ? { drum: true } : {}),
@@ -492,6 +519,7 @@
     const bpm = Math.round(Number(window.MabiMidiParser.normalizeTempoEvents?.(midi.tempoEvents || [])?.[0]?.bpm) || 120);
     return {
       title, sourceLabel, notes, duration, bpm,
+      pedals: midiPedalIntervals(midi, toSec, duration),
       parts: order.map((o, idx) => ({ id: String(idx + 1), name: o.g.name ? o.g.name : t("channel", idx + 1) })),
     };
   }
@@ -539,7 +567,7 @@
 
   function setSong(parsed) {
     stop(false);
-    song = { ...parsed, raw: parsed.notes };
+    song = { ...parsed, raw: parsed.notes, pedalsRaw: parsed.pedals || null };
     applyTiming(song);
     prepared = null; preparedFor = null;
     offset = 0;
@@ -547,7 +575,7 @@
     els.meta.textContent = [song.sourceLabel, t("metaChannels", song.parts.length), `BPM ${song.bpm}`, t("metaNotes", song.raw.length.toLocaleString())].join(" · ");
     els.empty.hidden = true;
     refreshDuration();
-    renderer?.setNotes(song.notes);
+    renderer?.setNotes(song.notes, song.pedals);
     spatialRoom?.refresh?.();
     updateTime(0);
     poke();
@@ -578,7 +606,7 @@
     applyTiming(song);
     prepared = null; preparedFor = null;
     offset = Math.max(0, Math.min(song.duration, at - oldShift + song.shift));
-    renderer?.setNotes(song.notes);
+    renderer?.setNotes(song.notes, song.pedals);
     refreshDuration();
     renderPlaylist();
     if (was) play(); else updateTime(offset);
@@ -1684,7 +1712,7 @@
       const canvas = document.createElement("canvas"); canvas.width = pw; canvas.height = ph;
       const r = window.MobiTheaterRenderer.create(canvas, { size: [pw, ph], preserveDrawingBuffer: true });
       if (!r) { previewGl = null; return null; }
-      r.setFullKeyboard(settings.keys === "full"); r.setStyle(settings.style); r.setNotes(song?.notes || []);
+      r.setFullKeyboard(settings.keys === "full"); r.setStyle(settings.style); r.setNotes(song?.notes || [], song?.pedals || null);
       previewGl = { r, canvas, w: pw, h: ph, song, keys: settings.keys, style: settings.style };
     }
     previewGl.r.setLookahead(BASE_LOOKAHEAD / settings.noteSpeed);
