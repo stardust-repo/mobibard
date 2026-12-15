@@ -21796,8 +21796,17 @@
     startBeat: 0,
     recordedNoteCount: 0,
     openNotes: new Map(), // `${deviceKey}:${midiChannel}:${pitch}` -> { channelId, note }
-    sustainedKeys: new Map(), // `${deviceKey}:${midiChannel}` -> Set(openKey) released while the pedal is down
-    sustainDown: new Set(),
+    sustainedKeys: new Map(), // openKey -> 건반을 뗀 박(beat): 페달(서스테인 · 홀드 · 소스테누토)이 붙잡고 있는 음
+    sustainDown: new Set(), // 서스테인(CC64) · 홀드(CC69)가 내려간 채널(`${deviceKey}:${midiChannel}`)
+    hold2Down: new Set(),
+    sostenutoHeld: new Map(), // channelKey -> Set(openKey): 소스테누토(CC66)를 밟는 순간 울리던 음
+    softDown: new Set(), // 소프트(CC67)
+    portaDown: new Set(), // 포르타멘토(CC65)
+    legatoDown: new Set(), // 레가토 페달(CC68)
+    monoOn: new Set(), // 모노 모드(CC126, CC127로 해제)
+    channelLevel: new Map(), // channelKey -> { volume, expression }(CC7 · CC11)
+    bend: new Map(), // channelKey -> { value, range, rpnMsb, rpnLsb }: 피치벤드(+ RPN 0 벤드 폭)
+    lastNoteByChannel: new Map(), // channelKey -> { channelId, note }: 슬러로 이을 앞 음
     programByChannel: new Map(), // `${deviceKey}:${midiChannel}` -> program
     monitorVoices: new Map(), // openKey -> voice
     animationFrame: 0,
@@ -23038,21 +23047,126 @@
       paintMidiInputActivity();
     } else if (status === 0xc0) {
       midiInputRuntime.programByChannel.set(`${deviceKey}:${midiChannel}`, data[1] & 0x7f);
+    } else if (status === 0xe0) {
+      handleMidiInputPitchBend(deviceKey, midiChannel, ((data[2] & 0x7f) << 7 | (data[1] & 0x7f)) - 8192, event.timeStamp);
     } else if (status === 0xb0) {
-      const controller = data[1] & 0x7f;
-      const value = data.length > 2 ? data[2] & 0x7f : 0;
-      const channelKey = `${deviceKey}:${midiChannel}`;
-      if (controller === 64) {
-        if (value >= 64) midiInputRuntime.sustainDown.add(channelKey);
-        else {
-          midiInputRuntime.sustainDown.delete(channelKey);
-          const held = midiInputRuntime.sustainedKeys.get(channelKey);
-          midiInputRuntime.sustainedKeys.delete(channelKey);
-          for (const openKey of held || []) finishMidiInputNote(openKey, event.timeStamp);
+      handleMidiInputControl(deviceKey, midiChannel, data[1] & 0x7f, data.length > 2 ? data[2] & 0x7f : 0, event.timeStamp);
+    }
+  }
+
+  // ---- 연주 조작(파일 불러오기와 같은 규칙: MabiMidiParser.applyPerformance) ----
+  // 장치 입력은 옵션 없이 늘 반영합니다: 페달(서스테인 · 홀드 · 소스테누토 · 소프트) · 볼륨 0,
+  // 피치벤드 · 포르타멘토 · 레가토 페달 · 모노 모드(슬러).
+  const MIDI_INPUT_SOFT_SCALE = 0.75;
+  const MIDI_INPUT_BEND_HYSTERESIS = 0.75;
+  function midiInputBendEnabled() {
+    return true;
+  }
+  function getMidiInputBend(channelKey) {
+    let bend = midiInputRuntime.bend.get(channelKey);
+    if (!bend) midiInputRuntime.bend.set(channelKey, bend = { value: 0, range: 2, rpnMsb: 127, rpnLsb: 127 });
+    return bend;
+  }
+  function midiInputBendSemis(channelKey) {
+    const bend = midiInputRuntime.bend.get(channelKey);
+    return bend ? bend.value * bend.range / 8192 : 0;
+  }
+  function midiInputOpenKeysOf(channelKey) {
+    const prefix = `${channelKey}:`;
+    return [...midiInputRuntime.openNotes.keys()].filter((key) => key.startsWith(prefix));
+  }
+  function isMidiInputKeyHeldByPedal(channelKey, openKey) {
+    return midiInputRuntime.sustainDown.has(channelKey) || midiInputRuntime.hold2Down.has(channelKey)
+      || Boolean(midiInputRuntime.sostenutoHeld.get(channelKey)?.has(openKey));
+  }
+  // 페달을 뗐을 때: 건반도 이미 뗐고 다른 페달도 붙잡지 않는 음을 끝냅니다.
+  function releaseMidiInputPedalNotes(channelKey, timeStamp) {
+    for (const openKey of [...midiInputRuntime.sustainedKeys.keys()]) {
+      if (!openKey.startsWith(`${channelKey}:`)) continue;
+      if (!isMidiInputKeyHeldByPedal(channelKey, openKey)) finishMidiInputNote(openKey, timeStamp);
+    }
+  }
+  function handleMidiInputControl(deviceKey, midiChannel, controller, value, timeStamp) {
+    const channelKey = `${deviceKey}:${midiChannel}`;
+    const down = value >= 64;
+    const toggle = (set) => {
+      if (down) set.add(channelKey);
+      else { set.delete(channelKey); releaseMidiInputPedalNotes(channelKey, timeStamp); }
+    };
+    switch (controller) {
+      case 64: toggle(midiInputRuntime.sustainDown); break;
+      case 69: toggle(midiInputRuntime.hold2Down); break;
+      case 66:
+        if (down) {
+          if (!midiInputRuntime.sostenutoHeld.has(channelKey)) midiInputRuntime.sostenutoHeld.set(channelKey, new Set(midiInputOpenKeysOf(channelKey)));
+        } else {
+          midiInputRuntime.sostenutoHeld.delete(channelKey);
+          releaseMidiInputPedalNotes(channelKey, timeStamp);
         }
-      } else if (controller === 123 || controller === 120) {
-        closeMidiInputNotesForDevice(deviceKey, event.timeStamp);
+        break;
+      case 67: if (down) midiInputRuntime.softDown.add(channelKey); else midiInputRuntime.softDown.delete(channelKey); break;
+      case 65: if (down) midiInputRuntime.portaDown.add(channelKey); else midiInputRuntime.portaDown.delete(channelKey); break;
+      case 68: if (down) midiInputRuntime.legatoDown.add(channelKey); else midiInputRuntime.legatoDown.delete(channelKey); break;
+      case 126: midiInputRuntime.monoOn.add(channelKey); break;
+      case 127: midiInputRuntime.monoOn.delete(channelKey); break;
+      case 7: case 11: {
+        const level = midiInputRuntime.channelLevel.get(channelKey) || { volume: 127, expression: 127 };
+        if (controller === 7) level.volume = value; else level.expression = value;
+        midiInputRuntime.channelLevel.set(channelKey, level);
+        // 울리는 중에 볼륨이 0이 되면 그 자리에서 소리가 끊깁니다.
+        if (!level.volume || !level.expression) for (const openKey of midiInputOpenKeysOf(channelKey)) finishMidiInputNote(openKey, timeStamp, { cut: true });
+        break;
       }
+      case 101: getMidiInputBend(channelKey).rpnMsb = value; break;
+      case 100: getMidiInputBend(channelKey).rpnLsb = value; break;
+      case 99: case 98: { const bend = getMidiInputBend(channelKey); bend.rpnMsb = 127; bend.rpnLsb = 127; break; }
+      case 6: { const bend = getMidiInputBend(channelKey); if (bend.rpnMsb === 0 && bend.rpnLsb === 0) bend.range = Math.max(0, Math.min(48, value)) + (bend.range % 1); break; }
+      case 38: { const bend = getMidiInputBend(channelKey); if (bend.rpnMsb === 0 && bend.rpnLsb === 0) bend.range = Math.floor(bend.range) + Math.max(0, Math.min(99, value)) / 100; break; }
+      case 121:
+        // 컨트롤러 초기화: 페달을 떼고 벤드를 가운데로, 익스프레션은 최대로
+        for (const set of [midiInputRuntime.sustainDown, midiInputRuntime.hold2Down, midiInputRuntime.softDown, midiInputRuntime.portaDown, midiInputRuntime.legatoDown]) set.delete(channelKey);
+        midiInputRuntime.sostenutoHeld.delete(channelKey);
+        getMidiInputBend(channelKey).value = 0;
+        { const level = midiInputRuntime.channelLevel.get(channelKey); if (level) level.expression = 127; }
+        releaseMidiInputPedalNotes(channelKey, timeStamp);
+        break;
+      case 123: case 120:
+        closeMidiInputNotesForDevice(deviceKey, timeStamp);
+        break;
+      default: break;
+    }
+  }
+
+  // 피치벤드: 반올림한 반음이 바뀌면 울리는 음을 거기서 나누고 새 높이를 슬러로 잇습니다(반음 미만의 흔들림은 버립니다).
+  function handleMidiInputPitchBend(deviceKey, midiChannel, value, timeStamp) {
+    const channelKey = `${deviceKey}:${midiChannel}`;
+    getMidiInputBend(channelKey).value = value;
+    if (!midiInputRuntime.recording || !midiInputBendEnabled()) return;
+    const semis = midiInputBendSemis(channelKey);
+    for (const openKey of midiInputOpenKeysOf(channelKey)) {
+      const open = midiInputRuntime.openNotes.get(openKey);
+      if (!open || Math.abs(semis - (open.offset || 0)) < MIDI_INPUT_BEND_HYSTERESIS) continue;
+      const target = Math.round(semis);
+      if (target === (open.offset || 0)) continue;
+      const channel = getChannelById(open.channelId);
+      if (!channel) continue;
+      const pitch = clamp(open.basePitch + target, CONFIG.minPitch, CONFIG.maxPitch);
+      const beat = snapMidiInputBeat(getMidiInputBeatAt(timeStamp, deviceKey));
+      open.offset = target;
+      if (beat - open.note.startBeat < CONFIG.minimumNoteBeat - 1e-9) {
+        // 막 시작한 음은 높이만 바꿉니다(올려 친 음).
+        open.note.pitch = pitch;
+      } else {
+        open.note.durationBeat = Number((beat - open.note.startBeat).toFixed(6));
+        const piece = { ...open.note, id: state.nextNoteId++, pitch, startBeat: beat, durationBeat: CONFIG.minimumNoteBeat, slur: true };
+        let index = channel.notes.length;
+        while (index > 0 && channel.notes[index - 1].startBeat > beat) index -= 1;
+        channel.notes.splice(index, 0, piece);
+        open.note = piece;
+        midiInputRuntime.recordedNoteCount += 1;
+      }
+      midiInputRuntime.lastNoteByChannel.set(channelKey, { channelId: channel.id, note: open.note });
+      touchMidiInputChannel(channel);
     }
   }
 
@@ -23075,9 +23189,15 @@
     return midiInputRuntime.clickTimes.some((at) => stamp - at > -40 && stamp - at < 160);
   }
 
-  function handleMidiInputNoteOn(deviceKey, midiChannel, pitch, velocity, timeStamp, { monitor = true } = {}) {
+  function handleMidiInputNoteOn(deviceKey, midiChannel, pitch, rawVelocity, timeStamp, { monitor = true } = {}) {
     const openKey = `${deviceKey}:${midiChannel}:${pitch}`;
+    const channelKey = `${deviceKey}:${midiChannel}`;
     if (!monitor && isMetronomeClickEcho(pitch, timeStamp)) return "ignored";
+    // 채널 볼륨 · 익스프레션 · 소프트 페달을 세기에 반영합니다(0이면 소리가 나지 않으므로 기록하지 않습니다).
+    const level = midiInputRuntime.channelLevel.get(channelKey);
+    const levelScale = level ? (level.volume / 127) * (level.expression / 127) : 1;
+    if (levelScale <= 0) return "muted";
+    const velocity = clamp(Math.round(rawVelocity * levelScale * (midiInputRuntime.softDown.has(channelKey) ? MIDI_INPUT_SOFT_SCALE : 1)), 1, 127);
     // 같은 건반이 다시 눌리면(페달 등) 이전 노트를 먼저 닫습니다.
     if (midiInputRuntime.openNotes.has(openKey) || midiInputRuntime.monitorVoices.has(openKey)) finishMidiInputNote(openKey, timeStamp);
     midiInputRuntime.heldKeys = midiInputRuntime.heldKeys || new Set();
@@ -23111,19 +23231,41 @@
     const channel = getOrCreateMidiInputChannel(preset, midiChannel, deviceKey);
     if (!channel) return "no-target";
     const startBeat = snapMidiInputBeat(getMidiInputBeatAt(timeStamp, deviceKey));
+    const bendOn = midiInputBendEnabled();
+    // 모노 모드: 한 번에 한 음만 나므로 울리던 앞 음은 여기서 끝납니다.
+    const mono = bendOn && midiInputRuntime.monoOn.has(channelKey);
+    const overlapping = midiInputOpenKeysOf(channelKey).filter((key) => key !== openKey);
+    if (mono) for (const key of overlapping) finishMidiInputNote(key, timeStamp, { cut: true });
+    // 피치벤드가 걸린 채 친 음은 그 높이로 기록합니다.
+    const offset = bendOn ? Math.round(midiInputBendSemis(channelKey)) : 0;
+    const recordedPitch = clamp(pitch + offset, CONFIG.minPitch, CONFIG.maxPitch);
+    // 포르타멘토 · 레가토 페달 · 모노 모드: 앞 음에 붙어(겹치거나 맞닿아) 이어지면 슬러
+    const last = midiInputRuntime.lastNoteByChannel.get(channelKey);
+    const legatoWanted = bendOn && (mono || midiInputRuntime.portaDown.has(channelKey) || midiInputRuntime.legatoDown.has(channelKey));
+    const lastEnd = last ? last.note.startBeat + last.note.durationBeat : -Infinity;
+    const slur = Boolean(legatoWanted && last && last.channelId === channel.id && last.note.pitch !== recordedPitch
+      && (lastEnd >= startBeat - CONFIG.minimumNoteBeat - 1e-9 || overlapping.length));
     const note = {
       id: state.nextNoteId++,
-      pitch,
+      pitch: recordedPitch,
       startBeat,
       durationBeat: CONFIG.minimumNoteBeat,
       velocity,
       volume: velocityToMmlVolume(velocity),
+      ...(slur ? { slur: true } : {}),
     };
+    // 레가토로 이어 치면 아직 울리는 앞 음을 이 음 시작에서 끊어 맞닿게 합니다(슬러는 맞닿은 음끼리만 이어집니다).
+    if (slur && last && !mono) {
+      const lastOpenKey = [...midiInputRuntime.openNotes.entries()].find(([, open]) => open.note === last.note)?.[0];
+      if (lastOpenKey) finishMidiInputNote(lastOpenKey, timeStamp, { cut: true });
+      else if (lastEnd > startBeat) last.note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, startBeat - last.note.startBeat).toFixed(6));
+    }
     // 시간순 위치에 넣습니다(이어 기록하면 뒤쪽에 기존 노트가 있을 수 있음).
     let index = channel.notes.length;
     while (index > 0 && channel.notes[index - 1].startBeat > startBeat) index -= 1;
     channel.notes.splice(index, 0, note);
-    midiInputRuntime.openNotes.set(openKey, { channelId: channel.id, note });
+    midiInputRuntime.openNotes.set(openKey, { channelId: channel.id, note, basePitch: pitch, offset, startSeconds: beatToSecondsInTempoMap(startBeat, midiInputRuntime.tempoMap) });
+    midiInputRuntime.lastNoteByChannel.set(channelKey, { channelId: channel.id, note });
     midiInputRuntime.recordedNoteCount += 1;
     extendTimelineToBeat(startBeat + CONFIG.beatsPerMeasure * 2);
     touchMidiInputChannel(channel);
@@ -23133,15 +23275,18 @@
   function handleMidiInputNoteOff(deviceKey, midiChannel, pitch, timeStamp) {
     const openKey = `${deviceKey}:${midiChannel}:${pitch}`;
     const channelKey = `${deviceKey}:${midiChannel}`;
-    if (midiInputRuntime.sustainDown.has(channelKey)) {
-      if (!midiInputRuntime.sustainedKeys.has(channelKey)) midiInputRuntime.sustainedKeys.set(channelKey, new Set());
-      midiInputRuntime.sustainedKeys.get(channelKey).add(openKey);
+    if (isMidiInputKeyHeldByPedal(channelKey, openKey)) {
+      // 페달이 붙잡는 동안: 건반을 뗀 박만 기억하고 페달을 뗄 때 끝냅니다.
+      midiInputRuntime.sustainedKeys.set(openKey, snapMidiInputBeat(getMidiInputBeatAt(timeStamp, deviceKey)));
       return;
     }
     finishMidiInputNote(openKey, timeStamp);
   }
 
-  function finishMidiInputNote(openKey, timeStamp = null) {
+  // cut: 모노 모드 · 레가토 · 볼륨 0처럼 그 자리에서 끊는 경우(페달 길이 제한을 쓰지 않습니다)
+  function finishMidiInputNote(openKey, timeStamp = null, { cut = false } = {}) {
+    const keyUpBeat = midiInputRuntime.sustainedKeys.get(openKey);
+    midiInputRuntime.sustainedKeys.delete(openKey);
     if (midiInputRuntime.heldKeys?.has(openKey)) {
       midiInputRuntime.heldKeys.delete(openKey);
       setMidiInputHeldPitch(Number(openKey.split(":").pop()), -1);
@@ -23154,7 +23299,13 @@
     const open = midiInputRuntime.openNotes.get(openKey);
     if (!open) return;
     midiInputRuntime.openNotes.delete(openKey);
-    const endBeat = snapMidiInputBeat(getMidiInputBeatAt(timeStamp, getMidiInputKeyDeviceKey(openKey)));
+    let endBeat = snapMidiInputBeat(getMidiInputBeatAt(timeStamp, getMidiInputKeyDeviceKey(openKey)));
+    if (keyUpBeat != null && !cut && Number.isFinite(open.startSeconds)) {
+      // 페달로 늘어난 길이는 마비노기 한 음 최대 길이(3초)까지만 살립니다(파일 불러오기와 같은 규칙).
+      const maxSeconds = Number(window.MabiUtils?.MABI_MAX_SUSTAIN_SECONDS) || 3;
+      const capBeat = snapMidiInputBeat(secondsToBeatInTempoMap(open.startSeconds + maxSeconds, midiInputRuntime.tempoMap));
+      endBeat = Math.min(endBeat, Math.max(keyUpBeat, capBeat));
+    }
     open.note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, endBeat - open.note.startBeat).toFixed(6));
     const channel = getChannelById(open.channelId);
     if (channel) touchMidiInputChannel(channel);
@@ -23165,14 +23316,18 @@
     for (const openKey of [...midiInputRuntime.openNotes.keys(), ...midiInputRuntime.monitorVoices.keys()]) {
       if (openKey.startsWith(prefix)) finishMidiInputNote(openKey, timeStamp);
     }
-    for (const channelKey of [...midiInputRuntime.sustainDown]) if (channelKey.startsWith(prefix)) midiInputRuntime.sustainDown.delete(channelKey);
-    for (const channelKey of [...midiInputRuntime.sustainedKeys.keys()]) if (channelKey.startsWith(prefix)) midiInputRuntime.sustainedKeys.delete(channelKey);
+    for (const set of [midiInputRuntime.sustainDown, midiInputRuntime.hold2Down]) for (const channelKey of [...set]) if (channelKey.startsWith(prefix)) set.delete(channelKey);
+    for (const channelKey of [...midiInputRuntime.sostenutoHeld.keys()]) if (channelKey.startsWith(prefix)) midiInputRuntime.sostenutoHeld.delete(channelKey);
+    for (const openKey of [...midiInputRuntime.sustainedKeys.keys()]) if (openKey.startsWith(prefix)) midiInputRuntime.sustainedKeys.delete(openKey);
   }
 
   function closeAllMidiInputNotes(timeStamp = null) {
     for (const openKey of [...midiInputRuntime.openNotes.keys(), ...midiInputRuntime.monitorVoices.keys()]) finishMidiInputNote(openKey, timeStamp);
     midiInputRuntime.sustainDown.clear();
+    midiInputRuntime.hold2Down.clear();
+    midiInputRuntime.sostenutoHeld.clear();
     midiInputRuntime.sustainedKeys.clear();
+    midiInputRuntime.lastNoteByChannel.clear();
   }
 
   function touchMidiInputChannel(channel) {
