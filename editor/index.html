@@ -72,7 +72,7 @@
   if (selected !== DEFAULT_LANGUAGE) writeLocale(selected);
 })();
 </script>
-<script src="js/language-manager.js?v=6.0.0&amp;rev=20261213-grp1"></script>
+<script src="js/language-manager.js?v=6.0.0&amp;rev=20261215-sl3"></script>
 <title data-i18n="app.title">모비바드 - MML 편집기</title>
 <script src="../plugins/common/seo-title.js" data-suffix=" - MML 편집기"></script>
 <meta name="description" content="MML·MIDI를 피아노롤에서 편집하고 채널, 템포, 참조 오디오를 프로젝트로 관리하는 MML 편집기입니다.">
@@ -569,6 +569,21 @@
         <label class="midi-import-radio"><input type="radio" name="midiImportDrumStyle" value="raw"/><span data-i18n="import.drum_style_raw">원본</span></label>
         <label class="midi-import-radio"><input type="radio" name="midiImportDrumStyle" value="mabi" checked/><span data-i18n="import.drum_style_mabi">마비노기식</span></label>
       </div>
+      <div class="midi-import-radio-group" role="radiogroup" aria-labelledby="midiImportPerformanceLegend">
+        <span class="midi-import-setting-title" id="midiImportPerformanceLegend" data-i18n="import.performance">피치벤드 · 슬러</span>
+        <label class="midi-import-radio"><input type="radio" name="midiImportPerformance" value="raw"/><span data-i18n="import.performance_raw">적용 안 함</span></label>
+        <label class="midi-import-radio"><input type="radio" name="midiImportPerformance" value="on" checked/><span data-i18n="import.performance_on">적용</span></label>
+      </div>
+      <div class="midi-import-radio-group" role="radiogroup" aria-labelledby="midiImportEchoLegend">
+        <span class="midi-import-setting-title" id="midiImportEchoLegend" data-i18n="import.effect_echo">에코</span>
+        <label class="midi-import-radio"><input type="radio" name="midiImportEcho" value="off"/><span data-i18n="import.effect_exclude">포함 안 함</span></label>
+        <label class="midi-import-radio"><input type="radio" name="midiImportEcho" value="on" checked/><span data-i18n="import.effect_include">포함</span></label>
+      </div>
+      <div class="midi-import-radio-group" role="radiogroup" aria-labelledby="midiImportChorusLegend">
+        <span class="midi-import-setting-title" id="midiImportChorusLegend" data-i18n="import.effect_chorus">코러스</span>
+        <label class="midi-import-radio"><input type="radio" name="midiImportChorus" value="off"/><span data-i18n="import.effect_exclude">포함 안 함</span></label>
+        <label class="midi-import-radio"><input type="radio" name="midiImportChorus" value="on" checked/><span data-i18n="import.effect_include">포함</span></label>
+      </div>
       <div class="midi-import-radio-group" role="radiogroup" aria-labelledby="midiImportQuantizeLegend">
         <span class="midi-import-setting-title" id="midiImportQuantizeLegend" data-i18n="import.note_min_length">노트 최소길이</span>
         <label class="midi-import-radio"><input type="radio" name="midiImportQuantize" value="64" checked/><span data-i18n="ui.1_64_quantize">64박 양자화</span></label>
@@ -851,8 +866,8 @@
 <script src="../plugins/common/note-timing.js?v=1.0.0&amp;rev=20261130-ovl2"></script>
 <script src="../plugins/common/split-search.js?v=1.0.0"></script><script src="../plugins/common/mml-optimizer.js?v=5.1.0&amp;rev=20261215-sl1"></script>
 <script src="../plugins/formats/vendor/pako_inflate.min.js?v=2.1.0"></script>
-<script src="../plugins/formats/midi/midi-parser.js?v=5.1.1&amp;rev=20261129-slur5"></script>
-<script src="../plugins/common/midi-to-mml.js?v=5.1.1&amp;rev=20261215-sl1"></script>
+<script src="../plugins/formats/midi/midi-parser.js?v=5.3.0&amp;rev=20261215-pd2"></script>
+<script src="../plugins/common/midi-to-mml.js?v=5.3.0&amp;rev=20261215-pd4"></script>
 <script src="../plugins/common/mml-arranger.js?v=2.0.0&amp;rev=20261215-dr1"></script>
 <script src="../plugins/formats/notation/notation-utils.js?v=5.1.0"></script>
 <script src="../plugins/formats/music-format-core.js?v=5.1.1&amp;rev=20261129-slur5"></script>
@@ -901,7 +916,7 @@
 <script src="../plugins/google/firebase-analytics.js?v=5.1.0&amp;rev=20260907-i18n-ready1" type="module"></script>
 <script src="js/item-tree.js?rev=20261003-unified-tree-v1"></script>
 <script src="../plugins/ai/wave2midi/wave2midi.js?v=2.1.0&amp;rev=npu1"></script>
-<script src="app.js?v=6.0.0&amp;rev=20261215-nm1"></script>
+<script src="app.js?v=6.0.0&amp;rev=20261215-pd4"></script>
 <script src="js/account-drive.js?v=6.0.0&amp;rev=20261130-spsync1" type="module"></script>
 </body>
 </html>

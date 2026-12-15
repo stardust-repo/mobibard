@@ -5,7 +5,7 @@
   const utils = root.MabiUtils;
   if (!utils) throw new Error("utils.js must be loaded before midi-parser.js");
 
-  const VERSION = "5.1.1";
+  const VERSION = "5.3.0";
   const DEFAULT_PPQ = 480;
   const DEFAULT_TEMPO = 120;
 
@@ -607,9 +607,299 @@
     return document;
   }
 
+  // ---- 연주 조작(페달 · 피치벤드 · 조율 · 드럼 파트 · 음소거) 해석 -----------------------------------
+  // parse 결과(document)의 노트에 연주 조작을 반영한 새 노트 목록을 돌려준다(document는 건드리지 않는다).
+  //   늘 적용(파일이 뜻하는 소리를 바로잡는 규칙)
+  //     음소거        : 채널 볼륨(CC7) · 익스프레션(CC11)이 0인 채 친 음은 버리고, 울리는 중에 0이 되면 거기서 끝낸다.
+  //     드럼 파트     : GS 'Use for Rhythm Part'(SysEx)로 드럼이 된 채널, XG 드럼 키트(뱅크 MSB 127 · 126, XG On일 때),
+  //                     GM2 리듬 뱅크(MSB 120)의 음을 드럼 채널(10번)로 옮긴다 → note.channel = 9, note.drumPart = 원래 채널
+  //     조율          : RPN 2(큰 조율, 반음) · RPN 1(미세 조율, ±1반음)을 음 높이에 더한다.
+  //   options.pedal (기본 켬)
+  //     서스테인(CC64) · 홀드(CC69) : 건반을 뗄 때 페달이 내려가 있으면 페달을 뗄 때까지 울린다 → note.pedalEndTick
+  //     소스테누토(CC66) : 페달을 밟는 순간 울리고 있던 음만 페달을 뗄 때까지 붙잡는다(뒤에 친 음은 그대로) → pedalEndTick
+  //     소프트(CC67)     : 페달을 밟고 친 음을 약하게(세기 × SOFT_PEDAL_SCALE) → effectiveVelocity, softPedal
+  //     같은 건반을 다시 치면 앞 음은 거기서 끝나고, 모든 소리 끄기(CC120 · 123)와 컨트롤러 초기화(CC121)도 따른다.
+  //     endTick(건반을 뗀 때)은 그대로 두므로 쓰는 쪽이 pedalEndTick을 얼마나 살릴지 정한다.
+  //   options.bend (기본 켬)
+  //     피치벤드(+ RPN 0 벤드 폭, 기본 ±2반음): 반음 단위로 반올림한 높이가 바뀌는 곳에서 음을 나누고
+  //       뒤 조각에 legato · bendLink를 붙인다(슬러로 이어 다시 치지 않음). 반음 미만의 흔들림(비브라토)은 버린다.
+  //     포르타멘토(CC65)가 켜진 채 친 음은 legato(앞 음과 슬러).
+  //     모노 모드(CC126, CC127로 해제): 한 번에 한 음만 나므로 겹친 앞 음은 다음 음 시작에서 끊고 다음 음은 legato.
+  //   드럼 채널에는 벤드 · 페달 · 모노를 쓰지 않는다.
+  const SOFT_PEDAL_SCALE = 0.75;   // 우나 코르다: 약 -2.5dB
+  const BEND_HYSTERESIS = 0.75;    // 지금 높이에서 0.75반음 이상 벗어나야 다음 반음으로 넘어간다(경계 떨림 방지)
+  // GS 파트 번호(SysEx 주소 40 1p 15의 p) → MIDI 채널: 파트 0 = 10번 채널, 1~9 = 1~9번, 10~15 = 11~16번
+  const GS_PART_CHANNEL = [9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
+
+  // SysEx에서 드럼 파트 지정과 XG On을 읽는다. data는 F0 다음 바이트부터.
+  function readDrumSysex(document) {
+    const parts = [];   // [tick, channel, isDrum]
+    let xgOn = false;
+    for (const event of document.sysexEvents || []) {
+      if (event.status !== 0xf0) continue;
+      const d = Array.from(event.data || []);
+      // GS: 41 dev 42 12 40 1p 15 vv sum F7
+      if (d[0] === 0x41 && d[2] === 0x42 && d[3] === 0x12 && d[4] === 0x40 && (d[5] & 0xf0) === 0x10 && d[6] === 0x15) {
+        parts.push([event.tick, GS_PART_CHANNEL[d[5] & 0x0f], (d[7] || 0) > 0]);
+      }
+      // XG System On: 43 1n 4C 00 00 7E 00 F7
+      if (d[0] === 0x43 && (d[1] & 0xf0) === 0x10 && d[2] === 0x4c && d[3] === 0 && d[4] === 0 && d[5] === 0x7e) xgOn = true;
+    }
+    parts.sort((left, right) => left[0] - right[0]);
+    return { parts, xgOn };
+  }
+
+  function applyPerformance(document, options = {}) {
+    const usePedal = options.pedal !== false;
+    const useBend = options.bend !== false;
+    const source = Array.isArray(document?.notes) ? document.notes : [];
+    const ppq = Math.max(1, Number(document.ppq) || DEFAULT_PPQ);
+    const minSegment = Math.max(1, Math.round(ppq / 16));   // 64분음표보다 짧은 벤드 조각은 앞뒤에 붙인다
+    const songEnd = Math.max(Number(document.durationTicks) || 0, ...source.map(note => note.endTick || 0), 0);
+    const keyOf = (port, channel) => `${clampInt(port, 0, 127, 0)}:${clampInt(channel, 0, 15, 0)}`;
+    const byOrder = (left, right) => left.tick - right.tick || (left.trackIndex || 0) - (right.trackIndex || 0) || (left.eventOrder || 0) - (right.eventOrder || 0);
+
+    // 채널별 이벤트 줄(컨트롤 + 피치벤드)을 시간순으로
+    const lanes = new Map();
+    const lane = key => { let list = lanes.get(key); if (!list) lanes.set(key, list = []); return list; };
+    for (const event of document.controlChanges || []) lane(keyOf(event.port, event.channel)).push({ ...event, type: "cc" });
+    for (const event of document.pitchBendEvents || []) lane(keyOf(event.port, event.channel)).push({ ...event, type: "bend" });
+    for (const list of lanes.values()) list.sort(byOrder);
+
+    // 채널별 페달 구간, 음 높이 곡선(벤드 + 조율), 음소거 시점
+    const info = new Map();
+    for (const [key, events] of lanes) {
+      const sustain = [], sostenuto = [], soft = [], porta = [], mono = [], cuts = [], pitch = [], tunes = [], mutes = [];
+      const open = { sustain: null, hold: null, sostenuto: null, soft: null, porta: null, mono: null };
+      const lists = { sustain, hold: sustain, sostenuto, soft, porta, mono };
+      const toggle = (name, tick, down) => {
+        if (down && open[name] == null) open[name] = tick;
+        else if (!down && open[name] != null) { if (tick > open[name]) lists[name].push([open[name], tick]); open[name] = null; }
+      };
+      let rpnMsb = 127, rpnLsb = 127, range = 2, bend = 0, coarse = 0, fineMsb = 64, fineLsb = 0;
+      let volume = 127, expression = 127;
+      const tune = () => coarse + (((fineMsb << 7) | fineLsb) - 8192) / 8192;
+      const mark = tick => { pitch.push([tick, bend * range / 8192 + tune()]); tunes.push([tick, tune()]); };
+      for (const event of events) {
+        const tick = event.tick;
+        if (event.type === "bend") { bend = event.value; mark(tick); continue; }
+        const value = Number(event.value) || 0;
+        const rpn = rpnMsb === 0 ? rpnLsb : -1;
+        switch (event.controller) {
+          case 7: case 11: {
+            if (event.controller === 7) volume = value; else expression = value;
+            mutes.push([tick, volume > 0 && expression > 0]);
+            break;
+          }
+          case 64: toggle("sustain", tick, value >= 64); break;
+          case 69: toggle("hold", tick, value >= 64); break;
+          case 66: toggle("sostenuto", tick, value >= 64); break;
+          case 67: toggle("soft", tick, value >= 64); break;
+          case 65: toggle("porta", tick, value >= 64); break;
+          case 126: toggle("mono", tick, true); break;
+          case 127: toggle("mono", tick, false); break;
+          case 101: rpnMsb = value; break;
+          case 100: rpnLsb = value; break;
+          case 99: case 98: rpnMsb = 127; rpnLsb = 127; break;   // NRPN을 고르면 RPN 데이터 입력이 아니다
+          case 6:
+            if (rpn === 0) range = Math.max(0, Math.min(48, value)) + (range % 1);
+            else if (rpn === 1) fineMsb = value;
+            else if (rpn === 2) coarse = Math.max(-64, Math.min(63, value - 64));
+            else break;
+            mark(tick);
+            break;
+          case 38:
+            if (rpn === 0) range = Math.floor(range) + Math.max(0, Math.min(99, value)) / 100;
+            else if (rpn === 1) fineLsb = value;
+            else break;
+            mark(tick);
+            break;
+          case 121:   // 컨트롤러 초기화: 페달을 떼고 벤드를 가운데로, 볼륨은 그대로 · 익스프레션은 최대로(GM 권장)
+            ["sustain", "hold", "sostenuto", "soft", "porta"].forEach(name => toggle(name, tick, false));
+            bend = 0; mark(tick);
+            expression = 127; mutes.push([tick, volume > 0]);
+            break;
+          case 120: case 123: cuts.push(tick); break;
+          default: break;
+        }
+      }
+      for (const name of Object.keys(open)) {
+        if (open[name] != null && songEnd > open[name]) lists[name].push([open[name], songEnd]);
+      }
+      sustain.sort((left, right) => left[0] - right[0]);
+      info.set(key, { sustain, sostenuto, soft, porta, mono, cuts, pitch, tunes, mutes });
+    }
+    const downAt = (list, tick) => list.find(([down, up]) => down <= tick && tick < up) || null;
+    const heldWhenReleased = (list, tick) => list.find(([down, up]) => down < tick && tick < up) || null;
+    const valueAt = (points, tick, fallback = 0) => { let value = fallback; for (const [at, v] of points) { if (at > tick) break; value = v; } return value; };
+
+    // 드럼 파트(10번 채널이 아닌 채널의 드럼)
+    const drumSysex = readDrumSysex(document);
+    const drumPartAt = (channel, tick) => {
+      let state = null;
+      for (const [at, ch, isDrum] of drumSysex.parts) { if (at > tick) break; if (ch === channel) state = isDrum; }
+      return state;
+    };
+    const isDrumNote = note => {
+      if (note.channel === 9) return true;
+      if (drumPartAt(note.channel, note.startTick)) return true;
+      const msb = Number(note.bankMsb) || 0;
+      return msb === 120 || (drumSysex.xgOn && (msb === 127 || msb === 126));
+    };
+
+    // 1) 음소거 · 조율 · 드럼 파트를 먼저 정리한다.
+    let work = [];
+    for (const original of source) {
+      if (original.channelVolume === 0 || original.expression === 0) continue;   // 소리가 나지 않는 음
+      const note = { ...original };
+      const lanesInfo = info.get(keyOf(note.port, note.channel));
+      if (lanesInfo?.mutes.length) {
+        const silent = lanesInfo.mutes.find(([tick, audible]) => !audible && tick > note.startTick && tick < note.endTick);
+        if (silent) { note.endTick = silent[0]; note.durationTick = note.endTick - note.startTick; note.mutedTail = true; }
+      }
+      note.isDrum = isDrumNote(note);
+      if (note.isDrum && note.channel !== 9) { note.drumPart = note.channel; note.channel = 9; }
+      work.push(note);
+    }
+
+    // 2) 모노 모드: 같은 채널에서 겹친 앞 음을 다음 음 시작에서 끊고, 다음 음은 앞 음과 슬러
+    const monoNext = new Map();
+    if (useBend) {
+      const byChannel = new Map();
+      for (const note of work) {
+        if (note.isDrum) continue;
+        const lanesInfo = info.get(keyOf(note.port, note.channel));
+        if (!lanesInfo?.mono.length || !downAt(lanesInfo.mono, note.startTick)) continue;
+        const key = keyOf(note.port, note.channel);
+        if (!byChannel.has(key)) byChannel.set(key, []);
+        byChannel.get(key).push(note);
+      }
+      for (const list of byChannel.values()) {
+        list.sort((left, right) => left.startTick - right.startTick || right.midi - left.midi);
+        for (let i = 0; i + 1 < list.length; i++) {
+          const current = list[i], next = list[i + 1];
+          if (next.startTick === current.startTick) { current.monoDrop = true; continue; }   // 같은 순간의 화음은 위 음 하나만
+          monoNext.set(current, next.startTick);
+          if (current.endTick > next.startTick) {
+            current.endTick = next.startTick;
+            current.durationTick = current.endTick - current.startTick;
+            if (next.midi !== current.midi) next.legato = true;
+          }
+        }
+      }
+      work = work.filter(note => !note.monoDrop);
+    }
+
+    // 같은 채널 · 같은 건반의 다음 타건(다시 치면 앞 음이 끝난다)
+    const nextStrike = new Map();
+    const byKey = new Map();
+    for (const note of work) {
+      const key = `${keyOf(note.port, note.channel)}:${note.midi}`;
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key).push(note);
+    }
+    for (const list of byKey.values()) {
+      list.sort((left, right) => left.startTick - right.startTick);
+      let next = Infinity;
+      for (let i = list.length - 1; i >= 0; i--) {
+        nextStrike.set(list[i], next);
+        if (i > 0 && list[i - 1].startTick < list[i].startTick) next = list[i].startTick;
+      }
+    }
+
+    const result = [];
+    for (const note of work) {
+      const lanesInfo = info.get(keyOf(note.port, note.drumPart ?? note.channel));
+      const isDrum = note.isDrum;
+      delete note.isDrum;
+      if (usePedal && lanesInfo && !isDrum) {
+        // 서스테인과 소스테누토가 서로 넘겨받으며 붙잡을 수 있으므로 더 늘지 않을 때까지 반복한다.
+        let end = note.endTick;
+        for (let guard = 0; guard < 16; guard++) {
+          let next = end;
+          const held = heldWhenReleased(lanesInfo.sustain, next);
+          if (held) next = held[1];
+          // 소스테누토: 밟는 순간(down) 이 음이 울리고 있었으면(시작 ≤ down < 지금까지의 끝) 뗄 때까지
+          for (const [down, up] of lanesInfo.sostenuto) {
+            if (note.startTick <= down && down < next && up > next) next = up;
+          }
+          if (next <= end) break;
+          end = next;
+        }
+        const restrike = Math.min(nextStrike.get(note) ?? Infinity, monoNext.get(note) ?? Infinity);
+        if (end > note.endTick && restrike < end) end = Math.max(note.endTick, restrike);
+        const cut = lanesInfo.cuts.find(tick => tick > note.startTick && tick < end);
+        if (cut != null) end = Math.max(Math.min(end, cut), Math.min(note.endTick, cut));
+        const silent = lanesInfo.mutes.find(([tick, audible]) => !audible && tick > note.endTick && tick < end);
+        if (silent) end = silent[0];
+        if (end > note.endTick) note.pedalEndTick = end;
+        if (downAt(lanesInfo.soft, note.startTick)) {
+          note.softPedal = true;
+          const base = Number.isFinite(Number(note.effectiveVelocity)) ? Number(note.effectiveVelocity) : Number(note.velocity) || 1;
+          note.effectiveVelocity = clampInt(Math.round(base * SOFT_PEDAL_SCALE), 1, 127, 1);
+        }
+      }
+      if (!lanesInfo || isDrum) { result.push(note); continue; }
+      if (!useBend) {
+        // 벤드를 끄더라도 조율(RPN 1 · 2)은 음 높이에 넣는다.
+        const shift = Math.round(valueAt(lanesInfo.tunes, note.startTick));
+        if (shift) { note.midi = clampInt(note.midi + shift, 0, 127, note.midi); note.pitch = note.midi; note.tuneOffset = shift; }
+        result.push(note);
+        continue;
+      }
+      if (downAt(lanesInfo.porta, note.startTick)) note.legato = true;
+
+      // 음 높이(벤드 + 조율): 음 시작 시점의 높이 + 음 안에서 바뀌는 높이
+      let atStart = 0;
+      const inside = [];
+      for (const [tick, semis] of lanesInfo.pitch) {
+        if (tick <= note.startTick) atStart = semis;
+        else if (tick < note.endTick) inside.push([tick, semis]);
+        else break;
+      }
+      let current = Math.round(atStart);
+      const segments = [{ tick: note.startTick, offset: current }];
+      for (const [tick, semis] of inside) {
+        if (Math.abs(semis - current) < BEND_HYSTERESIS) continue;
+        const target = Math.round(semis);
+        if (target === current) continue;
+        current = target;
+        const last = segments[segments.length - 1];
+        if (last.tick === tick) last.offset = target; else segments.push({ tick, offset: target });
+      }
+      // 너무 짧은 조각 정리: 첫 조각은 다음 높이로 시작(스쿱), 가운데 · 끝 조각은 앞 조각에 붙인다.
+      const edges = segments.map((segment, index) => [segment, index + 1 < segments.length ? segments[index + 1].tick : note.endTick]);
+      let kept = [];
+      edges.forEach(([segment, end], index) => {
+        const short = end - segment.tick < minSegment;
+        if (short && index === 0 && edges.length > 1) { edges[1][0].tick = segment.tick; return; }
+        if (short && kept.length) return;
+        kept.push({ ...segment });
+      });
+      kept = kept.filter((segment, index) => index === 0 || segment.offset !== kept[index - 1].offset);
+      if (kept.length === 1 && kept[0].offset === 0) { result.push(note); continue; }
+      kept.forEach((segment, index) => {
+        const endTick = index + 1 < kept.length ? kept[index + 1].tick : note.endTick;
+        const midi = clampInt(note.midi + segment.offset, 0, 127, note.midi);
+        const piece = { ...note, startTick: segment.tick, endTick, durationTick: endTick - segment.tick, midi, pitch: midi };
+        if (segment.offset) piece.bendOffset = segment.offset;
+        if (index > 0) { piece.legato = true; piece.bendLink = true; }
+        if (index + 1 < kept.length) delete piece.pedalEndTick;
+        result.push(piece);
+      });
+    }
+    result.sort((left, right) => left.startTick - right.startTick
+      || left.midi - right.midi
+      || (left.port || 0) - (right.port || 0)
+      || left.channel - right.channel
+      || left.trackIndex - right.trackIndex);
+    return result;
+  }
+
   root.MabiMidiParser = Object.freeze({
     version: VERSION,
     parse,
+    applyPerformance,
     asUint8Array,
     asciiAt,
     looksLikeMacBinary,

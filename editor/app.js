@@ -1440,7 +1440,9 @@
     const program = clamp(Math.round(Number(group.program) || 0), 0, 127);
     const bank = getMidiGroupBank(group);
     const bankPrefix = bank > 0 ? `B${bank} · ` : "";
-    return `${bankPrefix}#${program + 1} · ${group.programName || group.name || GM_PROGRAM_NAMES[program] || fallback}`;
+    // 효과 그룹(에코 · 코러스)은 이름 뒤에 효과를 붙인다.
+    const effectSuffix = group.effect === "echo" || group.effect === "chorus" ? ` · ${i18nText(`midi.effect_${group.effect}`)}` : "";
+    return `${bankPrefix}#${program + 1} · ${group.programName || group.name || GM_PROGRAM_NAMES[program] || fallback}${effectSuffix}`;
   }
 
   let activeHueColorControl = null;
@@ -14872,6 +14874,7 @@
         duplicateMap.set(key, merged);
       }
       merged.velocities.push(note.velocity);
+      if (note.slur) merged.slur = true;
       const trackIndex = Math.max(0, Math.round(Number(note.sourceTrackIndex ?? note.trackIndex) || 0));
       const port = clamp(Math.round(Number(note.sourcePort ?? note.port) || 0), 0, 127);
       const channel = clamp(Math.round(Number(note.sourceChannel ?? note.channel) || 0), 0, 15);
@@ -14903,6 +14906,7 @@
         bankLsb: note.bankLsb,
         bank: note.bank,
         velocity: evaluateMergedMidiVelocity(note.velocities),
+        ...(note.slur ? { slur: true } : {}),
       }))
       .sort((left, right) => getMidiNoteRawStartBeat(left) - getMidiNoteRawStartBeat(right)
         || left.pitch - right.pitch
@@ -14931,11 +14935,14 @@
       const bank = drums ? 128 : getMidiGroupBank(group);
       const bankMsb = drums ? 0 : clamp(Math.round(Number(group.bankMsb) || Math.floor(bank / 128)), 0, 127);
       const bankLsb = drums ? 0 : clamp(Math.round(Number(group.bankLsb) || (bank % 128)), 0, 127);
-      const key = drums ? "drums" : `bank-${bank}-program-${program}`;
+      // 효과 그룹(에코 · 코러스)은 같은 악기라도 원래 그룹과 합치지 않는다.
+      const effect = !drums && (group.effect === "echo" || group.effect === "chorus") ? group.effect : "";
+      const key = drums ? "drums" : `bank-${bank}-program-${program}${effect ? `-${effect}` : ""}`;
       let merged = instrumentMap.get(key);
       if (!merged) {
         merged = {
-          id: `midi-instrument-${drums ? "drums" : `${bank}-${program}`}`,
+          id: `midi-instrument-${drums ? "drums" : `${bank}-${program}`}${effect ? `-${effect}` : ""}`,
+          ...(effect ? { effect } : {}),
           name: drums ? "Drums" : (GM_PROGRAM_NAMES[program] || `Program ${program + 1}`),
           programName: drums ? "Drums" : (GM_PROGRAM_NAMES[program] || `Program ${program + 1}`),
           program,
@@ -15045,6 +15052,86 @@
     return getCheckedRadioValue("midiImportDrumStyle") === "raw" ? "raw" : "mabi";
   }
 
+  // 벤드 표현(기본 켬): 피치벤드 · 포르타멘토 · 모노 모드를 슬러로 옮긴다. 페달은 옵션과 관계없이 늘 반영한다.
+  function getMidiImportPerformance() {
+    return getCheckedRadioValue("midiImportPerformance") !== "raw";
+  }
+
+  // 효과 채널(기본 포함): 멜로디를 다시 깐 에코 · 코러스 그룹을 함께 불러온다.
+  function getMidiImportEffects() {
+    return {
+      echo: getCheckedRadioValue("midiImportEcho") !== "off",
+      chorus: getCheckedRadioValue("midiImportChorus") !== "off",
+    };
+  }
+
+  // 멜로디 그룹: 같은 순간에 가장 높은 음을 가장 많이 맡은 그룹(드럼 제외).
+  function findMidiMelodyGroup(groups) {
+    const top = new Map();
+    for (const group of groups) {
+      if (isMidiGroupDrums(group)) continue;
+      for (const note of group.notes) {
+        const key = Math.round(note.startBeat * 1000);
+        const current = top.get(key);
+        if (!current || note.pitch > current.pitch) top.set(key, { pitch: note.pitch, group });
+      }
+    }
+    const score = new Map();
+    for (const { group } of top.values()) score.set(group, (score.get(group) || 0) + 1);
+    let best = null;
+    for (const [group, count] of score) if (!best || count > best.count) best = { group, count };
+    return best?.group || null;
+  }
+
+  // 효과 그룹(에코 · 코러스): 공용 생성기(MabiMidi.buildEffectLine)로 멜로디 그룹의 선율을 다시 깐다. 악기는 멜로디와 같다.
+  function buildMidiEffectGroups(groups, effects, quantizeUnit) {
+    const build = window.MabiMidi?.buildEffectLine;
+    const kinds = ["echo", "chorus"].filter((kind) => effects?.[kind]);
+    const source = kinds.length && build ? findMidiMelodyGroup(groups) : null;
+    if (!source) return [];
+    const template = source.notes[0] || {};
+    const line = source.notes.map((note) => ({
+      start: note.startBeat,
+      end: note.startBeat + note.durationBeat,
+      midi: note.pitch,
+      volume: velocityToMmlVolume(note.velocity),
+      slur: Boolean(note.slur),
+    }));
+    return kinds.map((kind) => {
+      const notes = build(kind, line, { beat: 1 }).map((note, index) => {
+        const start = Math.max(0, snapBeatToUnit(note.start, quantizeUnit));
+        const end = Math.max(start + quantizeUnit, snapBeatToUnit(note.end, quantizeUnit));
+        return {
+          id: index + 1,
+          pitch: note.midi,
+          startBeat: Number(start.toFixed(6)),
+          durationBeat: Number((end - start).toFixed(6)),
+          rawStartBeat: Number(note.start.toFixed(9)),
+          rawEndBeat: Number(note.end.toFixed(9)),
+          sourceTrackIndex: template.sourceTrackIndex ?? source.trackIndex,
+          sourceTrackIndices: template.sourceTrackIndices || [source.trackIndex],
+          sourcePort: template.sourcePort ?? source.port,
+          sourcePorts: template.sourcePorts || [source.port],
+          sourceChannel: template.sourceChannel ?? source.channel,
+          sourceChannels: template.sourceChannels || [source.channel],
+          program: source.program,
+          bankMsb: source.bankMsb,
+          bankLsb: source.bankLsb,
+          bank: source.bank,
+          velocity: mmlVolumeToVelocity(note.volume),
+          volume: note.volume,
+          ...(note.slur ? { slur: true } : {}),
+        };
+      });
+      return {
+        ...source,
+        effect: kind,
+        effectSource: source.id,
+        notes,
+      };
+    }).filter((group) => group.notes.length);
+  }
+
   // 드럼 재해석(마비노기식 북 · 심벌): 타악기 종류마다 볼륨과 길이를 다시 정한다(공용 MabiMidi.mabiDrumHit).
   // 북과 심벌은 따로 울리므로, 길이는 같은 쪽의 다음 타격에서만 끊는다.
   function applyMabiDrumStyle(notes) {
@@ -15105,9 +15192,43 @@
     }
 
     const division = Math.max(1, Number(midi.ppq) || 480);
-    const rawNotes = (midi.notes || []).map((note) => {
+    // 연주 표현: 페달 · 벤드를 반영한 노트(공용 MabiMidiParser.applyPerformance).
+    // 음소거 · 드럼 파트 · 조율 · 페달은 늘 반영하고, 벤드(피치벤드 · 포르타멘토 · 모노 모드)는 벤드 표현 옵션을 따른다.
+    const usePerformance = options.performance !== false;
+    const sourceNotes = typeof parser.applyPerformance === "function"
+      ? parser.applyPerformance(midi, usePerformance ? {} : { bend: false })
+      : (midi.notes || []);
+    // 페달(서스테인 · 소스테누토)로 늘어난 음은 페달을 뗄 때까지 울리되, 마비노기 한 음 최대 길이(3초)에서 끊는다.
+    // 겹치는 음은 불러온 뒤 그룹 안에서 하위 채널로 나뉜다.
+    const tempoList = (midi.tempoEvents || [])
+      .map((event) => ({ tick: Math.max(0, Number(event.tick) || 0), mpqn: Number(event.mpqn) || 60000000 / (Number(event.bpm) || 120) }))
+      .sort((a, b) => a.tick - b.tick);
+    if (!tempoList.length || tempoList[0].tick > 0) tempoList.unshift({ tick: 0, mpqn: 500000 });
+    const maxSustainSeconds = Number(window.MabiUtils?.MABI_MAX_SUSTAIN_SECONDS) || 3;
+    const tickAfterSeconds = (fromTick, seconds) => {
+      let index = 0;
+      while (index + 1 < tempoList.length && tempoList[index + 1].tick <= fromTick) index += 1;
+      let tick = fromTick;
+      let remain = seconds;
+      for (;;) {
+        const secPerTick = tempoList[index].mpqn / 1e6 / division;
+        const nextTick = index + 1 < tempoList.length ? tempoList[index + 1].tick : Infinity;
+        const reach = tick + remain / secPerTick;
+        if (reach <= nextTick) return reach;
+        remain -= (nextTick - tick) * secPerTick;
+        tick = nextTick;
+        index += 1;
+      }
+    };
+    const pedalEndOf = (note) => {
+      const pedalEnd = Number(note.pedalEndTick) || 0;
+      const end = Number(note.endTick) || 0;
+      if (!(pedalEnd > end)) return end;
+      return Math.max(end, Math.min(pedalEnd, Math.floor(tickAfterSeconds(Number(note.startTick) || 0, maxSustainSeconds))));
+    };
+    const rawNotes = sourceNotes.map((note) => {
       const rawStartBeat = Math.max(0, Number(note.startTick) || 0) / division;
-      const rawEndBeat = Math.max((Number(note.startTick) || 0) + 1, Number(note.endTick) || 0) / division;
+      const rawEndBeat = Math.max((Number(note.startTick) || 0) + 1, pedalEndOf(note)) / division;
       const startBeat = Math.max(0, snapBeatToUnit(rawStartBeat, quantizeUnit));
       const endBeat = Math.max(startBeat + quantizeUnit, snapBeatToUnit(rawEndBeat, quantizeUnit));
       const trackIndex = Math.max(0, Number(note.trackIndex) || 0);
@@ -15139,6 +15260,8 @@
         startBeat: Number(startBeat.toFixed(6)),
         durationBeat: Number((endBeat - startBeat).toFixed(6)),
         velocity: clamp(Math.round(Number(note.effectiveVelocity ?? note.velocity) || 64), 1, 127),
+        // 벤드로 나뉜 뒤 조각 · 레가토 · 포르타멘토는 앞 음과 슬러
+        ...(usePerformance && !isDrums && (note.bendLink || note.legato) ? { slur: true } : {}),
         sourceTrackIndex: trackIndex,
         sourceTrackIndices: [trackIndex],
         sourcePort: port,
@@ -15226,9 +15349,17 @@
       .filter((group) => group.notes.length)
       .sort(compareMidiGroupsWithDrumsLast);
 
+    // 효과 그룹(에코 · 코러스)은 멜로디 그룹 바로 뒤에 둔다.
+    const effectGroups = buildMidiEffectGroups(groups, options.effects, quantizeUnit);
+    if (effectGroups.length) {
+      const at = groups.findIndex((group) => group.id === effectGroups[0].effectSource);
+      groups.splice(at + 1, 0, ...effectGroups);
+    }
+
     groups.forEach((group, index) => {
       group.hue = getDefaultHue(index);
       group.id = `midi-instrument-${isMidiGroupDrums(group) ? "drums" : `${getMidiGroupBank(group)}-${group.program}`}-${index + 1}`;
+      delete group.effectSource;
     });
 
     const durationBeats = Math.max(
@@ -15659,7 +15790,7 @@
     stateBias: 0, drumThreshold: 0.13, noteGate: 0,
     decoderMode: "state", peakOnset: 0.25, peakFrame: 0.4, peakOffset: 0.5, peakMinFrames: 2, tempoError: 0,
     volume: "auto", volumeFixed: 12, tempo: "auto", tempoBpm: 120,
-    colorMode: "channel", drumStyle: "mabi",
+    colorMode: "channel", drumStyle: "mabi", performance: "on", echo: "on", chorus: "on",
   });
   let importOptionsScope = "guest";
   let importOptionsCurrent = { ...IMPORT_OPTION_DEFAULTS };
@@ -15701,6 +15832,9 @@
       tempoBpm: clamp(Math.round(Number(src.tempoBpm) || d.tempoBpm), 32, 255),
       colorMode: normalizeImportChannelColorMode(src.colorMode),
       drumStyle: pick(src.drumStyle, ["mabi", "raw"], d.drumStyle),
+      performance: pick(src.performance, ["on", "raw"], d.performance),
+      echo: pick(src.echo, ["on", "off"], d.echo),
+      chorus: pick(src.chorus, ["on", "off"], d.chorus),
       w2m: 2.1,
     };
   }
@@ -15726,6 +15860,9 @@
       tempoBpm: elements.w2mTempoBpm?.value,
       colorMode: state.midiImport.colorMode,
       drumStyle: getMidiImportDrumStyle(),
+      performance: getMidiImportPerformance() ? "on" : "raw",
+      echo: getMidiImportEffects().echo ? "on" : "off",
+      chorus: getMidiImportEffects().chorus ? "on" : "off",
       w2m: 2.1,
     });
   }
@@ -15735,6 +15872,9 @@
     setMidiImportQuantizeDivision(o.quantize);
     setMidiImportOverlapMode(o.overlap);
     setCheckedRadioValue("midiImportDrumStyle", o.drumStyle);
+    setCheckedRadioValue("midiImportPerformance", o.performance);
+    setCheckedRadioValue("midiImportEcho", o.echo);
+    setCheckedRadioValue("midiImportChorus", o.chorus);
     if (elements.midiImportLimitChannelsPerInstrument) elements.midiImportLimitChannelsPerInstrument.checked = o.limitOn;
     if (elements.midiImportChannelLimitInput) {
       elements.midiImportChannelLimitInput.value = String(o.limitCount);
@@ -15793,7 +15933,7 @@
       importOptionsCurrent = { ...readImportOptionsFromControls(), colorMode: state.midiImport.colorMode };
     }
     const selector = [
-      'input[name="midiImportQuantize"]', 'input[name="midiImportOverlap"]', 'input[name="midiImportDrumStyle"]',
+      'input[name="midiImportQuantize"]', 'input[name="midiImportOverlap"]', 'input[name="midiImportDrumStyle"]', 'input[name="midiImportPerformance"]', 'input[name="midiImportEcho"]', 'input[name="midiImportChorus"]',
       "#midiImportLimitChannelsPerInstrument", "#midiImportChannelLimitInput",
       "#w2mStateBias", "#w2mDrum", "#w2mNoteGate",
       'input[name="w2mMode"]', "#w2mPeakOnset", "#w2mPeakFrame", "#w2mPeakOffset", "#w2mPeakMin", "#w2mTempoError",
@@ -16354,6 +16494,8 @@
     const quantizeDivision = getMidiImportQuantizeDivision();
     const parsed = parseMidiArrayBuffer(state.midiImport.midiBuffer, state.midiImport.fileName, {
       drumStyle: getMidiImportDrumStyle(),
+      performance: getMidiImportPerformance(),
+      effects: getMidiImportEffects(),
       quantizeDivision,
       sourceType: state.midiImport.sourceType,
       sourceLabel: state.midiImport.sourceLabel,
@@ -16695,6 +16837,8 @@
       const midiBuffer = toStandaloneArrayBuffer(result.midi);
       const preview = parseMidiArrayBuffer(midiBuffer, state.midiImport.fileName, {
         drumStyle: getMidiImportDrumStyle(),
+        performance: getMidiImportPerformance(),
+        effects: getMidiImportEffects(),
         quantizeDivision: getMidiImportQuantizeDivision(),
         sourceType: "audio-ai",
         sourceLabel,
@@ -16744,6 +16888,8 @@
       state.midiImport.midiBuffer = converted.midiBuffer;
       const preview = parseMidiArrayBuffer(converted.midiBuffer, converted.fileName, {
         drumStyle: getMidiImportDrumStyle(),
+        performance: getMidiImportPerformance(),
+        effects: getMidiImportEffects(),
         quantizeDivision: 64,
         sourceType: converted.sourceType,
         sourceLabel: converted.sourceLabel,
@@ -18025,6 +18171,8 @@
       const converted = await convertImportFileToMidiBuffer(file);
       const parsed = parseMidiArrayBuffer(converted.midiBuffer, converted.fileName, {
         drumStyle: getMidiImportDrumStyle(),
+        performance: getMidiImportPerformance(),
+        effects: getMidiImportEffects(),
         quantizeDivision: options.quantizeDivision,
         sourceType: converted.sourceType,
         sourceLabel: converted.sourceLabel,
@@ -38920,7 +39068,7 @@
         }
       }
     };
-    document.querySelectorAll('input[type="radio"][name="midiImportQuantize"], input[type="radio"][name="midiImportDrumStyle"]').forEach((input) => input.addEventListener("change", onQuantizeChange));
+    document.querySelectorAll('input[type="radio"][name="midiImportQuantize"], input[type="radio"][name="midiImportDrumStyle"], input[type="radio"][name="midiImportPerformance"], input[type="radio"][name="midiImportEcho"], input[type="radio"][name="midiImportChorus"]').forEach((input) => input.addEventListener("change", onQuantizeChange));
     elements.midiImportPreviewAllButton?.addEventListener("click", () => { void previewMidiImportGroups(null, "all"); });
     elements.midiImportSelectAllButton?.addEventListener("click", () => {
       if (elements.midiImportPanel) { setAllImportTreeChecked(true); return; }

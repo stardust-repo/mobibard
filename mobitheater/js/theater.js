@@ -432,6 +432,8 @@
 
   function songFromMidi(bytes, title, sourceLabel) {
     const midi = window.MabiMidiParser.parse(bytes, { type2Policy: "first-track" });
+    // 음소거 · 드럼 파트(GS · XG · GM2) · 조율 · 페달(서스테인 · 소스테누토 · 소프트) · 피치벤드 · 슬러를 반영한다.
+    if (window.MabiMidiParser.applyPerformance) midi.notes = window.MabiMidiParser.applyPerformance(midi, {});
     if (midi.smpteDivision) throw new Error("SMPTE MIDI");
     const toSec = tempoSeconds(midi.tempoEvents || [], midi.ppq || 480);
     const mapper = window.MobibardDefaultInstrumentMap;
@@ -451,7 +453,7 @@
         groups.push({ key, channel: n.channel, drum: isDrum || Boolean(info?.isBeat), name: info?.instrumentName || n.trackName || "", preset: Number(target?.preset) || 0, first: toSec(n.startTick) });
       }
       const g = groups[groupIndex.get(key)];
-      const start = toSec(n.startTick), end = toSec(n.endTick);
+      const start = toSec(n.startTick), end = toSec(Math.max(n.endTick, n.pedalEndTick || 0));   // 페달로 늘어난 길이까지 울린다
       if (!(end > start)) continue;
       const target = { preset: g.preset };
       notes.push({
@@ -459,6 +461,8 @@
         volume: Math.max(1, Math.min(15, Math.round((Number(n.effectiveVelocity ?? n.velocity) || 100) / 127 * 15))),
         preset: Number(target?.preset) || 0,
         ...(g.drum ? { drum: true } : {}),
+        // 피치벤드로 나뉜 조각 · 포르타멘토 · 모노 모드 레가토: 앞 음과 슬러(아래에서 맞닿은 경우만 잇는다)
+        ...(!g.drum && (n.bendLink || n.legato) ? { slurMark: true } : {}),
       });
       if (n.channel === 9) {
         const hit = window.MabiMidi?.mabiDrumHit?.(n.midi, Number(n.effectiveVelocity ?? n.velocity) || 100);
@@ -471,6 +475,19 @@
     const remap = new Map(order.map((o, idx) => [o.i, idx]));
     for (const n of notes) n.part = remap.get(n.part);
     notes.sort((a, b) => a.start - b.start || a.part - b.part || a.midi - b.midi);
+    // 슬러: 같은 파트에서 바로 앞 음과 맞닿고 음높이가 다를 때만 이어 친다(Editor 곡과 같은 규칙).
+    {
+      const canSlur = window.MabiUtils?.canSlurMidi || (() => true);
+      const lastOf = new Map(), chainOf = new Map();
+      for (const n of notes) {
+        const prev = lastOf.get(n.part);
+        if (n.slurMark && prev && prev.midi !== n.midi && Math.abs(prev.start + prev.durationSec - n.start) < 0.004
+          && canSlur(chainOf.has(n.part) ? chainOf.get(n.part) : prev.midi, n.midi)) n.slur = true;
+        else chainOf.set(n.part, n.midi);
+        delete n.slurMark;
+        lastOf.set(n.part, n);
+      }
+    }
     const duration = notes.reduce((m, n) => Math.max(m, n.start + n.durationSec), 0);
     const bpm = Math.round(Number(window.MabiMidiParser.normalizeTempoEvents?.(midi.tempoEvents || [])?.[0]?.bpm) || 120);
     return {

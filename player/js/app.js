@@ -164,6 +164,9 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       tempo: { scale: 100, simplify: true },
       drumSimplify: true,
       drumReinterpret: true,
+      midiPerformance: true,
+      effectEcho: false,
+      effectChorus: false,
       parallelScore: false,
       volumeSimplify: true,
       volumeSimplifyChannels: Array(12).fill(true),
@@ -1079,6 +1082,9 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       },
       drumSimplify: saved.drumSimplify !== false,
       drumReinterpret: saved.drumReinterpret !== false,
+      midiPerformance: saved.midiPerformance !== false,
+      effectEcho: saved.effectEcho === true,
+      effectChorus: saved.effectChorus === true,
       parallelScore: saved.parallelScore === true,
       volumeSimplify: Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels.slice(0, PART_SLOT_MAX).some(Boolean) : saved.volumeSimplify === true,
       volumeSimplifyChannels: Array.from({ length: PART_SLOT_MAX }, (_, index) => Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels[index] === true : saved.volumeSimplify === true),
@@ -3282,11 +3288,24 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       const styleCell = cell("drumReinterpretRow", "wb19-drum-style-cell");
       styleCell.box.hidden = true;
       styleCell.body.append(state.ui.drumReinterpretButton);
+      // 연주 표현(페달 · 벤드): 드럼 변환과 같이 MIDI를 연 상태에서만 보인다.
+      const perfCell = cell("midiPerformanceRow", "wb19-drum-style-cell wb19-performance-cell");
+      perfCell.box.hidden = true;
+      perfCell.body.append(state.ui.midiPerformanceButton);
+      // 효과 채널(에코 · 코러스): MIDI를 연 상태에서만 보인다.
+      const echoCell = cell("effectEchoRow", "wb19-drum-style-cell wb19-effect-cell");
+      echoCell.box.hidden = true;
+      echoCell.body.append(state.ui.effectEchoButton);
+      const chorusCell = cell("effectChorusRow", "wb19-drum-style-cell wb19-effect-cell");
+      chorusCell.box.hidden = true;
+      chorusCell.body.append(state.ui.effectChorusButton);
       // 배치 방식 버튼은 재생기 쪽(MIDI 설정)에서 채운다. MIDI 설정이 없으면 칸을 숨긴다.
       const modeCell = cell("arrangeModeRow", "wb19-mode-cell");
       modeCell.box.hidden = true;
       state.ui.instrumentDrumRow = el("div", "wb19-instrument-drum-row");
-      state.ui.instrumentDrumRow.append(drumCell.box, styleCell.box, modeCell.box);
+      // 편집 옵션: 드럼 간소화 · 드럼 변환 · 연주 표현 · 에코 · 코러스 · 배치 방식(메뉴얼, 맨 끝)
+      const rowTitle = keyedText("editOptionsTitle", "wb19-edit-options-title", "strong");
+      state.ui.instrumentDrumRow.append(rowTitle, drumCell.box, styleCell.box, perfCell.box, echoCell.box, chorusCell.box, modeCell.box);
     }
     state.ui.assignmentHost = el("div", "wb4-assignment-host wb6-assignment-host");
     state.ui.assignmentEmpty = wb6Text("noInstrumentSource", "wb4-assignment-empty wb6-assignment-empty");
@@ -5029,6 +5048,32 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
   }
   window.MobibardPlayerDrumStyle = () => (state.options.drumReinterpret !== false ? "mabi" : "raw");
 
+  // 벤드 표현(기본 켬): 피치벤드 · 포르타멘토 · 모노 모드를 슬러로 옮긴다. 페달(서스테인 등)은 옵션과 관계없이 늘 반영한다.
+  function updateMidiPerformanceButton() {
+    const button = state.ui.midiPerformanceButton;
+    if (!button) return;
+    const on = state.options.midiPerformance !== false;
+    button.replaceChildren(el("span", "wb9-simplify-title", { text: t(on ? "midiPerformanceOn" : "midiPerformanceOff") }));
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+    button.title = t("midiPerformanceHint");
+  }
+  window.MobibardPlayerPerformance = () => state.options.midiPerformance !== false;
+
+  // 효과 채널(에코 · 코러스, 기본 적용 안 함): 멜로디를 빈 채널에 다시 깔아 울림 · 두께를 더한다.
+  function updateEffectButton(button, on, hintKey) {
+    if (!button) return;
+    button.replaceChildren(el("span", "wb9-simplify-title", { text: t(on ? "effectOn" : "effectOff") }));
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+    button.title = t(hintKey);
+  }
+  function updateEffectButtons() {
+    updateEffectButton(state.ui.effectEchoButton, state.options.effectEcho === true, "effectEchoHint");
+    updateEffectButton(state.ui.effectChorusButton, state.options.effectChorus === true, "effectChorusHint");
+  }
+  window.MobibardPlayerEffects = () => ({ echo: state.options.effectEcho === true, chorus: state.options.effectChorus === true });
+
   function updateTempoCleanButton() {
     updateSimplifyButton(state.ui.tempoCleanButton, state.options.tempo.simplify, state.tempoCleanCount, "tempoCleanShort", "tempoCleanEnabledCount");
     syncVolumeSimplifyControls();
@@ -5134,6 +5179,31 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       window.MobibardMidiEditor?.reconvert?.();
     });
     updateDrumReinterpretButton();
+    state.ui.midiPerformanceButton = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button wb19-drum-style-button wb19-performance-button", {
+      type: "button"
+    });
+    state.ui.midiPerformanceButton.addEventListener("click", () => {
+      state.options.midiPerformance = state.options.midiPerformance === false;
+      updateMidiPerformanceButton();
+      markPlayerEdited();
+      scheduleSessionPersist();
+      window.MobibardMidiEditor?.reconvert?.();
+    });
+    updateMidiPerformanceButton();
+    const effectButton = (key) => {
+      const button = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button wb19-drum-style-button wb19-effect-button", { type: "button" });
+      button.addEventListener("click", () => {
+        state.options[key] = state.options[key] !== true;
+        updateEffectButtons();
+        markPlayerEdited();
+        scheduleSessionPersist();
+        window.MobibardMidiEditor?.reconvert?.();
+      });
+      return button;
+    };
+    state.ui.effectEchoButton = effectButton("effectEcho");
+    state.ui.effectChorusButton = effectButton("effectChorus");
+    updateEffectButtons();
     // 드럼 간소화는 소리 › 악기 탭으로 옮겼다. 그 자리에는 병렬 악보(확장 채널, 기본 끔)를 둔다.
     state.ui.parallelScoreButton = el("button", "wb9-tempo-clean-button wb19-parallel-score-button", {
       type: "button",
@@ -6359,7 +6429,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function getPlayerUiOriginalMidiSchedule() {
     if (originalMidiPreviewCache) return originalMidiPreviewCache;
     if (!originalMidiImport?.bytes) return null;
-    const preview = buildMidiFilePreview(originalMidiImport.bytes, { maxSeconds: 900, tailSeconds: 1.0 });
+    const preview = buildMidiFilePreview(originalMidiImport.bytes, { maxSeconds: 900, tailSeconds: 1.0, performance: window.MobibardPlayerPerformance?.() !== false });
     const notes = Array.isArray(preview?.notes) ? preview.notes : [];
     const duration = Math.max(
       Number(preview?.duration) || 0,
@@ -11398,8 +11468,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     if (!cell || !host) return;
     const available = Boolean(pendingMidiImport && pendingMidiSettings);
     cell.hidden = !available;
-    const styleCell = cell.parentElement?.querySelector(".wb19-drum-style-cell");
-    if (styleCell) styleCell.hidden = !available;
+    cell.parentElement?.querySelectorAll(".wb19-drum-style-cell").forEach(styleCell => { styleCell.hidden = !available; });
     cell.parentElement?.classList.toggle("has-mode-cell", available);
     if (!available) { host.replaceChildren(); return; }
     const current = normalizeArrangeSettings(pendingMidiSettings.arrange).manual ? "manual" : "auto";
@@ -11803,6 +11872,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     let rec;
     try {
       rec = window.MabiMidi.recommendInstrumentAssignment(pendingMidiImport.bytes, {
+        performance: window.MobibardPlayerPerformance?.() !== false,
         total: slots.length,
         // 메인 주자는 악보 A 안에서만 둔다. B 채널로 넘치지 않게 A 채널 수로 막는다.
         mainCount: Math.min(midiRecommendOptions.total, normalizeArrangeSettings(pendingMidiSettings.arrange).mainCount),
@@ -12116,6 +12186,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       if (!exportChannels.some(channel => channel.selectedInstrumentGroups.length)) throw new Error(i18nText("mml.select_one"));
       return {
         drumStyle: window.MobibardPlayerDrumStyle?.() || "mabi",
+        performance: window.MobibardPlayerPerformance?.() !== false,
+        effects: window.MobibardPlayerEffects?.() || {},
         manual: true,
         ...(isParallelScore() ? { scoreSize: 6 } : {}),
         // "자동" 노트 배치·노트 길이 보호는 신형 노트 분류기를 참고한다(공용 midiToMml의 smartAuto).
@@ -12135,6 +12207,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const arrange = normalizeArrangeSettings(settings.arrange);
     return {
       drumStyle: window.MobibardPlayerDrumStyle?.() || "mabi",
+      performance: window.MobibardPlayerPerformance?.() !== false,
+      effects: window.MobibardPlayerEffects?.() || {},
       partCount: arrange.total,
       channelCount: arrange.total,
       mainCount: arrange.mainCount,
@@ -12172,7 +12246,10 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function runMidiArrangeConvert(options) {
     if (options?.manual) {
       const result = midiToMml(pendingMidiImport.bytes, pendingMidiImport.name, options);
-      return { result, presetKeys: buildMidiPartSoundPreset(options.exportChannels, pendingMidiSettings?.groups || [], options.partCount) };
+      const presetKeys = buildMidiPartSoundPreset(options.exportChannels, pendingMidiSettings?.groups || [], options.partCount);
+      // 효과 채널은 원래 채널(멜로디)과 같은 소리로 미리 듣는다.
+      if (Array.isArray(presetKeys)) for (const effect of result.effects || []) if (presetKeys[effect.source] != null) presetKeys[effect.index] = presetKeys[effect.source];
+      return { result, presetKeys };
     }
     const arrange = window.MabiMidi?.arrangeMidiToMml;
     if (typeof arrange !== "function") throw new Error("MML arranger is unavailable");
@@ -12345,7 +12422,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     try {
       await loadDefaultSf2IfNeeded();
       if (previewToken !== midiInstrumentPreviewToken) return;
-      const preview = buildMidiInstrumentPreview(pendingMidiImport.bytes, groupId, { maxSeconds: 8, tailSeconds: 0.75 });
+      const preview = buildMidiInstrumentPreview(pendingMidiImport.bytes, groupId, { maxSeconds: 8, tailSeconds: 0.75, performance: window.MobibardPlayerPerformance?.() !== false });
       const ctx = await ensureAudioContext();
       if (previewToken !== midiInstrumentPreviewToken) return;
       const resolved = resolvePreviewPreset(preview);
@@ -12674,6 +12751,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       source: `${pendingMidiImport.name || ""}|${pendingMidiImport.bytes?.byteLength || pendingMidiImport.bytes?.length || 0}`,
       quantize: Number(settings.quantizeDivision) === 32 ? 32 : 64,
       drumStyle: window.MobibardPlayerDrumStyle?.() || "mabi",
+      performance: window.MobibardPlayerPerformance?.() !== false,
+      effects: window.MobibardPlayerEffects?.() || {},
       channelQuantize: normalizeChannelQuantizeList(settings.channelQuantize),
       channelSlur: normalizeChannelSlurList(settings.channelSlur),
       channelSlurWindow: normalizeChannelSlurWindowList(settings.channelSlurWindow),
