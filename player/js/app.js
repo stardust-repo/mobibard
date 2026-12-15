@@ -3272,7 +3272,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     }
     state.ui.instrumentApplyBar.append(pendingText, pendingActions);
     // 악기 탭 맨 위: 아래 메뉴(사용할 채널 수 등)와 같은 모양으로 한 줄씩 — 왼쪽 제목, 오른쪽 버튼(이름은 버튼 안에)
-    //   배치 방식(자동 정리 · 메뉴얼) → 드럼(간소화 · 변환) → 연주 효과(피치벤드 · 슬러 · 에코 · 코러스)
+    //   드럼(간소화 · 변환) → 연주 효과(피치벤드 · 슬러 · 에코 · 코러스). 메뉴얼은 "사용할 채널 수" 맨 오른쪽.
     if (state.ui.drumSimplifyButton) {
       const optionRow = (titleKey, extraClass = "") => {
         const box = el("div", `wb19-option-row ${extraClass}`.trim());
@@ -3281,9 +3281,6 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
         box.append(title, body);
         return { box, body };
       };
-      // 배치 방식 버튼은 재생기 쪽(MIDI 설정)에서 채운다. MIDI 설정이 없으면 줄을 숨긴다.
-      const modeRow = optionRow("arrangeModeRow", "wb19-mode-cell");
-      modeRow.box.hidden = true;
       const drumRow = optionRow("drumOptionsTitle", "wb19-drum-cell");
       // 드럼 재해석(마비노기식 북 · 심벌): MIDI를 연 상태에서만 보인다.
       const styleWrap = el("div", "wb19-drum-style-cell");
@@ -3291,7 +3288,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       styleWrap.append(state.ui.drumReinterpretButton);
       drumRow.body.append(state.ui.drumSimplifyButton, styleWrap);
       state.ui.instrumentDrumRow = el("div", "wb19-instrument-drum-row");
-      state.ui.instrumentDrumRow.append(modeRow.box, drumRow.box);
+      state.ui.instrumentDrumRow.append(drumRow.box);
       // 연주 효과: MIDI를 연 상태에서만 보인다.
       const effectsRow = optionRow("performanceEffectsTitle", "wb19-effects-row");
       effectsRow.box.hidden = true;
@@ -11456,36 +11453,13 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     scheduleMidiConvertRequest();
   }
 
-  // 배치 방식(자동 정리 · 메뉴얼): 소리 › 악기 맨 위 줄 오른쪽 칸(왼쪽은 드럼 간소화).
+  // 소리 › 악기 맨 위: 드럼 변환 버튼과 연주 효과 줄은 MIDI를 연 상태에서만 보인다.
+  // (배치 방식 자동 정리 · 메뉴얼은 "사용할 채널 수" 맨 오른쪽의 메뉴얼로 고른다.)
   function syncMidiManualToggle() {
-    const cell = document.querySelector(".wb19-instrument-drum-row .wb19-mode-cell");
-    const host = cell?.querySelector(".wb19-top-cell-body");
-    if (!cell || !host) return;
     const available = Boolean(pendingMidiImport && pendingMidiSettings);
-    cell.hidden = !available;
-    cell.parentElement?.querySelectorAll(".wb19-drum-style-cell").forEach(styleCell => { styleCell.hidden = !available; });
-    cell.parentElement?.classList.toggle("has-mode-cell", available);
-    // 연주 효과 줄(슬러 · 에코 · 코러스)도 MIDI를 연 상태에서만 보인다.
+    document.querySelectorAll(".wb19-instrument-drum-row .wb19-drum-style-cell").forEach(styleCell => { styleCell.hidden = !available; });
     const effectsRow = document.querySelector(".wb19-effects-row");
     if (effectsRow) effectsRow.hidden = !available;
-    if (!available) { host.replaceChildren(); return; }
-    const current = normalizeArrangeSettings(pendingMidiSettings.arrange).manual ? "manual" : "auto";
-    host.replaceChildren(renderArrangeSegmented(
-      ["auto", "manual"], current,
-      value => i18nText(value === "manual" ? "arrange.trust_manual" : "arrange.mode_auto"),
-      value => {
-        if (!pendingMidiSettings || value === current) return;
-        const next = value === "manual";
-        if (next) applyInitialManualGroupAssignment(pendingMidiSettings);
-        updateArrangeSettingFor("arrange", arrange => { arrange.manual = next; });
-        renderActiveMidiInstrumentList();
-      },
-      {
-        ariaLabel: i18nText("arrange.mode_row"),
-        titleOf: value => value === "manual" ? i18nText("arrange.trust_desc_manual") : "",
-        extraClass: "wb19-mode-segmented"
-      }
-    ));
   }
 
   function renderMidiRoleList() {
@@ -11525,21 +11499,27 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       return;
     }
 
-    // 사용할 채널 수(메뉴얼이면 채널마다 직접 배정하므로 줄을 숨긴다. 메뉴얼 켬/끔은 드럼 간소화 오른쪽 버튼)
-    if (!arrange.manual) midiRoleList.appendChild(arrangeField("arrange.total", renderArrangeSegmented(
-      [1, 2, 3, 4, 5, 6], arrange.total,
-      value => String(value),
+    // 사용할 채널 수: 맨 뒤가 "메뉴얼"(정리 엔진 대신 채널마다 직접 배정). 병렬 악보에서는 악보 A 줄에만 있고 12채널 전체에 적용된다.
+    const withManual = key === "arrange";
+    midiRoleList.appendChild(arrangeField("arrange.total", renderArrangeSegmented(
+      withManual ? [1, 2, 3, 4, 5, 6, "manual"] : [1, 2, 3, 4, 5, 6], arrange.manual ? "manual" : arrange.total,
+      value => value === "manual" ? i18nText("arrange.trust_manual") : String(value),
       value => {
+        const toManual = value === "manual";
+        if (toManual && arrange.manual) return;
+        if (toManual) applyInitialManualGroupAssignment(pendingMidiSettings);
         updateArrangeSetting(next => {
-          next.manual = false;
-          next.total = value;
-          next.mainCount = Math.min(next.mainCount, value, 3);
+          next.manual = toManual;
+          if (!toManual) {
+            next.total = value;
+            next.mainCount = Math.min(next.mainCount, value, 3);
+          }
         });
-        if (parallel) renderMidiRoleList();
+        renderMidiRoleList();
         renderActiveMidiInstrumentList();
       },
-      { ariaLabel: i18nText("arrange.total") }
-    )));
+      { ariaLabel: i18nText("arrange.total"), titleOf: value => value === "manual" ? i18nText("arrange.trust_desc_manual") : "" }
+    ), arrange.manual ? i18nText("arrange.trust_desc_manual") : ""));
 
     // 메인 주자 채널 수(메뉴얼에서도 쓴다: 추천 선택의 기준)
     midiRoleList.appendChild(arrangeField("arrange.main_count", renderArrangeSegmented(
