@@ -20,6 +20,7 @@
   const CATCH = 0.08;       // 새 화음을 친 뒤 페달을 다시 밟기까지(싱코페이션 페달)
   const HAND = 12;          // 같은 손으로 보는 음 거리(반음)
   const MIN_HOLD = 0.06;    // 건반을 최소한 누르고 있는 시간
+  const MAX_RING = 4.0;     // 페달로 늘어난 피아노 소리가 울리는 최대 길이(초, 자연 감쇠)
 
   // 겹치는 구간을 합친다.
   function mergeIntervals(list, gap = 0.001) {
@@ -34,7 +35,10 @@
   }
 
   // notes: [{ midi, start, end, keyEnd?, drum? }] (end = 소리 끝). 페달 지시가 없을 때의 페달과 건반 떼는 시각을 정한다.
-  function inferPedal(notes) {
+  // opts.extend: 악보처럼 음 길이가 딱 끊긴 곡에도 분산화음 · 화음 반주에서 페달을 밟고, 밟은 동안 친 음의 소리를
+  //   페달을 뗄 때까지 늘린다(end를 바꾸고, 원래 끝은 keyEnd = 건반을 뗀 시각으로 남긴다).
+  function inferPedal(notes, opts = {}) {
+    const extend = opts.extend === true;
     const list = notes.filter(n => !n.drum && n.end > n.start).sort((a, b) => a.start - b.start || a.midi - b.midi);
     if (!list.length) return [];
     // 한 번에 친 음 묶음
@@ -69,21 +73,31 @@
       for (const n of active) low = Math.min(low, n.midi);
       return low;
     };
+    const lowestStartingAround = (t, back = 0.6, ahead = 0.75) => {
+      let low = Infinity;
+      for (let k = firstStartAfter(t - back - 1e-6); k < list.length && list[k].start < t + ahead; k++) low = Math.min(low, list[k].midi);
+      return low;
+    };
     for (const c of clusters) {
       const pcs = new Set(c.notes.map(n => n.midi % 12));
       const low = Math.min(...c.notes.map(n => n.midi));
       const restBefore = !seg || silenceAfter(seg.lastT) <= c.t - 1e-6;
       const below = lowestSoundingBefore(c.t);
-      const newBass = low <= below && (low < 60 || c.notes.length >= 2);
+      // 베이스가 바뀌었다 = 지금 울리는 음보다 낮고, 앞뒤(0.6초 전 ~ 0.75초 뒤)에 친 음 중에서도 가장 낮거나
+      // 지금 화음에 없는 음이다(베이스가 위로 올라가는 경우). 알베르티 · 분산화음의 '도-솔-미-솔'에서 솔 · 미를 새 베이스로 보지 않게.
+      const inChord = seg ? seg.bassPcs.has(low % 12) : false;   // 왼손(가운데 도 아래) 음만 본다(선율 음이 섞이지 않게)
+      const risingBass = !inChord && low <= lowestStartingAround(c.t, 0, 0.75);   // 위로 올라간 베이스: 이후로는 가장 낮고 앞 화음에 없는 음
+      const newBass = low <= below && (low <= lowestStartingAround(c.t) || risingBass) && (low < 60 || c.notes.length >= 2);
       let overlap = 0;
       if (seg) for (const pc of pcs) if (seg.pcs.has(pc)) overlap++;
       const changed = restBefore || (newBass && low % 12 !== seg.bassPc) || (c.notes.length >= 3 && overlap < 2);
       if (changed) {
-        seg = { start: c.t, lastT: c.t, bassPc: low % 12, pcs, clusters: [c] };
+        seg = { start: c.t, lastT: c.t, bassPc: low % 12, pcs, bassPcs: new Set(c.notes.filter(n => n.midi < 60).map(n => n.midi % 12)), clusters: [c] };
         segments.push(seg);
       } else {
         seg.lastT = c.t;
         for (const pc of pcs) seg.pcs.add(pc);
+        for (const n of c.notes) if (n.midi < 60) seg.bassPcs.add(n.midi % 12);
         if (newBass) seg.bassPc = low % 12;
         seg.clusters.push(c);
       }
@@ -109,6 +123,16 @@
       if (counted && detached / counted >= 0.7) return;
       // 끊어 치는 음이 이어지면 거기서는 페달을 뗀다: 이어지는 소리가 끝나는 곳까지만 밟는다.
       const upAt = Math.min(up, legatoEnd);
+      // 빠른 음계(맨 위 선율이 반음 · 온음씩 빠르게 4번 넘게 이어짐)는 페달을 밟으면 뭉개지므로 반주 페달을 쓰지 않는다.
+      let run = 0, scalar = false;
+      for (let k = 1; k < s.clusters.length; k++) {
+        const a = Math.max(...s.clusters[k - 1].notes.map(n => n.midi)), b = Math.max(...s.clusters[k].notes.map(n => n.midi));
+        const step = Math.abs(b - a), ioi = s.clusters[k].t - s.clusters[k - 1].t;
+        run = step >= 1 && step <= 2 && ioi < 0.3 ? run + 1 : 0;
+        if (run >= 4) { scalar = true; break; }
+      }
+      // 분산화음 · 화음 반주: 한 화음 안에서 세 번 넘게 치고 서로 다른 음이 셋 이상(알베르티 · 아르페지오 · 반복 화음)
+      const texture = extend && !scalar && s.clusters.length >= 3 && new Set(segNotes.map(n => n.midi)).size >= 3;
       // 레가토: 앞 음 소리가 같은 손 범위의 다음 음까지 이어지는가
       let legato = false;
       for (const a of segNotes) {
@@ -117,11 +141,24 @@
         }
         if (legato) break;
       }
-      if (!legato) return;
+      if (!legato && !texture) return;
       const firstIoi = s.clusters.length > 1 ? s.clusters[1].t - s.start : (up - s.start);
       const down = s.start + Math.min(CATCH, Math.max(0.02, firstIoi * 0.4));
       if (upAt - down < 0.05) return;
       pedals.push([down, upAt]);
+      // 밟은 동안 친 음은 페달을 뗄 때까지 울린다(같은 건반을 다시 치면 거기서 끝, 길어야 MAX_RING초).
+      if (extend) {
+        for (const a of segNotes) {
+          if (a.start >= upAt || a.end >= upAt) continue;
+          let ring = Math.min(upAt, a.start + MAX_RING);
+          for (let k = firstStartAfter(a.start + 1e-6); k < list.length; k++) {
+            const b = list[k];
+            if (b.start >= ring) break;
+            if (b.midi === a.midi) { ring = b.start; break; }
+          }
+          if (ring > a.end + 0.01) { if (a.keyEnd == null) a.keyEnd = a.end; a.end = ring; }
+        }
+      }
       // 페달이 밟힌 동안 손은 다음 음으로 옮겨 간다: 같은 손 범위의 다음 음을 칠 때 건반을 뗀다.
       for (const a of segNotes) {
         if (a.keyEnd != null) continue;
@@ -141,12 +178,13 @@
   }
 
   // filePedals: { sustain, sostenuto, soft } (초 단위 [시작, 끝] 목록) — 있으면 그대로 쓴다.
+  // filePedals.inferred: 곡을 불러올 때 이미 규칙으로 정해 소리까지 늘린 페달(theater.js)
   function plan(notes, filePedals = null) {
     const fromFile = Boolean(filePedals && Array.isArray(filePedals.sustain));
     const sustain = fromFile ? mergeIntervals(filePedals.sustain) : inferPedal(notes);
     for (const n of notes) if (!(n.keyEnd > n.start) || n.keyEnd > n.end) n.keyEnd = n.end;
     return {
-      source: fromFile ? "file" : "inferred",
+      source: fromFile ? (filePedals.inferred ? "inferred" : "file") : "inferred",
       sustain,
       sostenuto: fromFile ? mergeIntervals(filePedals.sostenuto || []) : [],
       soft: fromFile ? mergeIntervals(filePedals.soft || []) : [],

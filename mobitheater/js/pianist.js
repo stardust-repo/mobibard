@@ -91,7 +91,8 @@
   ];
   // 엄지(해부): 손목 쪽 CMC 관절에서 손바닥 옆 MCP 관절까지는 첫 뼈(중수골)가 엄지두덩 속에 묻혀 있고,
   // 밖으로 보이는 것은 MCP 뒤의 두 마디(첫마디·끝마디)다. 손톱은 위·바깥을 향하고, 손바닥 쪽으로 굽는다.
-  const THUMB = { c: [-0.014, -0.011, -0.012], mcp: [-0.036, -0.012, -0.049], up: nrm([-0.55, 0.83, -0.05]), L: [0.030, 0.026], r: [0.0118, 0.0110, 0.0099, 0.0087, 0.0079] };
+  // 엄지는 다른 손가락과 달리 손톱이 바깥 옆(엄지 쪽)을 보도록 돌아가 있고(엎침), 건반은 손톱이 아니라 끝마디 옆면으로 누른다.
+  const THUMB = { c: [-0.014, -0.011, -0.012], mcp: [-0.036, -0.012, -0.049], up: nrm([-0.82, 0.56, -0.05]), L: [0.030, 0.026], r: [0.0118, 0.0110, 0.0099, 0.0087, 0.0079] };
   // 손 중심(가운데 손가락) 기준 손가락 위치. [왼손][손가락], [오른손][손가락] — 손가락 0 = 엄지
   const OFF = [[0.046, 0.023, 0, -0.021, -0.040], [-0.046, -0.023, 0, 0.021, 0.040]];
   const STRETCH = [0.054, 0.028, 0.023, 0.025, 0.031];
@@ -105,7 +106,7 @@
   const HOLD_MAX = 1.1;   // 손가락이 한 건반을 계속 누르는 최대 시간(그 뒤는 서스테인 페달)
   // 페달 라이어: 바닥(-0.72) 위 페달 상자, 페달은 상자 앞에서 연주자 쪽으로 뻗는다(끝이 건반 앞보다 조금 안쪽).
   const FLOOR_Y = -0.72, PEDAL_Y = -0.66, PEDAL_Z = -0.24, PEDAL_LEN = 0.17;
-  const PEDAL_PIVOT_Z = PEDAL_Z + 0.01, PEDAL_X = [-0.068, 0, 0.068], PEDAL_TRAVEL = 0.09;   // 소프트 · 소스테누토 · 서스테인
+  const PEDAL_PIVOT_Z = PEDAL_Z + 0.01, PEDAL_X = [-0.068, 0, 0.068], PEDAL_TRAVEL = 0.15;   // 끝이 약 2.5cm 내려간다(1인칭에서 보이도록 실제보다 조금 크게)   // 소프트 · 소스테누토 · 서스테인
   // 음계(도~시)별 건반 빛 색: 네온 대신 깊고 무거운 보석 색(호박·가넷·와인·자두·바이올렛·사파이어·심해·딥 틸·포레스트·올리브 골드·앤틱 골드·구리).
   // 흰 기를 빼고 채도를 높인 색(밝기는 낮게 두어 하얗게 날아가지 않고 묵직하게 남는다)
   const PC_GLOW = [[1.00, 0.36, 0.02], [0.92, 0.05, 0.08], [0.80, 0.02, 0.30], [0.56, 0.03, 0.66], [0.34, 0.06, 0.88], [0.08, 0.16, 0.95],
@@ -547,6 +548,80 @@
     }
     return out;
   }
+  // 고리(ring) 격자로 면을 만든다: P[i][j](i = 길이 방향, j = 둘레). 법선은 이웃 점으로 구하고 바깥(axisPt 반대)을 향하게 한다.
+  function ringGrid(P, axisPt) {
+    const out = [], R = P.length, S = P[0].length;
+    const N = P.map((row, i) => row.map((p, j) => {
+      const a = P[Math.min(R - 1, i + 1)][j], b = P[Math.max(0, i - 1)][j], c = row[(j + 1) % S], d = row[(j - 1 + S) % S];
+      let n = nrm(cross(sub(c, d), sub(a, b)));
+      if (dot(n, sub(p, axisPt(i))) < 0) n = sc(n, -1);
+      return n;
+    }));
+    for (let i = 0; i < R - 1; i++) for (let j = 0; j < S; j++) {
+      const j1 = (j + 1) % S, v = [[i, j], [i + 1, j], [i + 1, j1], [i, j], [i + 1, j1], [i, j1]];
+      for (const [a, b] of v) out.push(...P[a][b], ...N[a][b]);
+    }
+    return out;
+  }
+  // 관(바지 다리 등): profile = [[u(0~1, +z 방향), 가로 반지름, 세로 반지름], …], 길이 1
+  function tubeData(profile, seg = 18, rings = 24) {
+    const at = u => {
+      for (let k = 1; k < profile.length; k++) if (u <= profile[k][0] || k === profile.length - 1) {
+        const [u0, a0, b0] = profile[k - 1], [u1, a1, b1] = profile[k], f = clamp((u - u0) / Math.max(1e-6, u1 - u0), 0, 1), e = f * f * (3 - 2 * f);
+        return [a0 + (a1 - a0) * e, b0 + (b1 - b0) * e];
+      }
+      return [profile[0][1], profile[0][2]];
+    };
+    const P = [];
+    for (let i = 0; i <= rings; i++) {
+      const u = i / rings, [rx, ry] = at(u), row = [];
+      for (let j = 0; j < seg; j++) { const a = j / seg * Math.PI * 2; row.push([Math.cos(a) * rx, Math.sin(a) * ry, u]); }
+      P.push(row);
+    }
+    return ringGrid(P, i => [0, 0, i / rings]);
+  }
+  // 구두(옥스퍼드): 원점 = 뒤꿈치 바닥, +z = 발끝 쪽(길이 SHOE_LEN), +y = 위. 갑피와 밑창 · 굽을 따로 만든다.
+  const SHOE_LEN = 0.27;
+  function shoeWidth(t) {
+    let w = t < 0.45 ? 0.029 + 0.010 * (t / 0.45) : t < 0.72 ? 0.039 + 0.004 * ((t - 0.45) / 0.27) : 0.043;
+    if (t > 0.72) w *= Math.sqrt(Math.max(0, 1 - ((t - 0.72) / 0.28) ** 2));          // 둥근 앞코
+    if (t < 0.07) w *= Math.sqrt(Math.max(0.02, t / 0.07));                            // 둥근 뒤꿈치
+    return Math.max(0.0015, w);
+  }
+  function shoeSoleTop(t) { return t < 0.26 ? 0.026 : t < 0.34 ? 0.026 - (t - 0.26) / 0.08 * 0.014 : 0.012; }
+  function shoeUpperData() {
+    const P = [], rings = 34, seg = 22;
+    for (let i = 0; i <= rings; i++) {
+      const t = i / rings, w = shoeWidth(t) * 0.985, base = shoeSoleTop(t) - 0.002;
+      // 높이: 뒤꿈치 · 발목 둘레는 높고, 발등을 따라 낮아지다 앞코에서 둥글게 닫힌다
+      let h = t < 0.30 ? 0.074 : t < 0.42 ? 0.074 - (t - 0.30) / 0.12 * 0.006 : t < 0.72 ? 0.068 - (t - 0.42) / 0.30 * 0.028 : 0.040 - (t - 0.72) / 0.28 * 0.012;
+      if (t > 0.80) h *= Math.sqrt(Math.max(0.02, 1 - ((t - 0.80) / 0.20) ** 2));
+      if (t < 0.05) h *= 0.75 + 0.25 * (t / 0.05);
+      const row = [];
+      for (let j = 0; j < seg; j++) {
+        const a = j / seg * Math.PI * 2, c = Math.cos(a), sN = Math.sin(a);
+        const x = Math.sign(c) * Math.abs(c) ** (2 / 2.4) * w;
+        const yy = sN >= 0 ? Math.abs(sN) ** (2 / 2.2) : -(Math.abs(sN) ** (2 / 6));   // 위는 둥글게, 바닥은 평평하게
+        row.push([x, base + h / 2 + yy * h / 2, t * SHOE_LEN]);
+      }
+      P.push(row);
+    }
+    return ringGrid(P, i => [0, shoeSoleTop(i / rings) + 0.03, i / rings * SHOE_LEN]);
+  }
+  function shoeSoleData() {
+    const P = [], rings = 34, seg = 20;
+    for (let i = 0; i <= rings; i++) {
+      const t = i / rings, w = shoeWidth(t) * 1.06 + 0.0015, top = shoeSoleTop(t), row = [];
+      for (let j = 0; j < seg; j++) {
+        const a = j / seg * Math.PI * 2, c = Math.cos(a), sN = Math.sin(a);
+        const x = Math.sign(c) * Math.abs(c) ** (2 / 8) * w, y = top / 2 + Math.sign(sN) * Math.abs(sN) ** (2 / 8) * top / 2;
+        row.push([x, y, t * SHOE_LEN]);
+      }
+      P.push(row);
+    }
+    return ringGrid(P, i => [0, shoeSoleTop(i / rings) / 2, i / rings * SHOE_LEN]);
+  }
+
   const quadXY = () => [-0.5, -0.5, 0, 0, 0, 1, 0.5, -0.5, 0, 0, 0, 1, 0.5, 0.5, 0, 0, 0, 1, -0.5, -0.5, 0, 0, 0, 1, 0.5, 0.5, 0, 0, 0, 1, -0.5, 0.5, 0, 0, 0, 1];
   function xform(data, m) {
     const nm = normalMat(m), out = new Array(data.length);
@@ -867,7 +942,9 @@
     skin: { mode: 1, albedo: [0.52, 0.33, 0.25], spec: 0.16, gloss: 20 },
     nail: { mode: 1, albedo: [0.80, 0.60, 0.56], spec: 0.55, gloss: 80 },
     sleeve: { mode: 6, albedo: [0.014, 0.014, 0.019], spec: 0.05, gloss: 10 },
-    shoe: { mode: 0, albedo: [0.010, 0.008, 0.007], spec: 0.55, gloss: 70 },
+    shoe: { mode: 0, albedo: [0.012, 0.009, 0.008], spec: 0.85, gloss: 140 },
+    sole: { mode: 6, albedo: [0.020, 0.012, 0.008], spec: 0.15, gloss: 20 },
+    trousers: { mode: 6, albedo: [0.020, 0.021, 0.026], spec: 0.08, gloss: 14 },
   };
 
   function create(gl, host = {}) {
@@ -1009,8 +1086,11 @@
     const sleeveGeo = upload(capsule(0.16, 0.050, 0.046, 18, 4, 1.15));
     // 페달(놋쇠 막대)과 발(구두 · 정강이)
     const pedalGeo = upload(roundedBox(0.026, 0.012, PEDAL_LEN, 0.005, 2));
-    const shoeGeo = upload(roundedBox(0.085, 0.06, 0.25, 0.022, 3));
-    const shinGeo = upload(capsule(1, 0.048, 0.04, 14, 3, 1.1));
+    const shoeGeo = upload(shoeUpperData()), soleGeo = upload(shoeSoleData());
+    // 바지: 정강이(밑단이 구두 위로 살짝 퍼진다 → 종아리 → 무릎), 무릎, 허벅지(무릎 → 의자 위 엉덩이)
+    const shinGeo = upload(tubeData([[0, 0.056, 0.050], [0.08, 0.050, 0.046], [0.45, 0.052, 0.050], [0.78, 0.058, 0.056], [1, 0.060, 0.058]]));
+    const kneeGeo = upload(tubeData([[0, 0.010, 0.010], [0.18, 0.052, 0.050], [0.5, 0.064, 0.062], [0.82, 0.060, 0.058], [1, 0.012, 0.012]], 18, 12));
+    const thighGeo = upload(tubeData([[0, 0.062, 0.058], [0.35, 0.072, 0.064], [0.8, 0.086, 0.072], [1, 0.090, 0.074]]));
     const cuffGeo = upload(capsule(0.012, 0.048, 0.048, 18, 3, 1.15));
 
     // ---- 상태 ----
@@ -1439,8 +1519,9 @@
         const pd = dot(D, fdir), phh = dot(D, tUp), tp0 = ph[0].mode === "press" || (ph[0].mode === "approach" && ph[0].u > 0.6);
         const stretch = tp0 ? clamp(Math.hypot(pd, phh) / ((THUMB.L[0] + THUMB.L[1]) * 0.98), 1, 1.08) : 1;
         const Ls = stretch > 1 ? THUMB.L.map(v => v * stretch) : THUMB.L;
-        // 엄지 MCP는 살짝 젖혀지거나(−) 굽고, 끝마디(IP)는 0~65°까지만 굽는다
-        const th = solvePlanar(Ls, 0, pd, phh, ik[h][0], -0.35, 1.15, 1.2);
+        // 피아노 엄지는 거의 펴진 채 옆면으로 누른다: MCP는 살짝 젖혀지거나(−) 조금 굽고, 끝마디(IP)는 0~35°까지만 굽는다
+        // (갈고리처럼 말려 손톱으로 누르지 않게)
+        const th = solvePlanar(Ls, 0, pd, phh, ik[h][0], -0.35, 0.62, 0.85);
         let J = MCP;
         const mid = lerp3(C, MCP, 0.55);
         const pts = [C, mid, MCP], upsT = [metaUp, metaUp];
@@ -1493,21 +1574,37 @@
       // 왼발: 소스테누토 > 소프트 > 바닥에서 쉼(천천히 옮긴다)
       const lTarget = depth[1] > 0.01 ? 0 : depth[0] > 0.01 ? PEDAL_X[0] : -0.16;
       feet.lx += (lTarget - feet.lx) * (1 - Math.exp(-dt * 10));
-      const onPedal = Math.abs(feet.lx - PEDAL_X[0]) < 0.02 || Math.abs(feet.lx) < 0.02;
       const lIdx = Math.abs(feet.lx) < 0.02 ? 1 : 0;
-      const leftToe = onPedal ? [feet.lx, tips[lIdx][1] + 0.024, tips[lIdx][2] - 0.035] : [feet.lx, FLOOR_Y + 0.03, PEDAL_PIVOT_Z + PEDAL_LEN - 0.02];
-      // 오른발은 늘 서스테인 페달 위(밟지 않을 때도 발끝을 살짝 올려 두고 있다)
-      const rightToe = [PEDAL_X[2] + 0.004, tips[2][1] + 0.024 + (1 - depth[2]) * 0.008, tips[2][2] - 0.035];
-      for (const [toe, side] of [[leftToe, -1], [rightToe, 1]]) {
-        const heel = [toe[0] + side * 0.012, FLOOR_Y + 0.03, toe[2] + 0.21];
-        const z = nrm(sub(toe, heel)), y = nrm(cross([1, 0, 0], z)), x = cross(y, z);
-        const mid = sc(add(toe, heel), 0.5);
-        drawItem(shoeGeo, basis(add(mid, sc(y, 0.012)), x, y, z), MAT.shoe);
-        // 정강이: 발목에서 무릎(건반 아래 앞쪽)까지
-        const ankle = add(heel, [0, 0.07, -0.05]), knee = [side * 0.13 + toe[0] * 0.4, -0.20, 0.36];
-        const d = sub(knee, ankle), len = Math.hypot(...d), sz = sc(d, 1 / len);
-        const sy = nrm(cross(sz, [1, 0, 0])), sx = cross(sy, sz);
-        drawItem(shinGeo, basis(ankle, sx, sy, sc(sz, -len)), MAT.sleeve);   // capsule은 -z로 뻗는다
+      const onPedal = Math.abs(feet.lx - PEDAL_X[lIdx === 1 ? 1 : 0]) < 0.02;
+      // 발볼(앞꿈치)이 닿는 곳: 페달 위(끝보다 조금 안쪽), 쉴 때는 바닥
+      const leftBall = onPedal ? [feet.lx, tips[lIdx][1] + 0.004, tips[lIdx][2] - 0.025] : [feet.lx, FLOOR_Y, PEDAL_PIVOT_Z + PEDAL_LEN + 0.03];
+      // 오른발은 늘 서스테인 페달 위(밟지 않을 때는 발볼을 살짝 띄워 둔다)
+      const rightBall = [PEDAL_X[2], tips[2][1] + 0.004 + (1 - depth[2]) * 0.010, tips[2][2] - 0.025];
+      const BALL = 0.72 * SHOE_LEN;   // 뒤꿈치에서 발볼까지
+      for (const [ball, side] of [[leftBall, -1], [rightBall, 1]]) {
+        // 뒤꿈치는 바닥에 대고, 발볼이 페달 높이에 오도록 발을 기울인다(조금 바깥으로 벌린 발끝)
+        const dy = Math.max(0, ball[1] - FLOOR_Y), horiz = Math.sqrt(Math.max(1e-6, BALL * BALL - dy * dy));
+        const splay = side * 0.10;
+        const heel = [ball[0] + Math.sin(splay) * horiz, FLOOR_Y, ball[2] + Math.cos(splay) * horiz];
+        const z = nrm(sub(ball, heel)), y = nrm(cross([Math.cos(splay), 0, -Math.sin(splay)], z)), x = cross(y, z);
+        const M = basis(heel, x, y, z);
+        drawItem(soleGeo, M, MAT.sole);
+        drawItem(shoeGeo, M, MAT.shoe);
+        // 발목(구두 입구) → 무릎 → 엉덩이(의자 위)
+        const ankle = tp(M, 0, 0.085, 0.055);
+        const knee = [side * 0.115 + ball[0] * 0.35, -0.205, 0.30];
+        const hip = [side * 0.105, -0.17, 0.74];
+        const bone = (a, b, geo, over = 0) => {
+          const d = sub(b, a), len = Math.hypot(...d), zz = sc(d, 1 / len);
+          const yy = nrm(cross(zz, [1, 0, 0])), xx = cross(yy, zz);
+          drawItem(geo, basis(sub(a, sc(zz, over)), xx, yy, sc(zz, len + over * 2)), MAT.trousers);
+        };
+        bone(add(ankle, [0, -0.02, 0.0]), knee, shinGeo);
+        bone(hip, knee, thighGeo, 0.015);
+        // 무릎(허벅지와 정강이가 만나는 곳)
+        const kd = nrm(add(nrm(sub(knee, hip)), nrm(sub(ankle, knee))));
+        const ky = nrm(cross(kd, [1, 0, 0])), kx = cross(ky, kd);
+        drawItem(kneeGeo, basis(sub(knee, sc(kd, 0.065)), kx, ky, sc(kd, 0.13)), MAT.trousers);
       }
     }
 
@@ -1605,7 +1702,9 @@
       gl.uniform3f(U("uSpot2C"), 0.40, 0.21, 0.075); gl.uniform3f(U("uSpot2Core"), 0.62, 0.30, 0.09);
       gl.uniform4f(U("uSpot2Cone"), cd(7.5), cd(12.5), cd(3.0), cd(7.5));
       gl.uniform3fv(U("uDirL"), nrm([-0.35, 0.55, -1.0])); gl.uniform3f(U("uDirC"), 0.022, 0.026, 0.040);
-      gl.uniform3f(U("uAmbUp"), 0.011, 0.011, 0.015); gl.uniform3f(U("uAmbDn"), 0.003, 0.003, 0.004);
+      // 확인용(window.__pianistDebugBright): 어두운 곳의 모양을 보려고 주변광을 올린다
+      const dbgB = typeof window !== "undefined" && window.__pianistDebugBright ? Number(window.__pianistDebugBright) || 20 : 1;
+      gl.uniform3f(U("uAmbUp"), 0.011 * dbgB, 0.011 * dbgB, 0.015 * dbgB); gl.uniform3f(U("uAmbDn"), 0.003 * dbgB, 0.003 * dbgB, 0.004 * dbgB);
       gl.uniform3f(U("uFadeC"), cam.fx, 0, -0.12);
       for (const s of statics) drawItem(s.g, s.model, s.mat);
       drawItem(quad, paperModel, MAT.paper);
@@ -1657,7 +1756,7 @@
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
     }
 
-    const api = { setNotes, layout, render, get stats() { return plan.stats; }, get handPos() { return handPos.map(p => p.slice()); } };
+    const api = { setNotes, layout, render, get stats() { return plan.stats; }, get handPos() { return handPos.map(p => p.slice()); }, get pedal() { return pedal; } };
     if (typeof window !== "undefined") window.__pianistLast = api;
     return api;
   }
