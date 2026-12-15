@@ -279,7 +279,7 @@
       const prevEnd = j > 0 ? fingers[f][j - 1].end : -1e9;
       s.app = clamp((s.start - 0.02) - (prevEnd + 0.05), 0.025, 0.09);
     });
-    return { poses, fingers, strings, strokes, onsets, stats: { total, played, dropped: total - played } };
+    return { poses, fingers, strings, strokes, onsets, swings: crowdSwings(onsets), stats: { total, played, dropped: total - played } };
   }
 
   // ---- 도형 ----
@@ -721,6 +721,75 @@
   const ELBOW = [[-0.30, 1.10, -0.02], [0.33, 1.13, 0.05]];
   // 높은 프렛에서 왼팔꿈치는 옆 · 앞으로 벌어져 팔이 둥글게 말린다
   const ELBOW_HIGH = [-0.40, 1.07, -0.15];
+
+  // 관객 응원봉을 휘두를 때: 음마다가 아니라 일정한 박마다 한 번.
+  // 음 사이 간격 분포에서 한 박 길이를 어림하고, 1 · 2 · 4박 중 한 번 휘두르는 간격이 1초 안팎이 되는 것을 고른다.
+  // 박 자리는 예상 시각 근처에서 가장 센 음에 맞춰 따라가고(템포가 바뀌어도), 소리가 멎으면 쉰다.
+  function crowdSwings(onsets) {
+    const acc = o => Math.min(1, o[1] / 3 + 0.3) * o[2];
+    const O = onsets.filter(o => o[2] > 0);
+    if (O.length < 4) return [];
+    const BIN = 0.01, NB = 400;
+    // [a, b) 구간 음들로 한 박 길이를 어림한다(음이 너무 적으면 null)
+    function beatOf(a, b) {
+      if (b - a < 6) return null;
+      const hist = new Float32Array(NB);
+      for (let i = a; i < b; i++) {
+        for (let j = i + 1; j < b && O[j][0] - O[i][0] < NB * BIN; j++) {
+          const d = O[j][0] - O[i][0];
+          if (d >= 0.08) hist[Math.round(d / BIN)] += acc(O[i]) * acc(O[j]);
+        }
+      }
+      let beat = 0.5, best = -1;
+      for (let p = 0.30; p <= 1.20; p += 0.005) {
+        let sc = 0;
+        for (let m = 1; m * p < NB * BIN - 0.05; m++) {
+          const c = m * p / BIN, w = 1 / Math.sqrt(m);
+          for (let b2 = Math.max(0, Math.floor(c - 3)); b2 <= Math.min(NB - 1, Math.ceil(c + 3)); b2++) sc += hist[b2] * w * Math.exp(-(((b2 - c) * BIN / 0.02) ** 2));
+        }
+        sc *= Math.exp(-0.5 * (Math.log2(p / 0.55) / 0.6) ** 2);   // 사람이 박으로 느끼는 길이(0.55초 안팎) 쪽으로
+        if (sc > best) { best = sc; beat = p; }
+      }
+      return best > 0 ? beat : null;
+    }
+    const swingOf = beat => { let P = beat; while (P < 0.85 && P < beat * 4 - 1e-6) P *= 2; return P; };
+    // 템포가 바뀌는 곡을 위해 약 12초 창(4초 간격)마다 따로 어림한다
+    const globalBeat = beatOf(0, O.length) || 0.5, T0 = O[0][0], WIN = [];
+    for (let c = T0, a = 0, b = 0; c <= O[O.length - 1][0] + 4; c += 4) {
+      while (a < O.length && O[a][0] < c - 6) a++;
+      while (b < O.length && O[b][0] < c + 6) b++;
+      WIN.push(swingOf(beatOf(a, b) || globalBeat));
+    }
+    const periodAt = t => WIN[clamp(Math.round((t - T0) / 4), 0, WIN.length - 1)];
+    let P = periodAt(T0);
+    const out = [];
+    let i = 0;
+    while (i < O.length) {
+      // 처음(또는 쉼 뒤): 한 간격 안에서 가장 센 음부터
+      let s = i;
+      P = periodAt(O[i][0]);
+      for (let k = i; k < O.length && O[k][0] < O[i][0] + P * 0.9; k++) if (acc(O[k]) > acc(O[s])) s = k;
+      let t = O[s][0];
+      out.push([t, Math.max(0.6, acc(O[s]))]);
+      let k = s + 1;
+      for (;;) {
+        P = periodAt(t);
+        const exp = t + P, win = P * 0.18;
+        while (k < O.length && O[k][0] < exp - win) k++;
+        let pick = -1;
+        for (let q = k; q < O.length && O[q][0] <= exp + win; q++) if (pick < 0 || acc(O[q]) > acc(O[pick])) pick = q;
+        // 소리가 이어지는지(예상 시각 앞뒤로 음이 있는지)
+        let near = pick >= 0;
+        if (!near) for (let q = Math.max(0, k - 1); q < O.length && O[q][0] < exp + P; q++) if (Math.abs(O[q][0] - exp) < P) { near = true; break; }
+        if (!near) break;
+        t = pick >= 0 ? O[pick][0] * 0.7 + exp * 0.3 : exp;
+        out.push([t, pick >= 0 ? Math.max(0.6, acc(O[pick])) : 0.6]);
+        if (pick >= 0) k = pick + 1;
+      }
+      while (i < O.length && O[i][0] <= t + P * 0.5) i++;
+    }
+    return out;
+  }
 
   function create(gl, host = {}) {
     const mesh = compile(gl, MESH_VS, MESH_FS);
@@ -1307,18 +1376,15 @@
       return chain(GM, T(...lerp3(a, b, 0.5)), RY(ang), RZ(tilt), S(len, r * 2, Math.max(r * 2, wz)));
     }
     // 관객 반응: 덩어리 시작마다 크기만큼 '들썩임'을 쌓고 천천히 가라앉힌다.
-    // 응원봉 흔들기: 마지막 센 박(덩어리 크기 · 세기)에서 0.04초 만에 앞으로 젖히고 0.3초쯤에 걸쳐 돌아온다.
+    // 응원봉 흔들기: 휘두르는 박(plan.swings)에서 0.04초 만에 앞으로 젖히고 0.3초쯤에 걸쳐 돌아온다.
     function stickSnap(t) {
-      const O = plan.onsets;
-      let a = 0, b = O.length;
-      while (a < b) { const m = (a + b) >> 1; if (O[m][0] <= t) a = m + 1; else b = m; }
-      for (let i = a - 1; i >= 0 && t - O[i][0] < 0.6; i--) {
-        const strength = Math.min(1, O[i][1] / 3 + 0.3) * O[i][2];
-        if (strength < 0.35) continue;
-        const age = t - O[i][0];
-        return strength * (age < 0.04 ? age / 0.04 : Math.exp(-(age - 0.04) * 9));
-      }
-      return 0;
+      const W = plan.swings || [];
+      let a = 0, b = W.length;
+      while (a < b) { const m = (a + b) >> 1; if (W[m][0] <= t) a = m + 1; else b = m; }
+      if (!a) return 0;
+      const [t0, strength] = W[a - 1], age = t - t0;
+      if (age > 0.6) return 0;
+      return strength * (age < 0.04 ? age / 0.04 : Math.exp(-(age - 0.04) * 9));
     }
     function crowdPulse(t) {
       const O = plan.onsets;
