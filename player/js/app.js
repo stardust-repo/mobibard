@@ -5043,27 +5043,38 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
   window.MobibardPlayerDrumStyle = () => (state.options.drumReinterpret !== false ? "mabi" : "raw");
 
   // 벤드 표현(기본 켬): 피치벤드 · 포르타멘토 · 모노 모드를 슬러로 옮긴다. 페달(서스테인 등)은 옵션과 관계없이 늘 반영한다.
+  // 연주 효과는 파일에 그 기록이 있을 때만 쓸 수 있다(없는 효과를 만들어 넣지 않는다).
+  // 불러온 파일의 연주 효과 기록(MabiMidi.analyzeMidi의 features): 파일을 여는 쪽이 window.MobibardSetMidiFeatures로 알려 준다.
+  let currentMidiFeatures = {};
+  const midiFeatures = () => currentMidiFeatures;
   function updateMidiPerformanceButton() {
-    updateEffectButton(state.ui.midiPerformanceButton, state.options.midiPerformance !== false, "midiPerformanceRow", "midiPerformanceHint");
+    updateEffectButton(state.ui.midiPerformanceButton, state.options.midiPerformance !== false, "midiPerformanceRow", "midiPerformanceHint", !midiFeatures().bend);
   }
   window.MobibardPlayerPerformance = () => state.options.midiPerformance !== false;
 
   // 효과 채널(에코 · 코러스, 기본 적용 안 함): 멜로디를 빈 채널에 다시 깔아 울림 · 두께를 더한다.
   // 연주 효과 버튼: 이름(슬러 · 에코 · 코러스)과 상태(적용 · 적용 안 함)를 버튼 안에 함께 쓴다.
-  function updateEffectButton(button, on, nameKey, hintKey) {
+  function updateEffectButton(button, on, nameKey, hintKey, missing = false) {
     if (!button) return;
     button.replaceChildren(
       el("span", "wb9-simplify-title", { text: t(nameKey) }),
-      el("span", "wb9-simplify-status", { text: t(on ? "effectOn" : "effectOff") })
+      el("span", "wb9-simplify-status", { text: t(missing ? "effectMissing" : on ? "effectOn" : "effectOff") })
     );
-    button.classList.toggle("active", on);
-    button.setAttribute("aria-pressed", on ? "true" : "false");
+    button.classList.toggle("active", on && !missing);
+    button.setAttribute("aria-pressed", on && !missing ? "true" : "false");
     button.title = t(hintKey);
+    setUnavailableReason(button, missing, `${hintKey}Missing`);
   }
   function updateEffectButtons() {
-    updateEffectButton(state.ui.effectEchoButton, state.options.effectEcho === true, "effectEchoRow", "effectEchoHint");
-    updateEffectButton(state.ui.effectChorusButton, state.options.effectChorus === true, "effectChorusRow", "effectChorusHint");
+    const f = midiFeatures();
+    updateEffectButton(state.ui.effectEchoButton, state.options.effectEcho === true, "effectEchoRow", "effectEchoHint", !f.reverb);
+    updateEffectButton(state.ui.effectChorusButton, state.options.effectChorus === true, "effectChorusRow", "effectChorusHint", !f.chorus);
   }
+  window.MobibardSetMidiFeatures = (features) => {
+    currentMidiFeatures = features && typeof features === "object" ? features : {};
+    updateMidiPerformanceButton();
+    updateEffectButtons();
+  };
   window.MobibardPlayerEffects = () => ({ echo: state.options.effectEcho === true, chorus: state.options.effectChorus === true });
 
   function updateTempoCleanButton() {
@@ -5175,6 +5186,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       type: "button"
     });
     state.ui.midiPerformanceButton.addEventListener("click", () => {
+      if (state.ui.midiPerformanceButton.getAttribute("aria-disabled") === "true") return;
       state.options.midiPerformance = state.options.midiPerformance === false;
       updateMidiPerformanceButton();
       markPlayerEdited();
@@ -5185,6 +5197,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     const effectButton = (key) => {
       const button = el("button", "wb9-tempo-clean-button wb17-drum-simplify-button wb19-effect-button", { type: "button" });
       button.addEventListener("click", () => {
+        if (button.getAttribute("aria-disabled") === "true") return;
         state.options[key] = state.options[key] !== true;
         updateEffectButtons();
         markPlayerEdited();
@@ -10885,6 +10898,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function clearMmlInstrumentTabSource() {
     pendingMidiImport = null;
+    window.MobibardSetMidiFeatures?.(null);
     pendingMidiSettings = null;
     midiAppliedSettingsSnapshot = null;
     if (midiConvertDialog?.open) { try { midiConvertDialog.close("reload"); } catch (_) {} }
@@ -10946,6 +10960,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   // passive: MML 계열 소스에서 만든 가상 MIDI. 탭을 옮기거나 불러오자마자 변환하지 않고 악기 탭만 켜 둔다.
   function openMidiConvertDialog(importData, { passive = false } = {}) {
     pendingMidiImport = importData;
+    window.MobibardSetMidiFeatures?.(importData?.overview?.features);
     midiArrangeAutoPick = null;
     pendingMidiStartsNewSource = !passive;
     midiLastAppliedSignature = "";
@@ -12225,8 +12240,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     if (options?.manual) {
       const result = midiToMml(pendingMidiImport.bytes, pendingMidiImport.name, options);
       const presetKeys = buildMidiPartSoundPreset(options.exportChannels, pendingMidiSettings?.groups || [], options.partCount);
-      // 효과 채널은 원래 채널(멜로디)과 같은 소리로 미리 듣는다.
-      if (Array.isArray(presetKeys)) for (const effect of result.effects || []) if (presetKeys[effect.source] != null) presetKeys[effect.index] = presetKeys[effect.source];
+      // 효과(에코 · 코러스)는 멜로디와 같은 악기 채널의 빈 구간에 들어가므로 소리 설정은 그대로다.
       return { result, presetKeys };
     }
     const arrange = window.MabiMidi?.arrangeMidiToMml;

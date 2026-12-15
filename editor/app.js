@@ -14875,6 +14875,9 @@
       }
       merged.velocities.push(note.velocity);
       if (note.slur) merged.slur = true;
+      // 리버브 · 코러스 깊이(에코 · 코러스 효과의 근거)는 겹친 음 중 큰 값
+      if (note.reverb > 0) merged.reverb = Math.max(merged.reverb || 0, note.reverb);
+      if (note.chorus > 0) merged.chorus = Math.max(merged.chorus || 0, note.chorus);
       const trackIndex = Math.max(0, Math.round(Number(note.sourceTrackIndex ?? note.trackIndex) || 0));
       const port = clamp(Math.round(Number(note.sourcePort ?? note.port) || 0), 0, 127);
       const channel = clamp(Math.round(Number(note.sourceChannel ?? note.channel) || 0), 0, 15);
@@ -14907,6 +14910,8 @@
         bank: note.bank,
         velocity: evaluateMergedMidiVelocity(note.velocities),
         ...(note.slur ? { slur: true } : {}),
+        ...(note.reverb > 0 ? { reverb: note.reverb } : {}),
+        ...(note.chorus > 0 ? { chorus: note.chorus } : {}),
       }))
       .sort((left, right) => getMidiNoteRawStartBeat(left) - getMidiNoteRawStartBeat(right)
         || left.pitch - right.pitch
@@ -15083,7 +15088,8 @@
     return best?.group || null;
   }
 
-  // 효과 그룹(에코 · 코러스): 공용 생성기(MabiMidi.buildEffectLine)로 멜로디 그룹의 선율을 다시 깐다. 악기는 멜로디와 같다.
+  // 효과 그룹(에코 · 코러스): 파일의 리버브(CC91) · 코러스(CC93)가 걸린 멜로디 음을 공용 생성기(MabiMidi.buildEffectLine)로 다시 깐다.
+  // 기록이 없는 음에는 만들지 않고, 만들 음이 하나도 없으면 그룹도 만들지 않는다. 악기는 멜로디와 같다.
   function buildMidiEffectGroups(groups, effects, quantizeUnit) {
     const build = window.MabiMidi?.buildEffectLine;
     const kinds = ["echo", "chorus"].filter((kind) => effects?.[kind]);
@@ -15096,9 +15102,12 @@
       midi: note.pitch,
       volume: velocityToMmlVolume(note.velocity),
       slur: Boolean(note.slur),
+      reverb: Number(note.reverb) || 0,
+      chorus: Number(note.chorus) || 0,
     }));
     return kinds.map((kind) => {
-      const notes = build(kind, line, { beat: 1 }).map((note, index) => {
+      const field = kind === "echo" ? "reverb" : "chorus";
+      const notes = build(kind, line.map((n) => ({ ...n, depth: n[field] })), { beat: 1 }).map((note, index) => {
         const start = Math.max(0, snapBeatToUnit(note.start, quantizeUnit));
         const end = Math.max(start + quantizeUnit, snapBeatToUnit(note.end, quantizeUnit));
         return {
@@ -15262,6 +15271,9 @@
         velocity: clamp(Math.round(Number(note.effectiveVelocity ?? note.velocity) || 64), 1, 127),
         // 벤드로 나뉜 뒤 조각 · 레가토 · 포르타멘토는 앞 음과 슬러
         ...(usePerformance && !isDrums && (note.bendLink || note.legato) ? { slur: true } : {}),
+        // 파일의 리버브(CC91) · 코러스(CC93) 깊이: 에코 · 코러스 효과 채널의 근거
+        ...(!isDrums && note.reverb > 0 ? { reverb: note.reverb } : {}),
+        ...(!isDrums && note.chorus > 0 ? { chorus: note.chorus } : {}),
         sourceTrackIndex: trackIndex,
         sourceTrackIndices: [trackIndex],
         sourcePort: port,

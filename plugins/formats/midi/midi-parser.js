@@ -294,7 +294,7 @@
         document.controlChanges.push(control);
         if (data1 === 0) document.channelEvents.push({ ...base, kind: "bankMsb", value: data2 });
         else if (data1 === 32) document.channelEvents.push({ ...base, kind: "bankLsb", value: data2 });
-        else if (data1 === 7 || data1 === 10 || data1 === 11 || data1 === 68) {
+        else if (data1 === 7 || data1 === 10 || data1 === 11 || data1 === 68 || data1 === 91 || data1 === 93) {
           document.channelEvents.push({ ...base, kind: "control", controller: data1, value: data2 });
         }
       } else if (command === 0xc0) {
@@ -333,6 +333,8 @@
           volume: 127,
           expression: 127,
           pan: 64,
+          reverb: 0,   // CC91 리버브 깊이(파일에 없으면 0)
+          chorus: 0,   // CC93 코러스 깊이(파일에 없으면 0)
         };
         channelStates.set(key, state);
       }
@@ -371,6 +373,8 @@
         else if (event.controller === 11) state.expression = clampInt(event.value, 0, 127, 127);
         else if (event.controller === 10) state.pan = clampInt(event.value, 0, 127, 64);
         else if (event.controller === 68) state.legato = Number(event.value) >= 64;
+        else if (event.controller === 91) state.reverb = clampInt(event.value, 0, 127, 0);
+        else if (event.controller === 93) state.chorus = clampInt(event.value, 0, 127, 0);
         continue;
       }
 
@@ -385,6 +389,8 @@
           expression: state.expression,
           legato: Boolean(state.legato),
           pan: state.pan,
+          reverb: state.reverb,
+          chorus: state.chorus,
           port,
           channel,
           midi,
@@ -416,6 +422,8 @@
         channelVolume: started.volume,
         expression: started.expression,
         ...(started.legato ? { legato: true } : {}),
+        ...(started.reverb > 0 ? { reverb: started.reverb } : {}),
+        ...(started.chorus > 0 ? { chorus: started.chorus } : {}),
         pan: started.pan,
         releaseVelocity: clampInt(event.velocity, 0, 127, 0),
         port: started.port,
@@ -453,6 +461,8 @@
             channelVolume: item.volume ?? 127,
             expression: item.expression ?? 127,
             pan: item.pan ?? 64,
+            ...(item.reverb > 0 ? { reverb: item.reverb } : {}),
+            ...(item.chorus > 0 ? { chorus: item.chorus } : {}),
             releaseVelocity: 0,
             port: item.port,
             channel: item.channel,

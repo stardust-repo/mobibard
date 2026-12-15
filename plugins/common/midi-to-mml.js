@@ -65,10 +65,21 @@
     const sourceGroups = buildInstrumentSourceGroups(midi, ticksPerGrid);
     const instrumentChoices = buildInstrumentChoices(sourceGroups);
     if (!instrumentChoices.length) throw new Error(tr("midi.err_no_notes"));
+    // 파일에 실제로 있는 연주 효과 기록(드럼 제외): 연주 효과 버튼은 이것이 있을 때만 쓸 수 있다.
+    //   bend   : 피치벤드 · 포르타멘토 · 모노 모드 · 레가토 페달로 이어진 음
+    //   reverb : 리버브(CC91) 깊이가 0보다 큰 음 → 에코
+    //   chorus : 코러스(CC93) 깊이가 0보다 큰 음 → 코러스
+    const melodic = midi.notes.filter(n => n.channel !== 9);
+    const features = {
+      bend: melodic.some(n => n.bendLink || n.legato),
+      reverb: melodic.some(n => n.reverb > 0),
+      chorus: melodic.some(n => n.chorus > 0),
+    };
     return {
       fileName,
       format: midi.format,
       trackCount: midi.trackCount,
+      features,
       ppq,
       noteCount: midi.notes.length,
       tempoCount: normalizeMidiTempos(midi.tempoEvents).length,
@@ -867,10 +878,15 @@
   }
 
   // ---- 효과 채널(에코 · 코러스) -----------------------------------------------------------------
-  // 원래 선율(단선율)을 빈 채널에 다시 깔아 효과를 낸다. 단위는 쓰는 쪽이 정한다(Player는 64분음표 격자, beat = 16).
-  //   에코   : 8분음표 뒤에 볼륨 3단계 낮춰 한 번 더(8분음표보다 짧은 음은 건너뛴다 · 빠른 음이 지저분해지지 않게).
-  //            90년대 게임 · MIDI 음악의 '지연 노트' 기법. 에코 채널도 한 줄이므로 다음 에코 음 앞에서 끊는다.
-  //   코러스 : 같은 악기로 한 옥타브 위(선율이 높으면 아래)를 볼륨 2단계 낮춰 함께.
+  // MML에는 리버브 · 코러스가 없으므로, 파일의 효과 기록을 빈 채널에 다시 까는 음으로 옮긴다.
+  //   에코   ← MIDI 리버브(CC91): 리버브가 걸린 선율 음을 8분음표 뒤에 작게 한 번 더(90년대 게임 · MIDI의 '지연 노트' 기법).
+  //            8분음표보다 짧은 음은 건너뛴다(빠른 음이 지저분해지지 않게). 리버브가 깊을수록 덜 줄인다(V -6 ~ -2).
+  //   코러스 ← MIDI 코러스(CC93): 코러스가 걸린 선율 음을 같은 악기로 한 옥타브 위(선율이 높으면 아래)에 작게(V -5 ~ -2).
+  // 음마다 depth(0~127, 그 음을 칠 때의 CC 값)를 넘긴다. depth가 0인 음(파일에 기록이 없는 음)에는 효과를 만들지 않는다.
+  const EFFECT_CC = { echo: "reverb", chorus: "chorus" };
+  const effectDrop = (kind, depth) => kind === "echo"
+    ? clampInt(Math.round(6 - 4 * depth / 127), 2, 6)
+    : clampInt(Math.round(5 - 3 * depth / 127), 2, 5);
   const EFFECT_KINDS = ["echo", "chorus"];
   function normalizeEffects(value) {
     const src = value && typeof value === "object" ? value : {};
@@ -891,26 +907,69 @@
     let out;
     if (kind === "echo") {
       const delay = beat / 2;
-      out = line.filter(n => n.end - n.start >= beat / 2 - 1e-9)
-        .map(n => ({ ...n, start: n.start + delay, end: n.end + delay, volume: Math.max(1, Math.round(n.volume) - 3) }));
+      out = line.filter(n => n.depth > 0 && n.end - n.start >= beat / 2 - 1e-9)
+        .map(n => ({ ...n, start: n.start + delay, end: n.end + delay, volume: Math.max(1, Math.round(n.volume) - effectDrop(kind, n.depth)) }));
     } else {
       const pitches = line.map(n => n.midi);
       const average = pitches.length ? pitches.reduce((a, b) => a + b, 0) / pitches.length : 60;
       const shift = average >= 72 ? -12 : 12;
-      out = line.map(n => {
+      out = line.filter(n => n.depth > 0).map(n => {
         let midi = n.midi + shift;
         if (midi > MML_MAX_MIDI || midi < MML_MIN_MIDI) midi = n.midi - shift;
-        return { ...n, midi, volume: Math.max(1, Math.round(n.volume) - 2) };
+        return { ...n, midi, volume: Math.max(1, Math.round(n.volume) - effectDrop(kind, n.depth)) };
       });
     }
     for (let i = 0; i + 1 < out.length; i++) if (out[i].end > out[i + 1].start) out[i].end = out[i + 1].start;
     return out.filter(n => n.end > n.start && isMmlPitchSupported(n.midi));
   }
   // 격자 채널(voice)에서 효과 채널을 만든다.
-  function buildEffectVoice(kind, voice) {
-    const line = (voice || []).filter(n => !n.isBeat && !n.drumHit).map(n => ({ start: n.startGrid, end: n.endGrid, midi: n.midi, volume: n.velocity, slur: Boolean(n.slur) }));
+  // depthOf(n): 그 음의 효과 깊이. 없으면 음에 붙은 reverb · chorus 값을 쓴다.
+  function buildEffectVoice(kind, voice, depthOf = null) {
+    const field = EFFECT_CC[kind];
+    const line = (voice || []).filter(n => !n.isBeat && !n.drumHit).map(n => ({ start: n.startGrid, end: n.endGrid, midi: n.midi, volume: n.velocity, slur: Boolean(n.slur), depth: Number(depthOf ? depthOf(n, field) : n[field]) || 0 }));
     return buildEffectLine(kind, line, { beat: 16 }).map(n => ({ midi: n.midi, startGrid: n.start, endGrid: n.end, durGrid: n.end - n.start, velocity: n.volume, slur: n.slur, effect: kind }));
+  }  // Player: 효과 음을 따로 채널에 두지 않고, 원래 음을 깐 채널 가운데 멜로디와 같은 악기 채널(targets, 앞쪽이 먼저)을 꾸민다.
+  // MML 채널은 한 번에 한 음이므로 원래 음의 짜임이 흐트러지지 않는 자리에만 넣는다.
+  //   빈 구간         : 앞 음이 끝난 뒤에 넣고, 다음 음 앞에서 끊는다.
+  //   페달 꼬리       : 건반을 뗀 뒤 페달로만 울리는 꼬리는 효과 음 자리에서 끊어도 된다.
+  //   긴 앞 음의 끝   : 앞 음이 원래 길이의 2/3 이상(그리고 8분음표 이상) 울린 뒤라면 끝을 잘라 넣는다.
+  //   넣지 않는 자리  : 다음 음이 앞 음과 슬러로 이어지는 곳, 드럼, 16분음표(4칸)보다 짧게 남는 효과 음.
+  const EFFECT_MIN_GRID = 4;
+  const EFFECT_KEEP_RATIO = 2 / 3;
+  const EFFECT_KEEP_MIN_GRID = 8;
+  function fillEffectGaps(kind, source, voices, targets, depthOf = null) {
+    const effectNotes = buildEffectVoice(kind, source, depthOf);
+    let placed = 0, trimmed = 0;
+    for (const e of effectNotes) {
+      for (const index of targets) {
+        const voice = voices[index];
+        if (!voice) continue;
+        let at = 0;
+        while (at < voice.length && voice[at].startGrid < e.startGrid) at++;
+        const prev = voice[at - 1], next = voice[at];
+        if (next && next.slur) continue;   // 다음 음이 앞 음과 이어지는 자리
+        const end = Math.min(e.endGrid, next ? next.startGrid : Infinity);
+        if (end - e.startGrid < EFFECT_MIN_GRID) continue;
+        let cut = null;
+        if (prev && Math.max(prev.endGrid, prev.fullEndGrid || 0) > e.startGrid) {
+          if (prev.isBeat || prev.drumHit) continue;
+          if (prev.endGrid <= e.startGrid) cut = "pedal";
+          else {
+            const kept = e.startGrid - prev.startGrid, len = prev.endGrid - prev.startGrid;
+            if (kept < EFFECT_KEEP_MIN_GRID || kept < len * EFFECT_KEEP_RATIO) continue;
+            cut = "tail";
+          }
+        }
+        if (cut === "tail") { prev.endGrid = e.startGrid; prev.durGrid = prev.endGrid - prev.startGrid; trimmed++; }
+        if (cut && prev.fullEndGrid > e.startGrid) prev.fullEndGrid = e.startGrid;
+        voice.splice(at, 0, { ...e, endGrid: end, durGrid: end - e.startGrid, slur: false });
+        placed++;
+        break;
+      }
+    }
+    return { kind, placed, trimmed, total: effectNotes.length, targets: targets.slice() };
   }
+
 
   function midiToMml(bytes, _fileName = "MIDI", options = {}) {
     const midi = parseMidiFile(bytes, options);
@@ -974,6 +1033,8 @@
           endTick: n.endTick,
           // 벤드로 나뉜 뒤 조각은 늘 슬러(다시 치지 않음), 레가토 · 포르타멘토 페달은 가져오기 설정을 따른다.
           slur: Boolean(n.bendLink) || (Boolean(n.legato) && window.MobibardImportSlur !== false),
+          ...(n.reverb > 0 ? { reverb: n.reverb } : {}),
+          ...(n.chorus > 0 ? { chorus: n.chorus } : {}),
           pedalEndGrid: pedalEndGridOf(n, startGrid, startGrid + durGrid, ticksPerGrid, gridStep, tempoGridEvents),
           channel: n.channel,
           trackIndex: n.trackIndex,
@@ -1047,18 +1108,23 @@
       const slurTypes = cfg.slurTypes?.length ? cfg.slurTypes : channelSlurList[i];
       slurStats[i] = slurTypes?.length && window.MabiAutoSlur && !v.some(n => n.isBeat) ? window.MabiAutoSlur.apply(v, slurTypes, { sustainBlocked: (first, curEnd, nextStart, nextEnd) => slurSustainBlocked(first, curEnd, nextStart, nextEnd, tempoGridEvents, channelSlurWindow[i]) }) : null;
     });
-    // 효과 채널(에코 · 코러스): 멜로디(첫 채널)를 악보 A의 빈 채널에 깐다. 빈 채널이 모자라면 남은 효과는 넣지 않는다.
+    // 효과(에코 · 코러스): 멜로디(첫 채널)의 효과 음을 멜로디와 같은 악기 채널들의 빈 구간에 채운다(멜로디 채널이 먼저).
+    // 같은 악기: 그 채널에서 가장 많이 쓰인 원본 악기 선택(instrumentChoiceId)이 멜로디와 같은 채널.
     const effects = [];
     const effectKinds = normalizeEffects(options.effects);
     if (effectKinds.length && voices[0]?.length) {
-      const free = [];
-      for (let i = Math.min(manualScoreSize, voices.length) - 1; i > 0; i--) if (!voices[i].length) free.unshift(i);
-      effectKinds.forEach(kind => {
-        const index = free.shift();
-        if (index == null) { warnings.push(tr("midi.warn_effect_no_channel", [tr(`midi.effect_${kind}`)])); return; }
-        voices[index] = buildEffectVoice(kind, voices[0]);
-        effects.push({ kind, index, source: 0 });
-      });
+      const mainChoice = voice => {
+        const count = new Map();
+        for (const n of voice) if (!n.isBeat && n.instrumentChoiceId != null) count.set(n.instrumentChoiceId, (count.get(n.instrumentChoiceId) || 0) + 1);
+        let best = null, max = 0;
+        for (const [id, c] of count) if (c > max) { max = c; best = id; }
+        return best;
+      };
+      const melodyChoice = mainChoice(voices[0]);
+      const targets = [0];
+      for (let i = 1; i < voices.length; i++) if (voices[i].length && melodyChoice != null && mainChoice(voices[i]) === melodyChoice) targets.push(i);
+      const source = voices[0].slice();
+      effectKinds.forEach(kind => effects.push(fillEffectGaps(kind, source, voices, targets)));
     }
     const finalEndGrid = Math.max(maxEndGrid, ...voices.flatMap(v => v.map(n => n.endGrid || 0)), 0);
     let parts = voices.map((v, i) => voiceToMml64(v, i % manualScoreSize === 0 ? tempoGridEvents : [], i % manualScoreSize === 0 ? finalEndGrid : 0, tempoGridEvents));
@@ -2188,25 +2254,8 @@
     }
     // 확장 채널: 악보별 설정을 엔진 일반형 주자 구성으로 바꾼다.
     let scoreList = Array.isArray(options.scores) && options.scores.length ? options.scores.slice(0, 2) : null;
-    // 효과 채널(에코 · 코러스): 악보 A의 마지막 채널을 효과 몫으로 남겨 두고(정리에는 그만큼 적은 채널을 쓴다) 멜로디를 다시 깐다.
-    // 정리할 채널은 적어도 하나 남긴다.
-    let effectKinds = normalizeEffects(options.effects);
-    let effectSlotStart = 0;
-    if (effectKinds.length) {
-      if (scoreList) {
-        const totalA = clampInt(scoreList[0]?.channelCount ?? 3, 1, 6);
-        effectKinds = effectKinds.slice(0, Math.max(0, totalA - 1));
-        const keepA = totalA - effectKinds.length;
-        scoreList = [{ ...scoreList[0], channelCount: keepA, mainCount: Math.min(clampInt(scoreList[0]?.mainCount ?? 3, 1, 3), keepA) }, ...scoreList.slice(1)];
-        effectSlotStart = keepA;
-      } else {
-        const total = clampInt(options.channelCount ?? 3, 1, 6);
-        effectKinds = effectKinds.slice(0, Math.max(0, total - 1));
-        const keep = total - effectKinds.length;
-        options = { ...options, channelCount: keep, mainCount: Math.min(clampInt(options.mainCount ?? Math.min(3, total), 1, 3), keep), scoreSize: options.scoreSize ?? total, effectTotal: total };
-        effectSlotStart = keep;
-      }
-    }
+    // 효과(에코 · 코러스): 채널을 따로 남기지 않고, 정리가 끝난 뒤 멜로디와 같은 악기 채널의 빈 구간에 채운다.
+    const effectKinds = normalizeEffects(options.effects);
     let scoreLayout = null;
     if (scoreList) {
       const seenDrums = new Set();
@@ -2230,6 +2279,8 @@
     // 슬러로 이을 자리(벤드 조각 · 레가토 · 포르타멘토): 엔진은 노트의 다른 정보를 넘기지 않으므로 [64분 격자 | 음이름]으로 기억했다가 되찾는다.
     const linkKeys = new Set();
     const linkKey = (grid, pitch) => `${grid}|${((pitch % 12) + 12) % 12}`;
+    // 효과 깊이(리버브 · 코러스)도 같은 열쇠로 기억한다.
+    const fxDepth = { reverb: new Map(), chorus: new Map() };
     const ordered = [...midi.notes].sort((a, b) => a.startTick - b.startTick);
     for (const n of ordered) {
       if (!(n.endTick > n.startTick)) continue;
@@ -2243,6 +2294,10 @@
       notes.push({ s: n.startTick, e: n.endTick, p: clampInt(n.midi, 0, 127), v: Math.max(1, playbackVelocity(n)), ch, len: n.endTick - n.startTick,
         ...(n.pedalEndTick > n.endTick && ch !== 9 ? { pe: n.pedalEndTick } : {}) });
       if (ch !== 9 && (n.bendLink || (n.legato && window.MobibardImportSlur !== false))) linkKeys.add(linkKey(quantizeGridValue(n.startTick / (ppq / 16), gridStep, 0), n.midi));
+      if (ch !== 9 && (n.reverb > 0 || n.chorus > 0)) {
+        const key = linkKey(quantizeGridValue(n.startTick / (ppq / 16), gridStep, 0), n.midi);
+        for (const f of ["reverb", "chorus"]) if (n[f] > 0) fxDepth[f].set(key, Math.max(fxDepth[f].get(key) || 0, n[f]));
+      }
     }
     if (!notes.length) throw new Error(tr("midi.err_selected_no_notes"));
     notes.sort((a, b) => a.s - b.s || a.p - b.p);
@@ -2283,7 +2338,7 @@
     // 드럼 채널도 MML 채널 하나로 그대로 둔다(엔진이 정한 순서 = MML 채널 순서).
     const voiceChannels = result.channels;
     const voiceInstIds = voiceChannels.map(c => c.instId || (c.drum === 'cymbal' ? 'cymbal' : c.drum ? 'bigdrum' : 'piano'));
-    while (voiceInstIds.length < Math.max(channelCount, Number(options.effectTotal) || 0)) voiceInstIds.push('piano');
+    while (voiceInstIds.length < channelCount) voiceInstIds.push('piano');
     const voices = voiceChannels.map(c => c.notes.map(n => {
       const startGrid = quantizeGridValue(n.s / ticksPerGrid, gridStep, 0);
       let endGrid = Math.max(startGrid + gridStep, quantizeGridValue(n.e / ticksPerGrid, gridStep, 0));
@@ -2313,7 +2368,7 @@
       const note = voice[i], prev = voice[i - 1];
       if (prev.endGrid === note.startGrid && prev.midi !== note.midi && linkKeys.has(linkKey(note.startGrid, note.midi))) note.slur = true;
     }
-    while (cleanVoices.length < Math.max(channelCount, Number(options.effectTotal) || 0)) cleanVoices.push([]);
+    while (cleanVoices.length < channelCount) cleanVoices.push([]);
     // 확장 채널: 악보 A · B를 각각 6칸으로 채워 12채널(A 0~5, B 6~11)로 놓는다.
     let slotChannels = voiceChannels;
     if (scoreLayout) {
@@ -2363,15 +2418,15 @@
       const isDrum = Boolean(slotChannels[i]?.drum);
       return channelSlurList[i]?.length && window.MabiAutoSlur && !isDrum ? window.MabiAutoSlur.apply(voice, channelSlurList[i], { sustainBlocked: (first, curEnd, nextStart, nextEnd) => slurSustainBlocked(first, curEnd, nextStart, nextEnd, tempoGridEvents, channelSlurWindow[i]) }) : null;
     });
-    // 효과 채널: 멜로디(첫 채널)를 남겨 둔 칸에 깔고, 악기도 멜로디와 같게 둔다.
+    // 효과: 멜로디(첫 채널)의 효과 음을 멜로디와 같은 악기(모비바드 악기 id)인 채널들의 빈 구간에 채운다(멜로디 채널이 먼저).
     const effects = [];
-    effectKinds.forEach((kind, k) => {
-      const index = effectSlotStart + k;
-      if (!cleanVoices[0]?.length || index >= cleanVoices.length) return;
-      cleanVoices[index] = buildEffectVoice(kind, cleanVoices[0]);
-      voiceInstIds[index] = voiceInstIds[0] || "piano";
-      effects.push({ kind, index, source: 0 });
-    });
+    if (effectKinds.length && cleanVoices[0]?.length) {
+      const targets = [0];
+      for (let i = 1; i < cleanVoices.length; i++) if (cleanVoices[i]?.length && !slotChannels[i]?.drum && voiceInstIds[i] === voiceInstIds[0]) targets.push(i);
+      const source = cleanVoices[0].slice();
+      const depthOf = (n, field) => fxDepth[field].get(linkKey(n.startGrid, n.midi)) || 0;
+      effectKinds.forEach(kind => effects.push(fillEffectGaps(kind, source, cleanVoices, targets, depthOf)));
+    }
     const finalEndGrid = Math.max(0, ...cleanVoices.flatMap(v => v.map(n => n.endGrid)));
     // 악보마다(scoreSize 채널 묶음) 첫 채널에 템포와 끝 길이를 넣는다. 확장이 아니면 0번 채널만.
     const parts = cleanVoices.map((v, i) => voiceToMml64(v, i % scoreSize === 0 ? tempoGridEvents : [], i % scoreSize === 0 ? finalEndGrid : 0, tempoGridEvents));
