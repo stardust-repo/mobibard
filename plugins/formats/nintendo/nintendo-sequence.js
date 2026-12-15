@@ -348,12 +348,18 @@
         expression: 127,
         pan: 64,
         noteWait: kind === "RCF",
+        // 피치벤드(0xC4, -128~127) · 벤드 폭(0xC5, 반음) · 포르타멘토(0xCE) · 타이 모드(0xC8): 이어지는 음은 슬러
+        bend: 0,
+        bendRange: 2,
+        portamento: false,
+        tie: false,
         callStack: [],
         loopStack: [],
         jumpVisits: new Map(),
       };
       const notes = [];
       const controls = [];
+      const bends = [];
       let steps = 0;
       let stoppedByLoop = false;
 
@@ -377,6 +383,7 @@
             program: state.program,
             bank: state.bank,
             instrumentId: state.instrumentId,
+            ...((state.portamento || state.tie) ? { slur: true } : {}),
           });
           if (state.noteWait) state.tick += duration;
           continue;
@@ -505,6 +512,30 @@
           state.noteWait = kind === "SSEQ" ? value === 1 : value !== 0;
           continue;
         }
+        if (cmd === 0xc4) {
+          if (state.pc >= raw.length) break;
+          state.bend = s8(raw[state.pc++]);
+          bends.push({ tick: state.tick, value: Math.max(-8192, Math.min(8191, Math.round(state.bend * 8192 / 128))) });
+          continue;
+        }
+        if (cmd === 0xc5) {
+          if (state.pc >= raw.length) break;
+          state.bendRange = raw[state.pc++];
+          // RPN 0(벤드 폭)으로 넘긴다.
+          controls.push({ tick: state.tick, controller: 101, value: 0 }, { tick: state.tick, controller: 100, value: 0 },
+            { tick: state.tick, controller: 6, value: Math.min(127, state.bendRange) }, { tick: state.tick, controller: 38, value: 0 });
+          continue;
+        }
+        if (cmd === 0xce) {
+          if (state.pc >= raw.length) break;
+          state.portamento = raw[state.pc++] !== 0;
+          continue;
+        }
+        if (cmd === 0xc8) {
+          if (state.pc >= raw.length) break;
+          state.tie = raw[state.pc++] !== 0;
+          continue;
+        }
         if (cmd >= 0xc0 && cmd <= (kind === "SSEQ" ? 0xd6 : 0xdf)) {
           state.pc += 1;
           if (state.pc > raw.length) break;
@@ -535,7 +566,7 @@
       }
 
       if (steps >= MAX_STEPS) throw new Error("Nintendo 시퀀스 제어 흐름이 너무 길어 변환을 중단했습니다.");
-      parsedTracks.push({ trackIndex: task.track, notes, controls, stoppedByLoop });
+      parsedTracks.push({ trackIndex: task.track, notes, controls, bends, stoppedByLoop });
     }
 
     const grouped = new Map();
@@ -578,6 +609,7 @@
             isDrums,
             notes: [],
             controlChanges: [],
+            pitchBends: [],
             sourceTrackIndex: source.trackIndex,
           };
           grouped.set(key, group);
@@ -599,6 +631,10 @@
 
     for (const group of grouped.values()) {
       const state = { 7: null, 10: null, 11: null };
+      group.pitchBends = group.isDrums ? [] : parsedTracks
+        .filter(source => source.trackIndex === group.sourceTrackIndex)
+        .flatMap(source => source.bends || [])
+        .sort((a, b) => a.tick - b.tick);
       const sourceControls = parsedTracks
         .filter(source => source.trackIndex === group.sourceTrackIndex)
         .flatMap(source => source.controls || [])
@@ -606,7 +642,7 @@
       for (const control of sourceControls) {
         const controller = Number(control.controller);
         const normalized = Math.max(0, Math.min(127, Number(control.value) || 0));
-        if (state[controller] === normalized) continue;
+        if (controller in state && state[controller] === normalized) continue;
         state[controller] = normalized;
         group.controlChanges.push({ tick: control.tick, controller, value: normalized });
       }
@@ -622,7 +658,8 @@
           group.controlChanges.push({ tick: note.startTick, controller, value: normalized });
         }
       }
-      group.controlChanges.sort((a, b) => a.tick - b.tick || a.controller - b.controller);
+      // 같은 틱에서는 원래 순서를 지킨다(RPN 선택 101 · 100 → 데이터 6 순서가 바뀌면 벤드 폭이 먹지 않는다).
+      group.controlChanges.sort((a, b) => a.tick - b.tick);
       delete group.sourceTrackIndex;
     }
 

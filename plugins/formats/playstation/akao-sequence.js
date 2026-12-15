@@ -358,6 +358,8 @@
       drum: false,
       slur: false,
       legato: false,
+      pitchSlide: null,
+      bendRangeSet: false,
       lastDeltaTime: 0,
       oneTimeDelta: null,
       deltaOverwrite: 0,
@@ -433,6 +435,27 @@
           note.slur = Boolean(!state.drum && state.lastNote?.slurMode && state.lastNote.end === note.start
             && state.lastNote.channel === note.channel && state.lastNote.key !== note.key);
           emitNoteState(state, note);
+          // 피치 슬라이드(0xA4): 이 음을 length틱 동안 key반음만큼 미끄러뜨린다 → 반음마다 피치벤드(벤드 폭 ±24반음).
+          if (state.pitchSlide && !state.drum) {
+            const { length, semitones } = state.pitchSlide;
+            const steps = Math.min(24, Math.abs(semitones));
+            if (steps) {
+              const channel = note.channel;
+              if (!state.bendRangeSet) {
+                state.bendRangeSet = true;
+                addMidiEvent(state, 0, [0xb0 | channel, 101, 0], -8);
+                addMidiEvent(state, 0, [0xb0 | channel, 100, 0], -7);
+                addMidiEvent(state, 0, [0xb0 | channel, 6, 24], -6);
+              }
+              for (let k = 1; k <= steps; k++) {
+                const tick = Math.min(note.end - 1, note.start + Math.round(Math.max(1, length) * k / steps));
+                const value = Math.max(0, Math.min(16383, 8192 + Math.round(Math.sign(semitones) * k * 8192 / 24)));
+                addMidiEvent(state, tick, [0xe0 | channel, value & 0x7f, (value >> 7) & 0x7f], 0.7);
+              }
+              addMidiEvent(state, note.end, [0xe0 | channel, 0, 64], -9.5);
+            }
+            state.pitchSlide = null;
+          }
           state.lastNote = note;
           context.noteCount++;
           state.tick += delta;
@@ -768,7 +791,8 @@
           addMidiEvent(state, state.tick, [0xb0 | melodicChannel, 0x07, state.volume], -2);
           break;
         case 0xa4:
-          skipBytes(state, 2, limit); // Pitch slide is intentionally not flattened into coarse MIDI bends.
+          // 피치 슬라이드: 다음 음에 반음 단위 피치벤드로 옮긴다(MML 변환에서 반음마다 슬러로 잇는다).
+          state.pitchSlide = { length: readByte(view, state, limit), semitones: (() => { const v = readByte(view, state, limit); return v & 0x80 ? v - 0x100 : v; })() };
           break;
         case 0xa5:
           state.octave = readByte(view, state, limit) & 0x0f;

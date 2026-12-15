@@ -25,6 +25,11 @@
     return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
   };
   const rowEvent = () => ({ note: null, noteOff: false, instrument: null, volume: null, effect: null, param: 0 });
+  // 확장 명령(MOD · XM: Exy, S3M · IT: Sxy): xC = 음 자르기(y틱 뒤), xD = 음 늦추기(y틱 뒤에 친다)
+  function applyExtended(ev, high, low) {
+    if (high === 0x0c) { if (low === 0) ev.noteOff = true; else ev.cut = low; }
+    else if (high === 0x0d && low > 0) ev.delay = low;
+  }
 
   function midiEndpointFor(index) {
     const safeIndex = Math.max(0, Math.trunc(Number(index) || 0));
@@ -110,6 +115,8 @@
           lastTempo = bpm;
         }
 
+        const rowTicks = Math.max(1, Math.round(speed * ppq / 24));
+        const tickLength = rowTicks / speed;   // 트래커 한 틱
         for (let ch = 0; ch < channels; ch++) {
           const ev = rowData[ch];
           if (!ev) continue;
@@ -121,15 +128,22 @@
           if (ev.noteOff) closeNote(ch, currentTick);
           if (ev.note != null) {
             const previousActive = active[ch];
-            closeNote(ch, currentTick);
+            // 음 늦추기(EDx · SDx): 줄 안에서 x틱 뒤에 친다(줄 길이를 넘으면 무시).
+            const startTick = currentTick + (ev.delay && ev.delay < speed ? Math.round(ev.delay * tickLength) : 0);
+            closeNote(ch, startTick);
             const volume = ev.volume != null ? ev.volume : currentVolume[ch];
             const velocity = clamp(Math.round((volume / 64) * 126) + 1, 1, 127, 96);
             const notePitch = clamp(ev.note, 0, 127, 60);
-            active[ch] = { startTick: currentTick, pitch: notePitch, velocity, slur: Boolean(ev.porta && previousActive && previousActive.pitch !== notePitch) };
+            // 볼륨 0으로 친 음은 소리가 나지 않는다.
+            if (volume > 0) active[ch] = { startTick, pitch: notePitch, velocity, slur: Boolean(ev.porta && previousActive && previousActive.pitch !== notePitch) };
+          } else if (ev.volume === 0) {
+            // 울리는 중에 볼륨 0: 그 자리에서 소리가 끊긴다.
+            closeNote(ch, currentTick);
           }
+          // 음 자르기(ECx · SCx): x틱 뒤에 끊는다.
+          if (ev.cut != null && active[ch]) closeNote(ch, currentTick + Math.round(Math.min(ev.cut, speed) * tickLength));
         }
 
-        const rowTicks = Math.max(1, Math.round(speed * ppq / 24));
         currentTick += rowTicks;
         if (jumpOrder != null || breakRow != null) {
           orderIndex = jumpOrder != null ? clamp(jumpOrder, 0, song.orders.length, orderIndex + 1) : orderIndex + 1;
@@ -205,7 +219,7 @@
             else { ev.effect = "tempo"; ev.param = b3; }
           } else if (fx === 0x0b) { ev.effect = "jump"; ev.param = b3; }
           else if (fx === 0x0d) { ev.effect = "break"; ev.param = ((b3 >> 4) * 10) + (b3 & 0x0f); }
-          else if (fx === 0x0e && (b3 >> 4) === 0x0c && (b3 & 0x0f) === 0) ev.noteOff = true;
+          else if (fx === 0x0e) applyExtended(ev, b3 >> 4, b3 & 0x0f);
         }
       }
       patterns.push(rows);
@@ -251,6 +265,7 @@
         else if (command === 2) { ev.effect = "jump"; ev.param = info; }
         else if (command === 3) { ev.effect = "break"; ev.param = ((info >> 4) * 10) + (info & 15); }
         else if (command === 20 && info >= 32) { ev.effect = "tempo"; ev.param = info; }
+        else if (command === 19) applyExtended(ev, info >> 4, info & 15);
       }
       return rows;
     });
@@ -300,6 +315,7 @@
           } else if (effect === 0x0b) { ev.effect = "jump"; ev.param = param; }
           else if (effect === 0x0d) { ev.effect = "break"; ev.param = ((param >> 4) * 10) + (param & 15); }
           else if (effect === 0x0c) ev.volume = clamp(param, 0, 64, 64);
+          else if (effect === 0x0e) applyExtended(ev, param >> 4, param & 15);
         }
       }
       patterns.push(rows);
@@ -346,6 +362,7 @@
         else if (cmd === 2) { ev.effect = "jump"; ev.param = param; }
         else if (cmd === 3) { ev.effect = "break"; ev.param = ((param >> 4) * 10) + (param & 15); }
         else if (cmd === 20 && param >= 32) { ev.effect = "tempo"; ev.param = param; }
+        else if (cmd === 19 && param != null) applyExtended(ev, param >> 4, param & 15);
       }
       return rows;
     });

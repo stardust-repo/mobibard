@@ -169,6 +169,9 @@
         const target = slur?.target ?? slur?.end ?? slur?.endEvent;
         if (target != null) context.slurTargets.add(String(target));
       }
+      // MNX 연주 기호(markings): 스타카토류는 소리 길이를 줄인다(박자 위치는 그대로).
+      const markings = item.markings && typeof item.markings === "object" ? item.markings : {};
+      const lengthScale = markings.staccatissimo ? 0.25 : markings.spiccato ? 0.35 : markings.staccato ? 0.5 : 1;
       if (notes.length) {
         for (const note of notes) {
           const pitch = notePitch(note);
@@ -184,7 +187,7 @@
               : (note.lyric?.text ?? note.lyric ?? item.lyric?.text ?? item.lyric ?? "");
             const output = {
               startTick: Math.round(cursor * context.ppq),
-              endTick: Math.max(Math.round(cursor * context.ppq) + 1, Math.round(endQuarter * context.ppq)),
+              endTick: Math.max(Math.round(cursor * context.ppq) + 1, Math.round((cursor + (endQuarter - cursor) * lengthScale) * context.ppq)),
               pitch,
               velocity: core.clampInt(note.velocity ?? item.velocity, 1, 127, core.DEFAULT_VELOCITY),
               lyric: String(lyric || ""),

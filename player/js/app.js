@@ -5850,7 +5850,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   const SOURCE_FILE_EXTENSIONS = new Set(["txt", "mmi", "mml", ...AUDIO_AI_EXTENSIONS, ...(window.MabiMusicFormats?.inputExtensions?.() || window.MabiMusicFormats?.supportedExtensions?.() || [])]);
   // MIDI/KAR + MML are core Player workflows and remain eagerly loaded.
   // Other source-format converters are loaded only when a matching file is actually opened.
-  const FORMAT_RUNTIME_REVISION = "20261129-slur4";
+  const FORMAT_RUNTIME_REVISION = "20261215-fx5";
   const FORMAT_RUNTIME_SCRIPTS = Object.freeze({
     notation: "../plugins/formats/notation/notation-utils.js",
     consoleGm: "../plugins/formats/console-gm-normalizer.js",

@@ -554,6 +554,12 @@
       return { indent, text: withoutComment.trim() };
     }).filter(line => line.text && line.text !== "---" && line.text !== "...");
 
+    // "key:" 다음 줄에 같은 들여쓰기로 "- "가 오는 목록(YamlDotNet · OpenUtau가 쓰는 모양)
+    function isCompactSequence(index, indent) {
+      const line = lines[index];
+      return Boolean(line && line.indent === indent && (line.text === "-" || line.text.startsWith("- ")));
+    }
+
     function parseBlock(start, indent) {
       if (start >= lines.length || lines[start].indent < indent) return { value: {}, next: start };
       const isArray = lines[start].indent === indent && lines[start].text.startsWith("- ");
@@ -573,7 +579,8 @@
             continue;
           }
           const colon = itemText.indexOf(":");
-          if (colon < 0) {
+          // 한 줄 표기({x: 1, y: 2} · [1, 2]) 항목은 그대로 값으로 읽는다.
+          if (colon < 0 || itemText.startsWith("{") || itemText.startsWith("[")) {
             value.push(yamlScalar(itemText));
             index++;
             continue;
@@ -597,7 +604,7 @@
             if (childRaw) {
               object[childKey] = yamlScalar(childRaw);
               index++;
-            } else if (lines[index + 1]?.indent > child.indent) {
+            } else if (lines[index + 1]?.indent > child.indent || isCompactSequence(index + 1, child.indent)) {
               const nested = parseBlock(index + 1, lines[index + 1].indent);
               object[childKey] = nested.value;
               index = nested.next;
@@ -619,7 +626,7 @@
           if (rawValue) {
             value[key] = yamlScalar(rawValue);
             index++;
-          } else if (lines[index + 1]?.indent > indent) {
+          } else if (lines[index + 1]?.indent > indent || isCompactSequence(index + 1, indent)) {
             const nested = parseBlock(index + 1, lines[index + 1].indent);
             value[key] = nested.value;
             index = nested.next;
@@ -636,7 +643,7 @@
   }
 
   const api = Object.freeze({
-    version: "5.1.1",
+    version: "5.1.2",
     registerFormat,
     findFormat,
     isSupported,

@@ -39,11 +39,37 @@
     return Array.from(byTick.values()).sort((a, b) => a.tick - b.tick);
   }
 
+  // ---- 이어 부르기(슬러) ----------------------------------------------------------------------
+  // 노래는 붙어 있는 음이라도 모두 이어 부르는 것이 아니므로, 음마다 적힌 정보가 있을 때만 앞 음과 잇는다.
+  //   멜리스마 가사("-", "+", "ー", "~"): 앞 음절을 끌어 부르는 음 → 슬러(같은 높이면 앞 음을 늘린다)
+  //   음별 포르타멘토: VSQX risePort · fallPort · bendLen, VPR bendLength, UST PBS 시작 높이,
+  //                    USTX 첫 피치 점, Synthesizer V 왼쪽 전환(dF0Left · tF0Left)
+  const MELISMA_LYRICS = new Set(["-", "+", "ー", "~", "～", "−", "―"]);
+  const isMelismaLyric = lyric => MELISMA_LYRICS.has(String(lyric || "").trim());
+  function applyVocalLegato(notes) {
+    const sorted = notes.slice().sort((a, b) => a.startTick - b.startTick || b.pitch - a.pitch);
+    const result = [];
+    let prev = null;
+    for (const note of sorted) {
+      const adjacent = prev && Math.abs(prev.startTick + prev.durationTick - note.startTick) <= 2;
+      const wantsLegato = note.melisma || note.portamento;
+      if (prev && adjacent && wantsLegato && prev.pitch === note.pitch && note.melisma) {
+        // 같은 높이로 끌어 부르는 음절은 앞 음을 그만큼 늘린다.
+        prev.durationTick = note.startTick + note.durationTick - prev.startTick;
+        continue;
+      }
+      if (prev && adjacent && wantsLegato && prev.pitch !== note.pitch) note.slur = true;
+      result.push(note);
+      if (!prev || note.startTick >= prev.startTick) prev = note;
+    }
+    return result;
+  }
+
   function ensureTracks(tracks, fileName) {
     const normalized = (tracks || []).map((track, index) => ({
       name: String(track.name || `Vocal ${index + 1}`),
       program: 52,
-      notes: (track.notes || []).filter(note => Number(note.durationTick) > 0).map(note => ({
+      notes: applyVocalLegato((track.notes || []).filter(note => Number(note.durationTick) > 0).map(note => ({
         startTick: Math.max(0, Math.round(Number(note.startTick) || 0)),
         durationTick: Math.max(1, Math.round(Number(note.durationTick) || 1)),
         pitch: core.clampInt(note.pitch, 0, 127, 60),
@@ -51,7 +77,14 @@
           ? core.DEFAULT_VELOCITY
           : core.clampInt(note.velocity, 1, 127, core.DEFAULT_VELOCITY),
         lyric: String(note.lyric || ""),
-      })),
+        melisma: isMelismaLyric(note.lyric),
+        portamento: Boolean(note.portamento),
+      }))).map(note => {
+        const out = { ...note };
+        delete out.melisma;
+        delete out.portamento;
+        return out;
+      }),
     })).filter(track => track.notes.length);
     if (!normalized.length) throw new Error(`${fileName}에서 보컬 음표를 찾지 못했습니다.`);
     return normalized;
@@ -124,15 +157,27 @@
           const pitch = Number(core.childText(noteNode, ["noteNum", "noteNumber", "pitch"], 60));
           const velocity = Number(core.childText(noteNode, ["velocity", "vel"], core.DEFAULT_VELOCITY));
           const lyric = core.childText(noteNode, ["lyric"], "");
+          // 음별 스타일(nStyle): 포르타멘토(올라갈 때 risePort · 내려갈 때 fallPort) · 벤드 길이(bendLen)
+          const style = {};
+          for (const v of core.localElements(noteNode, "v")) style[String(v.getAttribute("id") || "")] = Number(v.textContent);
           notes.push({
             startTick: Math.round((partPosition + position) * scale),
             durationTick: Math.max(1, Math.round(duration * scale)),
             pitch,
             velocity,
             lyric,
+            portStyle: { rise: style.risePort > 0, fall: style.fallPort > 0, bend: style.bendLen > 0 && style.bendDep > 0 },
           });
         }
       }
+      // 포르타멘토: 앞 음보다 높으면 risePort, 낮으면 fallPort, 벤드 길이가 있으면 어느 쪽이든
+      notes.sort((a, b) => a.startTick - b.startTick);
+      notes.forEach((note, index) => {
+        const prev = notes[index - 1];
+        const style = note.portStyle || {};
+        if (prev) note.portamento = style.bend || (note.pitch > prev.pitch ? style.rise : note.pitch < prev.pitch ? style.fall : false);
+        delete note.portStyle;
+      });
       if (notes.length) tracks.push({ name, notes });
     }
     return buildResult(fileName, tracks, tempoEvents, timeSignatures, { sourceResolution: resolution });
@@ -174,7 +219,11 @@
         const velocity = Number.isFinite(intensity)
           ? core.clampInt(Math.round(intensity * 127 / 200), 1, 127, core.DEFAULT_VELOCITY)
           : core.DEFAULT_VELOCITY;
-        notes.push({ startTick: cursor, durationTick: length, pitch, velocity, lyric });
+        // PBS=시작 위치;시작 높이(10센트) — 시작 높이가 0이 아니면 다른 높이에서 미끄러져 들어온다(Mode2 포르타멘토).
+        const pbs = String(values.PBS || "").split(/[;,]/).map(Number);
+        const pby = String(values.PBY || "").split(/[;,]/).map(Number);
+        const portamento = (Number.isFinite(pbs[1]) && pbs[1] !== 0) || (!Number.isFinite(pbs[1]) && values.PBS != null && Number.isFinite(pby[0]) && pby[0] !== 0);
+        notes.push({ startTick: cursor, durationTick: length, pitch, velocity, lyric, portamento });
       }
       cursor += length;
     }
@@ -201,6 +250,12 @@
           pitch: Number(note.tone ?? note.pitch ?? note.note_num ?? 60),
           velocity: core.DEFAULT_VELOCITY,
           lyric: String(note.lyric || ""),
+          // 첫 피치 점이 음 앞에서 다른 높이로 시작하면(y ≠ 0) 앞 음에서 미끄러져 들어온다.
+          portamento: (() => {
+            const data = array(note.pitch?.data);
+            const first = data[0];
+            return Boolean(first && Number(first.x) < 0 && Number(first.y) !== 0 && Number.isFinite(Number(first.y)));
+          })(),
         });
       }
     }
@@ -255,6 +310,12 @@
             pitch,
             velocity: core.DEFAULT_VELOCITY,
             lyric: String(pick(note, ["lyrics", "lyric"], "")),
+            // 왼쪽 전환(앞 음에서 넘어오는 부분)을 직접 지정했을 때만 포르타멘토로 본다.
+            portamento: (() => {
+              const attrs = note.attributes || {};
+              const depth = Number(attrs.dF0Left), time = Number(attrs.tF0Left);
+              return (Number.isFinite(depth) && depth > 0) || (Number.isFinite(time) && time > 0);
+            })(),
           });
         }
       }
@@ -323,6 +384,8 @@
               pitch,
               velocity: Number(pick(note, ["velocity", "vel"], core.DEFAULT_VELOCITY)) || core.DEFAULT_VELOCITY,
               lyric: String(pick(note, ["lyric", "lyrics"], "")),
+              // VOCALOID5: 벤드 길이 · 깊이(exp.bendLength · bendDepth)가 있으면 포르타멘토
+              portamento: Number(note.exp?.bendLength ?? note.bendLength) > 0 && Number(note.exp?.bendDepth ?? note.bendDepth ?? 1) > 0,
             });
           }
         }
@@ -392,6 +455,7 @@
             pitch: note.pitch,
             velocity: note.velocity,
             lyric: note.lyric,
+            portamento: note.portamento,
           })),
         });
       });
@@ -399,7 +463,7 @@
     if (!tracks.length) {
       const rawNotes = collectNoteObjects(data);
       if (rawNotes.length) tracks.push({ name: fileTitle(fileName), notes: rawNotes.map(note => ({
-        startTick: Math.round(note.start * scale), durationTick: Math.max(1, Math.round(note.duration * scale)), pitch: note.pitch, velocity: note.velocity, lyric: note.lyric,
+        startTick: Math.round(note.start * scale), durationTick: Math.max(1, Math.round(note.duration * scale)), pitch: note.pitch, velocity: note.velocity, lyric: note.lyric, portamento: note.portamento,
       })) });
     }
     const tempoEvents = collectTempoObjects(data).map(item => ({ tick: Math.round(item.tick * scale), bpm: item.bpm }));

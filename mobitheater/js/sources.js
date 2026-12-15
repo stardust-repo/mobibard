@@ -5,7 +5,7 @@
   "use strict";
 
   // ---- 변환기 부속 스크립트 (player/js/app.js 의 FORMAT_RUNTIME_* 와 같은 표) ----
-  const RUNTIME_REV = "20261129-slur4";
+  const RUNTIME_REV = "20261215-fx5";
   const SCRIPTS = Object.freeze({
     notation: "../plugins/formats/notation/notation-utils.js",
     consoleGm: "../plugins/formats/console-gm-normalizer.js",

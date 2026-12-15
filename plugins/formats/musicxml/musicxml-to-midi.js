@@ -111,7 +111,9 @@
           channel,
           midiPort,
           program,
-          notes: mergedNotes
+          notes: mergedNotes,
+          controls: parsedPart.controls,
+          bends: parsedPart.bends
         });
         allNotes.push(...mergedNotes);
       }
@@ -265,6 +267,11 @@
     const notes = [];
     // <slur> spans: notes after the start note up to the stop note continue the previous voice (legato).
     const activeSlurs = new Map();
+    // 연주 기법: 페달(CC64 · 66 · 67), 기타 벤드(피치벤드), 해머온 · 풀오프 · 슬라이드 · 글리산도(다음 음과 슬러)
+    const controls = [];
+    const bendRequests = [];
+    const legatoNext = new Map();
+    const pedal = { damper: false, sostenuto: false };
 
     for (const measure of measures || []) {
       currentTick = measureStartTick;
@@ -284,7 +291,10 @@
           if (tempo) tempoEvents.push({ tick: directionTick, bpm: tempo });
           const velocity = readVelocityFromDirection(node);
           if (velocity) currentVelocity = velocity;
+          readPedalDirection(node, directionTick, controls, pedal);
+          readPedalSound(child(node, "sound"), directionTick, controls, pedal);
         } else if (name === "sound") {
+          readPedalSound(node, musicXmlSoundTick(node, currentTick, divisions), controls, pedal);
           const soundTick = musicXmlSoundTick(node, currentTick, divisions);
           const tempo = clampTempo(parseFloat(node.getAttribute("tempo") || ""));
           if (tempo) tempoEvents.push({ tick: soundTick, bpm: tempo });
@@ -306,6 +316,16 @@
             else if (slurType === "stop") activeSlurs.set(slurVoice, Math.max(0, count - 1));
           }
           if (parsed.note && slurWasActive) parsed.note.slur = true;
+          if (parsed.note) {
+            // 앞 음의 해머온 · 풀오프 · 슬라이드 · 글리산도: 이 음으로 다시 치지 않고 이어진다.
+            if (legatoNext.get(slurVoice) && !parsed.isChord) { parsed.note.slur = true; legatoNext.delete(slurVoice); }
+            const techniques = readNoteTechniques(node);
+            if (techniques.legatoStart) legatoNext.set(slurVoice, true);
+            if (techniques.lengthScale < 1) {
+              parsed.note.endTick = parsed.note.startTick + Math.max(MIN_NOTE_TICKS, Math.round((parsed.note.endTick - parsed.note.startTick) * techniques.lengthScale));
+            }
+            if (techniques.bend) bendRequests.push({ note: parsed.note, bend: techniques.bend });
+          }
           if (parsed.note) notes.push(parsed.note);
           if (!parsed.isChord && !parsed.isGrace) {
             lastNoteStartTick = currentTick;
@@ -318,7 +338,71 @@
       }
       measureStartTick = Math.max(measureStartTick, currentTick, maxMeasureTick);
     }
-    return { notes };
+    // 벤드는 피치벤드(채널 전체)라 화음 속 음이면 건너뛴다(다른 음까지 휘지 않게).
+    const startsCount = new Map();
+    for (const note of notes) startsCount.set(note.startTick, (startsCount.get(note.startTick) || 0) + 1);
+    const bends = [];
+    for (const { note, bend } of bendRequests) {
+      if (startsCount.get(note.startTick) > 1) continue;
+      const length = Math.max(1, note.endTick - note.startTick);
+      const at = ratio => note.startTick + Math.round(length * ratio);
+      if (bend.preBend) bends.push({ tick: note.startTick, semis: bend.alter });
+      else { bends.push({ tick: note.startTick, semis: 0 }); bends.push({ tick: at(0.25), semis: bend.alter }); }
+      if (bend.release) bends.push({ tick: at(0.6), semis: 0 });
+      bends.push({ tick: note.endTick, semis: 0 });
+    }
+    return { notes, controls, bends };
+  }
+
+  // <direction-type><pedal type="start|stop|change|sostenuto|resume|discontinue"/>
+  function readPedalDirection(direction, tick, controls, pedal) {
+    for (const el of descendants(direction, "pedal")) {
+      const type = String(el.getAttribute("type") || "").toLowerCase();
+      if (type === "start" || type === "resume") { controls.push({ tick, controller: 64, value: 127, order: 1 }); pedal.damper = true; }
+      else if (type === "change") { controls.push({ tick, controller: 64, value: 0, order: 0 }, { tick, controller: 64, value: 127, order: 1 }); pedal.damper = true; }
+      else if (type === "sostenuto") { controls.push({ tick, controller: 66, value: 127, order: 1 }); pedal.sostenuto = true; }
+      else if (type === "stop" || type === "discontinue") {
+        if (pedal.sostenuto && !pedal.damper) { controls.push({ tick, controller: 66, value: 0, order: 0 }); pedal.sostenuto = false; }
+        else { controls.push({ tick, controller: 64, value: 0, order: 0 }); pedal.damper = false; }
+      }
+    }
+  }
+
+  // <sound damper-pedal="yes|no|0~100" sostenuto-pedal=".." soft-pedal=".."/>
+  function readPedalSound(sound, tick, controls, pedal) {
+    if (!sound) return;
+    const value = raw => {
+      const text = String(raw || "").trim().toLowerCase();
+      if (text === "yes") return 127;
+      if (text === "no") return 0;
+      const n = Number(text);
+      return Number.isFinite(n) ? Math.max(0, Math.min(127, Math.round(n * 1.27))) : null;
+    };
+    for (const [attr, controller, key] of [["damper-pedal", 64, "damper"], ["sostenuto-pedal", 66, "sostenuto"], ["soft-pedal", 67, null]]) {
+      const v = value(sound.getAttribute(attr));
+      if (v == null) continue;
+      controls.push({ tick, controller, value: v, order: v ? 1 : 0 });
+      if (key) pedal[key] = v >= 64;
+    }
+  }
+
+  // 음 길이 · 연결 기법: 스타카토류는 짧게, 해머온 · 풀오프 · 슬라이드 · 글리산도는 다음 음과 슬러, 기타 벤드는 피치벤드
+  function readNoteTechniques(noteEl) {
+    const result = { lengthScale: 1, legatoStart: false, bend: null };
+    if (firstDescendant(noteEl, "staccatissimo")) result.lengthScale = 0.25;
+    else if (firstDescendant(noteEl, "spiccato")) result.lengthScale = 0.35;
+    else if (firstDescendant(noteEl, "staccato")) result.lengthScale = 0.5;
+    for (const tag of ["hammer-on", "pull-off", "slide", "glissando"]) {
+      if (descendants(noteEl, tag).some(el => String(el.getAttribute("type") || "").toLowerCase() === "start")) result.legatoStart = true;
+    }
+    const bendEl = firstDescendant(noteEl, "bend");
+    if (bendEl) {
+      const alter = parseFloat(text(child(bendEl, "bend-alter")));
+      if (Number.isFinite(alter) && alter !== 0) {
+        result.bend = { alter: Math.max(-12, Math.min(12, alter)), preBend: Boolean(child(bendEl, "pre-bend")), release: Boolean(child(bendEl, "release")) };
+      }
+    }
+    return result;
   }
 
   function readTempoFromDirection(direction) {
@@ -548,6 +632,18 @@
       { tick: 0, order: -2, data: metaTextEvent(0x04, part.instrumentName || part.name || "MusicXML Instrument") },
       { tick: 0, order: -1, data: [0xc0 | ch, program] }
     ];
+    // 페달(CC64 · 66 · 67)
+    for (const control of part.controls || []) {
+      events.push({ tick: Math.max(0, Math.round(control.tick)), order: control.order ? 0.6 : 0.2, data: [0xb0 | ch, control.controller & 0x7f, Math.max(0, Math.min(127, control.value))] });
+    }
+    // 기타 벤드: 벤드 폭 ±12반음(RPN 0)으로 놓고 피치벤드로
+    if ((part.bends || []).length) {
+      events.push({ tick: 0, order: -0.9, data: [0xb0 | ch, 101, 0] }, { tick: 0, order: -0.8, data: [0xb0 | ch, 100, 0] }, { tick: 0, order: -0.7, data: [0xb0 | ch, 6, 12] });
+      for (const bend of part.bends) {
+        const value = Math.max(0, Math.min(16383, 8192 + Math.round(bend.semis * 8192 / 12)));
+        events.push({ tick: Math.max(0, Math.round(bend.tick)), order: 0.7, data: [0xe0 | ch, value & 0x7f, (value >> 7) & 0x7f] });
+      }
+    }
     for (const note of part.notes || []) {
       const start = Math.max(0, Math.round(Number(note.startTick) || 0));
       const end = Math.max(start + MIN_NOTE_TICKS, Math.round(Number(note.endTick) || 0));

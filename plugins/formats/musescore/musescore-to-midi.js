@@ -230,10 +230,18 @@
         let slurActive = 0;
         let slurPendingStart = 0;
         let slurPendingStop = 0;
+        let legatoNextChord = false;
         for (const item of Array.from(voice.children || [])) {
           const kind = elementName(item);
-          if (String(kind).toLowerCase() === "spanner" && /slur/i.test(String(item.getAttribute?.("type") || ""))) {
-            // Slur spanner: notes after the start chord up to the end chord continue the previous voice (legato).
+          if (String(kind).toLowerCase() === "spanner" && /^pedal$/i.test(String(item.getAttribute?.("type") || ""))) {
+            // 페달(서스테인) 줄: 시작에서 밟고 끝에서 뗀다.
+            const tick = Math.round(cursor * ppq);
+            if (child(item, "next")) part.controls.push({ tick, controller: 64, value: 127 });
+            if (child(item, "prev")) part.controls.push({ tick, controller: 64, value: 0 });
+            continue;
+          }
+          if (String(kind).toLowerCase() === "spanner" && /slur|hammeronpulloff/i.test(String(item.getAttribute?.("type") || ""))) {
+            // Slur · 해머온/풀오프 spanner: notes after the start chord up to the end chord continue the previous voice (legato).
             if (child(item, "next")) slurPendingStart++;
             if (child(item, "prev")) slurPendingStop++;
             continue;
@@ -269,7 +277,11 @@
           const duration = chordDurationQuarter(item, measureDuration, tuplets);
           const grace = Boolean(child(item, "grace4") || child(item, "grace8") || child(item, "acciaccatura") || child(item, "appoggiatura"));
           const effectiveDuration = grace ? Math.min(duration, 0.125) : duration;
-          const chordSlurred = kind === "chord" && slurActive > 0;
+          const chordSlurred = kind === "chord" && (slurActive > 0 || legatoNextChord);
+          if (kind === "chord") legatoNextChord = false;
+          // 스타카토류: 음 길이를 줄인다.
+          const articulation = kind === "chord" ? utils.descendantsByLocalName(item, "Articulation").map(node => text(node, ["subtype"], "")).join(" ") : "";
+          const lengthScale = /staccatissimo/i.test(articulation) ? 0.25 : /tenutostaccato|portato/i.test(articulation) ? 0.75 : /staccato/i.test(articulation) ? 0.5 : 1;
           if (kind === "chord") {
             slurActive = Math.max(0, slurActive + slurPendingStart - slurPendingStop);
             slurPendingStart = 0;
@@ -281,7 +293,9 @@
               const tieStart = Boolean(child(noteNode, "Tie") || child(noteNode, "tie"));
               const tieStop = Boolean(child(noteNode, "endSpanner") || child(noteNode, "endspanner"));
               const tieKey = `${staffId}:${voiceIndex}:${pitch}`;
-              const endTick = Math.max(Math.round(cursor * ppq) + 1, Math.round((cursor + effectiveDuration) * ppq));
+              const endTick = Math.max(Math.round(cursor * ppq) + 1, Math.round((cursor + effectiveDuration * lengthScale) * ppq));
+              // 글리산도 · 기타 벤드(MS4 GuitarBend)로 다음 음에 이어진다.
+              if (children(noteNode, "Spanner").some(sp => /glissando|guitarbend/i.test(String(sp.getAttribute?.("type") || "")) && child(sp, "next"))) legatoNextChord = true;
               if (tieStop && part.activeTies.has(tieKey)) {
                 const previous = part.activeTies.get(tieKey);
                 previous.endTick = Math.max(previous.endTick, endTick);
@@ -303,6 +317,17 @@
                 };
                 part.notes.push(output);
                 if (tieStart) part.activeTies.set(tieKey, output);
+                // MuseScore 3 벤드(점: time 0~60, pitch 50 = 반음): 한 음만 있는 화음에서만(피치벤드는 채널 전체)
+                const bendNode = child(noteNode, "Bend");
+                if (bendNode && noteNodes.length === 1) {
+                  const length = Math.max(1, output.endTick - output.startTick);
+                  for (const point of children(bendNode, "point")) {
+                    const time = Number(point.getAttribute?.("time")) || 0;
+                    const semis = (Number(point.getAttribute?.("pitch")) || 0) / 50;
+                    part.bends.push({ tick: output.startTick + Math.round(length * Math.max(0, Math.min(1, time / 60))), semis });
+                  }
+                  part.bends.push({ tick: output.endTick, semis: 0 });
+                }
               }
             }
           }
@@ -327,9 +352,11 @@
       const id = String(staffNode.getAttribute?.("id") || "").trim();
       let part = staffToPart.get(id);
       if (!part) {
-        part = { index: parts.length, name: `Staff ${id || index + 1}`, program: 0, channel: undefined, isDrums: false, notes: [], activeTies: new Map() };
+        part = { index: parts.length, name: `Staff ${id || index + 1}`, program: 0, channel: undefined, isDrums: false, notes: [], activeTies: new Map(), controls: [], bends: [] };
         parts.push(part);
       }
+      if (!part.controls) part.controls = [];
+      if (!part.bends) part.bends = [];
       parseStaff(staffNode, part, timeline, division, tuplets, ppq);
     }
 
@@ -341,6 +368,9 @@
       volume: part.volume,
       pan: part.pan,
       expression: part.expression,
+      // 벤드는 벤드 폭 ±12반음(RPN 0)으로
+      controlChanges: [...part.controls, ...(part.bends.length ? [{ tick: 0, controller: 101, value: 0 }, { tick: 0, controller: 100, value: 0 }, { tick: 0, controller: 6, value: 12 }] : [])],
+      pitchBends: part.bends.map(bend => ({ tick: bend.tick, value: Math.max(-8192, Math.min(8191, Math.round(bend.semis * 8192 / 12))) })),
       notes: part.notes,
     }));
     if (!tracks.length) throw new Error(`${sourceName}에서 재생 가능한 MuseScore 음표를 찾지 못했습니다.`);
