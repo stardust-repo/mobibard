@@ -67,12 +67,12 @@
     if (!instrumentChoices.length) throw new Error(tr("midi.err_no_notes"));
     // 파일에 실제로 있는 연주 효과 기록(드럼 제외): 연주 효과 버튼은 이것이 있을 때만 쓸 수 있다.
     //   bend   : 피치벤드 · 포르타멘토 · 모노 모드 · 레가토 페달로 이어진 음
-    //   reverb : 리버브(CC91) 깊이가 0보다 큰 음 → 에코
+    //   reverb : 리버브(CC91)가 기본값 40을 넘는 음 → 에코
     //   chorus : 코러스(CC93) 깊이가 0보다 큰 음 → 코러스
     const melodic = midi.notes.filter(n => n.channel !== 9);
     const features = {
       bend: melodic.some(n => n.bendLink || n.legato),
-      reverb: melodic.some(n => n.reverb > 0),
+      reverb: melodic.some(n => n.reverb > REVERB_BASE),
       chorus: melodic.some(n => n.chorus > 0),
     };
     return {
@@ -884,6 +884,10 @@
   //   코러스 ← MIDI 코러스(CC93): 코러스가 걸린 선율 음을 같은 악기로 한 옥타브 위(선율이 높으면 아래)에 작게(V -5 ~ -2).
   // 음마다 depth(0~127, 그 음을 칠 때의 CC 값)를 넘긴다. depth가 0인 음(파일에 기록이 없는 음)에는 효과를 만들지 않는다.
   const EFFECT_CC = { echo: "reverb", chorus: "chorus" };
+  // 리버브 40은 GS · XG 신시사이저의 기본값이라 많은 MIDI가 모든 채널 앞머리에 습관처럼 넣는다(보통 방 정도의 기본 울림).
+  // 그래서 에코는 기본값을 넘는 만큼만 의도한 울림으로 보고, 그 초과분을 0~127로 넓혀 깊이로 쓴다(40 이하면 에코 없음).
+  const REVERB_BASE = 40;
+  const echoDepthOf = reverb => (reverb > REVERB_BASE ? Math.round((reverb - REVERB_BASE) * 127 / (127 - REVERB_BASE)) : 0);
   const effectDrop = (kind, depth) => kind === "echo"
     ? clampInt(Math.round(6 - 4 * depth / 127), 2, 6)
     : clampInt(Math.round(5 - 3 * depth / 127), 2, 5);
@@ -893,9 +897,20 @@
     return EFFECT_KINDS.filter(kind => src[kind] === true);
   }
   // notes: [{ start, end, midi, volume, slur }], 같은 단위. 결과도 같은 모양.
+  // options.everyNote(코러스): 화음을 한 줄로 줄이지 않고, 코러스가 걸린 음마다 옥타브를 바꾼 음을 딱 하나씩 만든다(Editor처럼 채널 수 제약이 없는 곳).
   function buildEffectLine(kind, notes, options = {}) {
     const beat = Number(options.beat) || 16;
     const list = (notes || []).filter(n => n && n.end > n.start).slice().sort((a, b) => a.start - b.start || b.midi - a.midi);
+    if (kind === "chorus" && options.everyNote) {
+      const pitches = list.map(n => n.midi);
+      const average = pitches.length ? pitches.reduce((a, b) => a + b, 0) / pitches.length : 60;
+      const shift = average >= 72 ? -12 : 12;
+      return list.filter(n => n.depth > 0).map(n => {
+        let midi = n.midi + shift;
+        if (midi > MML_MAX_MIDI || midi < MML_MIN_MIDI) midi = n.midi - shift;
+        return { ...n, midi, volume: Math.max(1, Math.round(n.volume) - effectDrop(kind, n.depth)) };
+      }).filter(n => isMmlPitchSupported(n.midi));
+    }
     // 같은 순간의 화음은 위 음 하나만(선율)
     const line = [];
     for (const n of list) {
@@ -907,7 +922,8 @@
     let out;
     if (kind === "echo") {
       const delay = beat / 2;
-      out = line.filter(n => n.depth > 0 && n.end - n.start >= beat / 2 - 1e-9)
+      out = line.map(n => ({ ...n, depth: echoDepthOf(n.depth) }))
+        .filter(n => n.depth > 0 && n.end - n.start >= beat / 2 - 1e-9)
         .map(n => ({ ...n, start: n.start + delay, end: n.end + delay, volume: Math.max(1, Math.round(n.volume) - effectDrop(kind, n.depth)) }));
     } else {
       const pitches = line.map(n => n.midi);

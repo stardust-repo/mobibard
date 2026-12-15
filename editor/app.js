@@ -15070,31 +15070,25 @@
     };
   }
 
-  // 멜로디 그룹: 같은 순간에 가장 높은 음을 가장 많이 맡은 그룹(드럼 제외).
-  function findMidiMelodyGroup(groups) {
-    const top = new Map();
-    for (const group of groups) {
-      if (isMidiGroupDrums(group)) continue;
-      for (const note of group.notes) {
-        const key = Math.round(note.startBeat * 1000);
-        const current = top.get(key);
-        if (!current || note.pitch > current.pitch) top.set(key, { pitch: note.pitch, group });
-      }
-    }
-    const score = new Map();
-    for (const { group } of top.values()) score.set(group, (score.get(group) || 0) + 1);
-    let best = null;
-    for (const [group, count] of score) if (!best || count > best.count) best = { group, count };
-    return best?.group || null;
-  }
-
-  // 효과 그룹(에코 · 코러스): 파일의 리버브(CC91) · 코러스(CC93)가 걸린 멜로디 음을 공용 생성기(MabiMidi.buildEffectLine)로 다시 깐다.
-  // 기록이 없는 음에는 만들지 않고, 만들 음이 하나도 없으면 그룹도 만들지 않는다. 악기는 멜로디와 같다.
+  // 효과 그룹(에코 · 코러스): 파일의 리버브(CC91) · 코러스(CC93)가 걸린 음을 공용 생성기(MabiMidi.buildEffectLine)로 다시 깐다.
+  //   에코   : 리버브가 기본값 40을 넘게 걸린 음이 있는 그룹마다(드럼 제외) 선율 한 줄씩(공용 생성기가 기본값을 뺀 초과분만 깊이로 본다)
+  //   코러스 : 코러스 기록이 있는 그룹마다(드럼 제외). 코러스가 걸린 음마다(화음의 음 하나하나도) 옥타브를 바꾼 음을 딱 하나씩 더 만든다.
+  //            같은 악기를 여러 대가 함께 연주하는 두께를 옥타브 겹침으로 옮긴다. 겹치는 음은 그룹 안에서 하위 채널로 나뉜다.
+  // 기록이 없는 음에는 만들지 않고, 만들 음이 하나도 없으면 그룹도 만들지 않는다. 악기는 원래 그룹과 같고, 원래 그룹 바로 뒤에 둔다.
   function buildMidiEffectGroups(groups, effects, quantizeUnit) {
     const build = window.MabiMidi?.buildEffectLine;
-    const kinds = ["echo", "chorus"].filter((kind) => effects?.[kind]);
-    const source = kinds.length && build ? findMidiMelodyGroup(groups) : null;
-    if (!source) return [];
+    if (!build) return [];
+    const out = [];
+    for (const group of groups) {
+      if (isMidiGroupDrums(group)) continue;
+      const kinds = [];
+      if (effects?.echo && group.notes.some((note) => note.reverb > 40)) kinds.push("echo");
+      if (effects?.chorus && group.notes.some((note) => note.chorus > 0)) kinds.push("chorus");
+      if (kinds.length) out.push(...buildMidiEffectGroupsFor(group, kinds, quantizeUnit, build));
+    }
+    return out;
+  }
+  function buildMidiEffectGroupsFor(source, kinds, quantizeUnit, build) {
     const template = source.notes[0] || {};
     const line = source.notes.map((note) => ({
       start: note.startBeat,
@@ -15107,7 +15101,7 @@
     }));
     return kinds.map((kind) => {
       const field = kind === "echo" ? "reverb" : "chorus";
-      const notes = build(kind, line.map((n) => ({ ...n, depth: n[field] })), { beat: 1 }).map((note, index) => {
+      const notes = build(kind, line.map((n) => ({ ...n, depth: n[field] })), { beat: 1, everyNote: kind === "chorus" }).map((note, index) => {
         const start = Math.max(0, snapBeatToUnit(note.start, quantizeUnit));
         const end = Math.max(start + quantizeUnit, snapBeatToUnit(note.end, quantizeUnit));
         return {
@@ -15362,10 +15356,11 @@
       .sort(compareMidiGroupsWithDrumsLast);
 
     // 효과 그룹(에코 · 코러스)은 멜로디 그룹 바로 뒤에 둔다.
+    // 효과 그룹은 원래 그룹 바로 뒤에(에코 → 코러스 순서)
     const effectGroups = buildMidiEffectGroups(groups, options.effects, quantizeUnit);
-    if (effectGroups.length) {
-      const at = groups.findIndex((group) => group.id === effectGroups[0].effectSource);
-      groups.splice(at + 1, 0, ...effectGroups);
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const own = effectGroups.filter((group) => group.effectSource === groups[i].id);
+      if (own.length) groups.splice(i + 1, 0, ...own);
     }
 
     groups.forEach((group, index) => {
