@@ -1,8 +1,8 @@
 {
  "name": "Wave2MIDI",
- "full_name": "Wave2MIDI v2.1",
+ "full_name": "Wave2MIDI v2.1.1",
  "architecture": "w2m_v2",
- "version": "2.1.0",
+ "version": "2.1.1",
  "step": 4000,
  "training": {
   "pretrain_steps": 100000,
@@ -40,7 +40,11 @@
   "inst_frames": 15,
   "drum_seconds": 0.05,
   "multi": 0.5,
-  "note_gate": 0.0
+  "note_gate": 0.0,
+  "ghost_ratio": 0.5,
+  "restrike_merge": 0.5,
+  "state_agree": 1,
+  "state_agree_keep": 1.01
  },
  "window_seconds": 6.0,
  "overlap_seconds": 1.0,

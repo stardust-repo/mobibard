@@ -159,6 +159,40 @@ export async function predictSong(wave, meta, frontend, runWindow, onProgress, o
 }
 
 // ---------------------------------------------------------------- decoder (labels.decode_notes, peak decoder)
+// ghost rule (w2m/labels.py suppress_ghosts): drop a note 12 above/below or 19 / 24 above another note starting within
+// 50 ms whose confidence is more than 1/ratio times its own
+const GHOST_INTERVALS = [12, -12, 19, 24], GHOST_WINDOW = 0.05;
+function suppressGhosts(out, ratio) {
+  if (!(ratio > 0)) return out;
+  const mel = out.filter(n => n[1] !== DRUM).sort((a, b) => a[2] - b[2]);
+  const drop = new Set();
+  let lo = 0;
+  for (let j = 0; j < mel.length; j++) {
+    const t = mel[j][2];
+    while (lo < mel.length && mel[lo][2] < t - GHOST_WINDOW) lo++;
+    for (let i = lo; i < mel.length && mel[i][2] < t + GHOST_WINDOW; i++) {
+      if (GHOST_INTERVALS.includes(mel[j][0] - mel[i][0]) && mel[j][4] < ratio * mel[i][4]) { drop.add(mel[j]); break; }
+    }
+  }
+  return drop.size ? out.filter(n => !drop.has(n)) : out;
+}
+
+// drum keys folded like w2m/constants.py DRUM_CANON (labels.fold_drum_probs): max into the target key, source left empty
+const DRUM_CANON = [[35, 36], [40, 38], [44, 42], [54, 42], [69, 42], [70, 42], [82, 42]];
+function foldDrum(x, T, P) {
+  const pairs = DRUM_CANON.map(([a, b]) => [a - PITCH_MIN, b - PITCH_MIN]).filter(([a, b]) => a >= 0 && a < P && b >= 0 && b < P);
+  let any = false;
+  for (const [a] of pairs) { for (let t = 0; t < T && !any; t++) if (x[t * P + a] > 0) any = true; }
+  if (!any) return x;
+  const y = Float32Array.from(x);
+  for (const [a, b] of pairs) for (let t = 0; t < T; t++) {
+    const i = t * P;
+    if (y[i + a] > y[i + b]) y[i + b] = y[i + a];
+    y[i + a] = 0;
+  }
+  return y;
+}
+
 function peaks(x, T, P, thr) {                  // x [T*P]; returns [{t,p}] in row-major order
   const res = [];
   for (let t = 0; t < T; t++) for (let p = 0; p < P; p++) {
@@ -236,13 +270,61 @@ export function decodeNotes(pr, meta) {
       });
     }
   }
-  for (const { t, p } of peaks(pr.drum, T, P, th.drum)) {
-    const o = Math.max(subframe(pr.drum, T, P, t, p), 0) / FPS;
-    out.push([p + PITCH_MIN, DRUM, Math.fround(o), Math.fround(o + th.drum_seconds), pr.drum[t * P + p]]);
+  const dr = foldDrum(pr.drum, T, P);
+  for (const { t, p } of peaks(dr, T, P, th.drum)) {
+    const o = Math.max(subframe(dr, T, P, t, p), 0) / FPS;
+    out.push([p + PITCH_MIN, DRUM, Math.fround(o), Math.fround(o + th.drum_seconds), dr[t * P + p]]);
   }
-  out.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
-  return out;
+  let res = suppressGhosts(out, th.ghost_ratio ?? 0.5);
+  res = mergeRestrikes(res, th.restrike_merge ?? 0.5);
+  if ((th.state_agree ?? 1) && pr.state) res = keepStateAgreed(res, decodeStates(pr, meta, th.state_start_bias ?? 0), 0.05, th.state_agree_keep ?? 1.01);
+  res.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
+  return res;
 }
+
+// labels.merge_restrikes: a weak re-start (confidence < ratio x the note still sounding at that pitch) joins that note
+function mergeRestrikes(notes, ratio) {
+  if (!(ratio > 0) || notes.length < 2) return notes;
+  const mel = notes.map((n, i) => i).filter(i => notes[i][1] !== DRUM);
+  if (mel.length < 2) return notes;
+  const e = mel.map(i => notes[i].slice());
+  const order = e.map((_, i) => i).sort((x, y) => e[x][0] - e[y][0] || e[x][2] - e[y][2] || x - y);
+  const keep = new Array(e.length).fill(true);
+  let last = order[0];
+  for (const i of order.slice(1)) {
+    if (e[i][0] === e[last][0] && e[last][3] >= e[i][2] - 0.02 && e[i][4] < ratio * e[last][4]) {
+      keep[i] = false; e[last][3] = Math.max(e[last][3], e[i][3]);
+    } else last = i;
+  }
+  const drop = new Set(), newEnd = new Map();
+  mel.forEach((ni, k) => { if (!keep[k]) drop.add(ni); else newEnd.set(ni, Math.fround(e[k][3])); });
+  return notes.map((n, i) => newEnd.has(i) ? [n[0], n[1], n[2], newEnd.get(i), n[4]] : n).filter((n, i) => !drop.has(i));
+}
+
+// labels.keep_state_agreed: keep the melodic notes the state decoder also starts at that pitch within 50 ms, one to one
+function keepStateAgreed(notes, st, tol = 0.05, keepConf = 1.01) {
+  const byP = new Map();
+  for (const n of st) if (n[1] !== DRUM) { if (!byP.has(n[0])) byP.set(n[0], []); byP.get(n[0]).push(n[2]); }
+  for (const v of byP.values()) v.sort((a, b) => a - b);
+  const mel = notes.map((n, i) => i).filter(i => notes[i][1] !== DRUM);
+  const groups = new Map();
+  for (const i of mel) { const p = notes[i][0]; if (!groups.has(p)) groups.set(p, []); groups.get(p).push(i); }
+  const keep = new Set(mel.filter(i => notes[i][4] >= keepConf));
+  for (const [p, idx] of groups) {
+    const so = byP.get(p) || [], used = new Array(so.length).fill(false);
+    idx.sort((x, y) => notes[x][2] - notes[y][2] || x - y);
+    for (const i of idx) {
+      if (!so.length) break;
+      const t = notes[i][2];
+      let best = -1;
+      for (let j = lowerBound(so, t - tol); j < so.length && so[j] <= t + tol; j++)
+        if (!used[j] && (best < 0 || Math.abs(so[j] - t) < Math.abs(so[best] - t))) best = j;
+      if (best >= 0) { used[best] = true; keep.add(i); }
+    }
+  }
+  return notes.filter((n, i) => n[1] === DRUM || keep.has(i));
+}
+
 
 // ---------------------------------------------------------------- state decoder (labels.decode_states): no onset/frame/offset thresholds
 function statePath(st, T, P, bias) {
@@ -289,12 +371,14 @@ export function decodeStates(pr, meta, bias = 0) {
       for (const k of instruments(pk, e, p)) out.push([p + PITCH_MIN, meta.classes[k], Math.fround(onset), Math.fround(offset), ps[pk * P + p]]);
     });
   }
-  for (const { t, p } of peaks(pr.drum, T, P, th.drum)) {
-    const o = Math.max(subframe(pr.drum, T, P, t, p), 0) / FPS;
-    out.push([p + PITCH_MIN, DRUM, Math.fround(o), Math.fround(o + th.drum_seconds), pr.drum[t * P + p]]);
+  const dr = foldDrum(pr.drum, T, P);
+  for (const { t, p } of peaks(dr, T, P, th.drum)) {
+    const o = Math.max(subframe(dr, T, P, t, p), 0) / FPS;
+    out.push([p + PITCH_MIN, DRUM, Math.fround(o), Math.fround(o + th.drum_seconds), dr[t * P + p]]);
   }
-  out.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
-  return out;
+  const res = suppressGhosts(out, th.ghost_ratio ?? 0.5);
+  res.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
+  return res;
 }
 
 // ---------------------------------------------------------------- MIDI (fixed 120 BPM, PPQ 480)

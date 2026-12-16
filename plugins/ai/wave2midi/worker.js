@@ -41,11 +41,12 @@ function useNpu(options, caps) {
   return !!caps?.webnn && options?.executionProvider !== "cpu";
 }
 // Model outputs the decoders use (fetching only these keeps the read-back from the GPU small).
-// peak decoder (decoderMode "peak"): onset/frame/offset maps instead of the state map.
+// peak decoder (decoderMode "peak"): onset/frame/offset maps, plus the state map so v2.1.1 keeps only the notes the
+// state decoder also finds (meta.thresholds.state_agree; without the state map that step is skipped).
 // NOTE_LAYER_OUTPUTS: v2.1 per-note candidates (instrument, "is a note" score), small, needed by both decoders.
 const DEFAULT_TEMPO_FALLBACK = { integer_tolerance: 0.015, integer_block_beats: 8 };
 const STATE_OUTPUTS = ["state", "drum", "inst"];
-const PEAK_OUTPUTS = ["onset", "frame", "offset", "drum", "inst"];
+const PEAK_OUTPUTS = ["onset", "frame", "offset", "drum", "inst", "state"];
 const NOTE_LAYER_OUTPUTS = ["nidx", "ninst", "nrole", "nmulti", "nis"];
 const neededOutputsFor = mode => (mode === "peak" ? PEAK_OUTPUTS : STATE_OUTPUTS);
 function ortSourcesFor(runtime) {
