@@ -2598,6 +2598,11 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     refreshPlayerUiText();
     syncMidiQuantizeControl();
     updateTempoCleanButton();
+    // 소리 › 악기 맨 위 편집 옵션 버튼(드럼 · 연주 효과): 이름 · 상태 · 설명을 새 언어로
+    updateDrumSimplifyButton();
+    updateDrumReinterpretButton();
+    updateMidiPerformanceButton();
+    updateEffectButtons();
     syncParallelScoreUi();
     state.ui.leadingControl?.setSuffix?.(t("seconds"));
     scheduleOptionMetricsUpdate();
