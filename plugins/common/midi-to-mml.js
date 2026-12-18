@@ -2336,22 +2336,24 @@
   //   scores(Player 확장 채널): [악보 A 설정, 악보 B 설정] — 각각 { channelCount, mainCount, mainInst, mainMode, rows, rowModes, cymbalDensity, drumDensity }.
   //     악보마다 주자 구성을 만들어 한 번에 정리한다(앞 악보 주자가 주선율 · 핵심 화음을 먼저 받는다).
   //     결과는 악보마다 6칸으로 채운 12채널(A 0~5, B 6~11)이고, 0 · 6번 채널이 각 악보의 템포를 갖는다.
-  function buildScorePlayers(score, seenDrums) {
+  // scoreIndex: 몇 번째 악보인가. 악보마다 첫 주자를 그 악보의 메인(scoreMain)으로 표시하고, 선율 주자의 악보 안 순서(scoreRank)를 붙인다.
+  function buildScorePlayers(score, seenDrums, scoreIndex = 0) {
     const total = clampInt(score?.channelCount ?? 3, 1, 6);
     const mainCount = clampInt(score?.mainCount ?? 3, 1, Math.min(3, total));
     const MODES = ["part", "blend", "context"];
     const rowList = Array.isArray(score?.rows) ? score.rows.slice(0, total - mainCount).map(id => String(id || "auto")) : [];
     while (rowList.length < total - mainCount) rowList.push("auto");
     const modeOf = value => MODES.includes(value) ? value : "context";
-    const players = [{ channels: 0, inst: String(score?.mainInst || "auto"), mode: modeOf(score?.mainMode) }];
+    const players = [{ channels: 0, inst: String(score?.mainInst || "auto"), mode: modeOf(score?.mainMode), score: scoreIndex, scoreRank: 0, scoreMain: true }];
     let melodic = mainCount;
+    let rank = 0;
     rowList.forEach((id, index) => {
       if ((id === "cymbal" || id === "bigdrum") && !seenDrums.has(id)) {
         seenDrums.add(id);
         players.push({ drum: id === "cymbal" ? "cymbal" : "drum", density: String((id === "cymbal" ? score?.cymbalDensity : score?.drumDensity) || "max") });
       } else {
         melodic += 1;
-        players.push({ channels: 1, inst: id === "cymbal" || id === "bigdrum" ? "auto" : id, mode: modeOf(score?.rowModes?.[index]) });
+        players.push({ channels: 1, inst: id === "cymbal" || id === "bigdrum" ? "auto" : id, mode: modeOf(score?.rowModes?.[index]), score: scoreIndex, scoreRank: ++rank });
       }
     });
     // 메인 주자 채널 수는 그대로, 나머지 1채널 주자는 행 수만큼. 드럼 행은 드럼 주자 1채널이 된다.
@@ -2395,7 +2397,7 @@
     let scoreLayout = null;
     if (scoreList) {
       const seenDrums = new Set();
-      const built = scoreList.map(score => buildScorePlayers(score, seenDrums));
+      const built = scoreList.map((score, index) => buildScorePlayers(score, seenDrums, index));
       options = Object.assign({}, options, { players: built.flatMap(item => item.players), scoreSize: 6 });
       scoreLayout = built.map(item => item.total);
       options.rows = scoreList.flatMap(score => Array.isArray(score?.rows) ? score.rows : []);

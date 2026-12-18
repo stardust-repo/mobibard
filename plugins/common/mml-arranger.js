@@ -380,7 +380,8 @@ function normalizePlayers(opt, warnings) {
   }
   const mel = players.filter(p => !p.drum && p.channels > 0);
   if (!mel.length) throw new Error('선율 악기 주자가 한 명은 있어야 합니다.');
-  mel.forEach((p, i) => { p.main = i === 0; });
+  // 메인: 첫 선율 주자. 병렬 악보면 악보마다 첫 주자(scoreMain)도 그 악보의 메인이다.
+  mel.forEach((p, i) => { p.main = i === 0 || p.scoreMain === true; });
   // 주자별 기준: 하나라도 주어지면 모든 선율 주자에 값을 채운다(없는 주자는 문맥)
   const MODES = ['part', 'blend', 'context'];
   if (mel.some(p => MODES.includes(p.mode))) mel.forEach(p => { if (!MODES.includes(p.mode)) p.mode = 'context'; });
@@ -731,10 +732,16 @@ function arrangeSource(src0, opt) {
     };
     // 다른 주자가 이미 맡은 파트: 자동 악기 주자는 아직 아무도 맡지 않은 파트를 먼저 고른다(같은 반주 파트에 몰리지 않게).
     const claimedParts = new Set();
-    for (const pl of melPlayers) {
+    // 병렬 악보: 같은 역할끼리 악보를 번갈아(A 메인 → B 메인 → A 1번 → B 1번 …) 파트를 고른다.
+    // 악보 A 주자가 모두 먼저 고르면 B는 A가 남긴 음만 받게 된다.
+    const claimOrder = melPlayers.slice().sort((a, b) => (a.scoreRank ?? 0) - (b.scoreRank ?? 0) || (a.score ?? 0) - (b.score ?? 0));
+    for (const pl of claimOrder) {
       if (pl.mode !== 'part' && pl.mode !== 'blend') continue;
       const fixed = pl.inst && pl.inst !== 'auto' ? INST_BY_ID[pl.inst] : null;
-      const who = pl.main ? "메인 주자" : `주자 ${melPlayers.indexOf(pl) + 1}`;
+      const parallel = melPlayers.some(p => (p.score ?? 0) > 0);
+      const who = parallel
+        ? `악보 ${pl.score > 0 ? 'B' : 'A'} ${pl.main ? '메인 주자' : `주자 ${(pl.scoreRank ?? 0) + 1}`}`
+        : (pl.main ? "메인 주자" : `주자 ${melPlayers.indexOf(pl) + 1}`);
       const voicesOut = [];   // [{ line, part }]
       // 악기를 정하는 방법만 다르고(직접 고름 / 자동), 정한 뒤에는 똑같이 처리한다. 자동으로 샬루모가 정해진 것과
       // 샬루모를 직접 고른 것은 같은 결과가 나와야 한다.
