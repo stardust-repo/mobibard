@@ -11299,3 +11299,12 @@ body:not(.wb-parallel-score) .wb19-all-b-channel-tab { display: none !important;
   transform: translateX(-1px);
 }
 
+
+/* 채널 · 볼륨 · 배속 · 3D: 글꼴 여백 탓에 글자 모양이 버튼 가운데보다 1px 아래라 그만큼 올림 */
+.player-ui :is(#muteControlButton, #volumeControlButton, #speedControlButton, #spatialRoomBtn) .compact-control-emoji {
+  transform: translate(-1px, -1.5px);
+}
+.player-ui :is(#muteControlButton, #volumeControlButton, #speedControlButton) .compact-control-emoji + strong,
+.player-ui #spatialRoomBtn .spatial-room-label {
+  transform: translate(-1px, -1px);
+}
