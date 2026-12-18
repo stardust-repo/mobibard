@@ -42,7 +42,10 @@
     "Guitar Fret Noise", "Breath Noise", "Seashore", "Bird Tweet", "Telephone Ring", "Helicopter", "Applause", "Gunshot"
   ];
 
+  // GM 드럼(35~81)과 GS/XG 확장 드럼(27~34, 82~87)의 이름
   const GM_DRUM_NAMES = {
+    27: "High Q", 28: "Slap", 29: "Scratch Push", 30: "Scratch Pull", 31: "Sticks", 32: "Square Click",
+    33: "Metronome Click", 34: "Metronome Bell",
     35: "Acoustic Bass Drum", 36: "Bass Drum 1", 37: "Side Stick", 38: "Acoustic Snare", 39: "Hand Clap", 40: "Electric Snare",
     41: "Low Floor Tom", 42: "Closed Hi-Hat", 43: "High Floor Tom", 44: "Pedal Hi-Hat", 45: "Low Tom", 46: "Open Hi-Hat",
     47: "Low-Mid Tom", 48: "Hi-Mid Tom", 49: "Crash Cymbal 1", 50: "High Tom", 51: "Ride Cymbal 1", 52: "Chinese Cymbal",
@@ -50,7 +53,8 @@
     59: "Ride Cymbal 2", 60: "Hi Bongo", 61: "Low Bongo", 62: "Mute Hi Conga", 63: "Open Hi Conga", 64: "Low Conga",
     65: "High Timbale", 66: "Low Timbale", 67: "High Agogo", 68: "Low Agogo", 69: "Cabasa", 70: "Maracas",
     71: "Short Whistle", 72: "Long Whistle", 73: "Short Guiro", 74: "Long Guiro", 75: "Claves", 76: "Hi Wood Block",
-    77: "Low Wood Block", 78: "Mute Cuica", 79: "Open Cuica", 80: "Mute Triangle", 81: "Open Triangle"
+    77: "Low Wood Block", 78: "Mute Cuica", 79: "Open Cuica", 80: "Mute Triangle", 81: "Open Triangle",
+    82: "Shaker", 83: "Jingle Bell", 84: "Belltree", 85: "Castanets", 86: "Mute Surdo", 87: "Open Surdo"
   };
 
   // 타악기(북 · 심벌즈로 소리 내는 음높이 없는 악기). 10번 채널이 아니어도 자동 정리에서는 드럼 줄로 간다.
@@ -127,6 +131,7 @@
           bankLsb: groupInfo.bankLsb,
           program: groupInfo.program,
           drumMidi: groupInfo.drumMidi,
+          ...(groupInfo.drumKind ? { drumKind: groupInfo.drumKind } : {}),
           isBeat: groupInfo.isBeat,
           isDrumNoteGroup: groupInfo.isDrumNoteGroup,
           instrumentName: groupInfo.instrumentName,
@@ -143,10 +148,6 @@
       group.noteCount++;
       group.minMidi = Math.min(group.minMidi, note.midi);
       group.maxMidi = Math.max(group.maxMidi, note.midi);
-      if (groupInfo.isDrumNoteGroup) {
-        if (!group.drumPartCounts) group.drumPartCounts = new Map();
-        group.drumPartCounts.set(note.midi, (group.drumPartCounts.get(note.midi) || 0) + 1);
-      }
     }
 
     // 선택한 양자화 격자 기준 완전 중복 수. 채널이 다른 같은 악기는 병합하지 않는다.
@@ -193,6 +194,7 @@
           bankLsb: normalizeBank(group.bankLsb),
           program: normalizeProgram(group.program),
           drumMidi: Number.isInteger(group.drumMidi) ? group.drumMidi : null,
+          drumKind: group.drumKind || null,
           isBeat: Boolean(group.isBeat),
           isDrumNoteGroup: Boolean(group.isDrumNoteGroup || Number.isInteger(group.drumMidi)),
           isPercussion: Boolean(group.isBeat),
@@ -202,8 +204,7 @@
           maxMidi: -Infinity,
           sourceGroupIds: [],
           sourcePartNames: new Set(),
-          instrumentNameCounts: new Map(),
-          drumPartCounts: new Map()
+          instrumentNameCounts: new Map()
         };
         choices.set(id, choice);
       }
@@ -219,7 +220,6 @@
       choice.maxMidi = Math.max(choice.maxMidi, group.maxMidi);
       choice.sourceGroupIds.push(group.id);
       if (group.partName) choice.sourcePartNames.add(group.partName);
-      for (const [key, count] of group.drumPartCounts || []) choice.drumPartCounts.set(key, (choice.drumPartCounts.get(key) || 0) + count);
     }
 
     return Array.from(choices.values()).map(choice => {
@@ -239,6 +239,8 @@
         bankLsb: choice.bankLsb,
         program: choice.program,
         drumMidi: choice.drumMidi,
+        // 드럼 타악기가 속한 그룹(skin 북 · metal 심벌즈 · other 미분류): 악기 목록의 섹션과 추천 선택의 기준
+        ...(choice.drumKind ? { drumKind: choice.drumKind } : {}),
         isBeat: choice.isBeat,
         isDrumNoteGroup: choice.isDrumNoteGroup,
         isPercussion: choice.isPercussion,
@@ -250,8 +252,6 @@
         noteCount: choice.noteCount,
         duplicateMerged: choice.duplicateMerged,
         rangeText,
-        // 드럼 그룹(북 · 금속 · 미분류): 안에 든 타악기별 노트 수(GM 드럼 번호 순)
-        ...(choice.drumPartCounts.size ? { drumParts: [...choice.drumPartCounts].sort((a, b) => a[0] - b[0]).map(([midi, count]) => ({ midi, name: drumPartName(midi), count })) } : {}),
         sourceGroupIds: [...new Set(choice.sourceGroupIds)],
         defaultChecked: false,
         description: buildInstrumentGroupDescription({
@@ -368,12 +368,10 @@
     const sets = drumGroupNoteSets();
     return sets.skin.has(n) ? DRUM_GROUPS.skin : sets.metal.has(n) ? DRUM_GROUPS.metal : DRUM_GROUPS.other;
   }
-  // 드럼 그룹의 하위 항목: 그 그룹에 든 타악기(GM 드럼 이름)별 노트 수
   function drumPartName(midiNote) {
     const n = Math.trunc(Number(midiNote));
     return GM_DRUM_NAMES[n] || `Drum ${n}`;
   }
-  const getDrumRole = getDrumGroup;
 
   function getInstrumentGroupInfo(note) {
     const program = normalizeProgram(note.program);
@@ -383,19 +381,20 @@
     const explicitInstrumentName = cleanInstrumentMetaName(note.instrumentMetaName);
     const isBeat = note.channel === 9 || BEAT_PROGRAMS.has(program) || isPercussionName(explicitInstrumentName);
     if (note.channel === 9) {
-      // 드럼은 Drum Note마다 나누지 않고 북 · 금속 · 미분류 세 그룹으로 묶는다(에디터와 같은 규칙, getDrumGroup).
-      // drumMidi는 그룹의 대표 번호이며, 마비노기 악기 매핑(default-instrument-map)이 그룹 안에서 항상 같은 악기로 풀린다.
-      const role = getDrumRole(note.midi);
-      const drumName = role.name;
-      const choiceId = instrumentChoiceId(bankMsb, bankLsb, program, true, role.midi);
+      // 드럼은 타악기(Drum Note)마다 한 항목으로 나누고, 북 · 금속 · 미분류 그룹(getDrumGroup, 에디터와 같은 규칙)을
+      // drumKind로 붙인다. Player 악기 목록은 그룹마다 섹션을 만들고 그 안에 타악기 항목을 늘어놓는다.
+      const kind = getDrumGroup(note.midi).key;
+      const drumName = drumPartName(note.midi);
+      const choiceId = instrumentChoiceId(bankMsb, bankLsb, program, true, note.midi);
       return {
-        id: `part:${identityText(partName)}:ch${note.channel}:bank:${bankMsb}:${bankLsb}:program:${program}:drum:${role.key}`,
+        id: `part:${identityText(partName)}:ch${note.channel}:bank:${bankMsb}:${bankLsb}:program:${program}:drum:${note.midi}`,
         choiceId,
         partName,
         bankMsb,
         bankLsb,
         program,
-        drumMidi: role.midi,
+        drumMidi: note.midi,
+        drumKind: kind,
         isBeat: true,
         isDrumNoteGroup: true,
         instrumentName: drumName,
@@ -1249,7 +1248,6 @@
   }
 
   // ---- 메뉴얼 "추천 선택": 신형 노트 분류기로 악기 파트를 채널에 배분 ------------------------------------
-  const RECOMMEND_CYMBAL_DRUMS = new Set([42, 49, 51, 56]);   // 하이햇·크래시·라이드·금속 퍼커션 -> 심벌
 
   function recommendPolyphony(list) {
     if (!list.length) return 1;
@@ -1319,7 +1317,8 @@
     const isDrumGroup = st => Boolean(st.choice.isBeat || st.choice.isDrumNoteGroup || Number.isInteger(st.choice.drumMidi));
     const pitched = all.filter(st => !isDrumGroup(st));
     const drums = all.filter(isDrumGroup);
-    const cymbalGroups = drums.filter(st => Number.isInteger(st.choice.drumMidi) && RECOMMEND_CYMBAL_DRUMS.has(st.choice.drumMidi));
+    // 심벌 채널: 금속 그룹(하이햇 · 크래시 · 라이드 · 카우벨 …) 타악기. 나머지 드럼은 북 채널로 간다.
+    const cymbalGroups = drums.filter(st => (st.choice.drumKind || (Number.isInteger(st.choice.drumMidi) ? getDrumGroup(st.choice.drumMidi).key : "")) === "metal");
     const drumGroups = drums.filter(st => !cymbalGroups.includes(st));
 
     const total = clampInt(options.total ?? 6, 1, 12); // 병렬 악보는 A + B 채널 수

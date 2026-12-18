@@ -11215,25 +11215,6 @@ body:not(.wb-parallel-score) .score-b-slot {
   .player-ui .loop-label.wb19-loop-toggle { width: 32px; min-width: 32px; height: 32px; }
 }
 
-/* 드럼 그룹(Drums (Skin) · (Metal) · (Other)) 아래의 타악기별 하위 항목: 줄 전체 폭의 두 번째 줄 */
-.player-ui #midiConvertDialog .wb8-midi-instrument-row > .wb19-drum-parts {
-  grid-column: 1 / -1 !important;
-  grid-row: 2 !important;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px 10px;
-  min-width: 0;
-  padding: 0 0 2px;
-  color: var(--wb4-muted, #6b7280);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-.player-ui #midiConvertDialog .wb8-midi-instrument-row.wb15-arr-include-row > .wb19-drum-parts { padding-left: 26px; }
-.player-ui #midiConvertDialog .wb19-drum-part { display: inline-flex; gap: 4px; align-items: baseline; white-space: nowrap; }
-.player-ui #midiConvertDialog .wb19-drum-part-count { font-variant-numeric: tabular-nums; opacity: .8; }
-.player-ui #midiConvertDialog .wb8-midi-instrument-row.has-drum-parts { height: auto !important; }
-
 /* 코드 탭: "전체 B"는 병렬 악보일 때만 */
 body:not(.wb-parallel-score) .wb19-all-b-channel-tab { display: none !important; }
 

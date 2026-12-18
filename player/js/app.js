@@ -11899,20 +11899,19 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   // ---- 추천 선택: 메인 주자 채널 수 / 심벌 / 북 설정 후 신형 분류기로 악기 파트를 채널에 배분한다.
-  // 미분류 악기: 일반 악기의 "미분류" 분류와 드럼의 Drums (Other)(대표 번호 70)
-  const MIDI_DRUM_OTHER_MIDI = 70;
+  // 미분류 악기: 일반 악기의 "미분류" 분류와 드럼 · 기타 섹션의 타악기
   function isMidiUnclassifiedGroup(group) {
-    const category = getMidiInstrumentCategory(group);
-    return category === "other" || (category === "drums" && group.drumMidi === MIDI_DRUM_OTHER_MIDI);
+    const section = getMidiInstrumentSectionKey(group);
+    return section === "other" || section === "drums-other";
   }
   function midiRecommendAvailability() {
     const groups = pendingMidiSettings?.groups || [];
     let cymbal = false, drum = false, unclassified = false;
     for (const group of groups) {
       if (isMidiUnclassifiedGroup(group)) { unclassified = true; continue; }
-      if (getMidiInstrumentCategory(group) !== "drums") continue;
-      if ([42, 49, 51, 56].includes(group.drumMidi)) cymbal = true;
-      else drum = true;
+      const section = getMidiInstrumentSectionKey(group);
+      if (section === "drums-metal") cymbal = true;
+      else if (section === "drums-skin") drum = true;
     }
     return { cymbal, drum, unclassified };
   }
@@ -12014,27 +12013,6 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     actions.querySelector("#midiRecommendBtn").textContent = i18nText("midi.recommend_assign");
   }
 
-  // 드럼 그룹(Drums (Skin) · (Metal) · (Other)) 아래에 그 그룹에 든 타악기별 노트 수를 하위 항목으로 보여 준다.
-  function buildMidiDrumPartsNode(group) {
-    const parts = Array.isArray(group?.drumParts) ? group.drumParts : [];
-    if (!parts.length) return null;
-    const list = document.createElement("div");
-    list.className = "wb19-drum-parts";
-    for (const part of parts) {
-      const item = document.createElement("span");
-      item.className = "wb19-drum-part";
-      const name = document.createElement("span");
-      name.className = "wb19-drum-part-name";
-      name.textContent = part.name;
-      const count = document.createElement("span");
-      count.className = "wb19-drum-part-count";
-      count.textContent = formatCount(part.count);
-      item.append(name, count);
-      list.append(item);
-    }
-    return list;
-  }
-
   // 메뉴얼 모드의 오른쪽 목록: 악기 파트마다 멜·1~5 채널 칩으로 배정한다(이전 악기 채널 선택).
   function renderManualMidiInstrumentList(groups) {
     if (midiInstrumentPanelTitle) {
@@ -12072,8 +12050,6 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
           toggleMidiGroupChannel(group.id, Number(button.dataset.midiGroupChannel), button);
         });
       });
-      const drumParts = buildMidiDrumPartsNode(group);
-      if (drumParts) { row.append(drumParts); row.classList.add("has-drum-parts"); }
       return row;
     };
     const grouped = new Map(MIDI_INSTRUMENT_SECTION_ORDER.map(key => [key, []]));
@@ -12233,8 +12209,6 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         void previewMidiInstrument(group.id, ev.currentTarget, name);
       });
       row.append(box, title, count, listen);
-      const drumParts = buildMidiDrumPartsNode(group);
-      if (drumParts) { row.append(drumParts); row.classList.add("has-drum-parts"); }
       return row;
     };
 
@@ -12492,11 +12466,9 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function getMidiInstrumentSectionKey(group) {
     const category = getMidiInstrumentCategory(group);
     if (category !== "drums") return category;
-    const kind = String(window.MabiMidi?.drumGroupOf?.(group.drumMidi) || "");
-    if (kind === "skin" || kind === "metal") return `drums-${kind}`;
-    if (group.drumMidi === 36) return "drums-skin";
-    if (group.drumMidi === 49) return "drums-metal";
-    return "drums-other";
+    // 드럼 타악기는 북 · 심벌즈 · 기타 섹션으로 나눈다(변환기의 drumKind, 없으면 같은 공용 규칙으로 다시 판단).
+    const kind = String(group.drumKind || window.MabiMidi?.drumGroupOf?.(group.drumMidi)?.key || "");
+    return kind === "skin" || kind === "metal" ? `drums-${kind}` : "drums-other";
   }
 
   function sortMidiInstrumentGroups(groups) {
