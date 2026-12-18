@@ -6,9 +6,13 @@
   // (MabiMusicFormats.buildMidi) for the file, so playback timing and the saved MIDI match.
   const VERSION = "1.0.0";
   const PPQ = 480;
-  // The bundled MobiBard SoundFont is not GM-numbered (preset 0~13). Same table as the Editor's
+  // The bundled MobiBard SoundFont is not GM-numbered (preset 0~14). Same table as the Editor's
   // MIDI export so a MobiBard instrument becomes the closest GM program in other apps.
-  const MOBIBARD_PRESET_TO_GM_PROGRAM = Object.freeze([0, 71, 73, 46, 24, 15, 40, 13, 10, 25, 22, 53]);
+  // Presets 12/13 (BigDrum/Cymbals) go to the GM drum channel instead (see resolveProgram);
+  // preset 14 (Gramophone) is a keyboard-family instrument and exports as Acoustic Grand Piano.
+  const MOBIBARD_PRESET_TO_GM_PROGRAM = Object.freeze([0, 71, 73, 46, 24, 15, 40, 13, 10, 25, 22, 53, 0, 0, 0]);
+  // BigDrum / Cymbals: GM drum channel 10 with a fixed note (Bass Drum 1 / Crash Cymbal 1), like the Editor.
+  const MOBIBARD_PERCUSSION_PITCH = Object.freeze({ 12: 36, 13: 49 });
 
   const clampInt = (value, min, max, fallback) => {
     const number = Math.round(Number(value));
@@ -25,6 +29,9 @@
     const bank = clampInt(instrument?.bank, 0, 16383, 0);
     const program = clampInt(instrument?.program, 0, 127, 0);
     if (bank === 128) return { bank: 0, program, isDrums: true };
+    if (embeddedDefault && bank === 0 && MOBIBARD_PERCUSSION_PITCH[program] != null) {
+      return { bank: 0, program: 0, isDrums: true, fixedPitch: MOBIBARD_PERCUSSION_PITCH[program] };
+    }
     if (embeddedDefault && bank === 0 && program < MOBIBARD_PRESET_TO_GM_PROGRAM.length) {
       return { bank: 0, program: MOBIBARD_PRESET_TO_GM_PROGRAM[program] };
     }
@@ -51,14 +58,14 @@
     const names = Array.isArray(options.partNames) ? options.partNames : [];
     let noteCount = 0;
     const tracks = (parsed.parts || []).map((part, index) => {
+      const { bank, program, isDrums = false, fixedPitch = null } = resolveProgram(instruments[index], Boolean(options.embeddedDefault));
       const notes = (part.notes || []).map((note) => ({
         startTick: Math.max(0, Math.round((Number(note.beat) || 0) * PPQ)),
         durationTick: Math.max(1, Math.round((Number(note.duration) || 0) * PPQ)),
-        pitch: clampInt(note.midi, 0, 127, 60),
+        pitch: fixedPitch == null ? clampInt(note.midi, 0, 127, 60) : fixedPitch,
         velocity: velocityFromMmlVolume(note.volume),
       }));
       noteCount += notes.length;
-      const { bank, program, isDrums = false } = resolveProgram(instruments[index], Boolean(options.embeddedDefault));
       return { name: String(names[index] || `MML ${index + 1}`), bank, program, isDrums, notes };
     }).filter((track) => track.notes.length);
     if (!noteCount) {

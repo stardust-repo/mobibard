@@ -34262,8 +34262,8 @@
   // The embedded MobiBard SoundFont numbers its 14 presets 0..13 (not GM). Exported MIDI must use GM
   // programs so other players/DAWs pick the right instrument. Inverse of plugins/common/default-instrument-map.js, so re-importing an
   // exported file maps back to the same MobiBard presets. Presets 12/13 (BigDrum/Cymbals) export as
-  // GM drums on channel 10.
-  const MOBIBARD_PRESET_TO_GM_PROGRAM = Object.freeze([0, 71, 73, 46, 24, 15, 40, 13, 10, 25, 22, 53]);
+  // GM drums on channel 10 (their entries here are unused). Preset 14 (Gramophone) exports as Acoustic Grand Piano.
+  const MOBIBARD_PRESET_TO_GM_PROGRAM = Object.freeze([0, 71, 73, 46, 24, 15, 40, 13, 10, 25, 22, 53, 0, 0, 0]);
 
   function getMidiExportProgram(channel) {
     const program = getChannelInstrumentProgram(channel);
