@@ -26,9 +26,9 @@
 <link href="https://stardust-repo.github.io/mobibard/player/?lang=zh-CN" hreflang="zh-CN" rel="alternate"/>
 <link href="https://stardust-repo.github.io/mobibard/player/?lang=zh-TW" hreflang="zh-TW" rel="alternate"/>
 <link href="https://stardust-repo.github.io/mobibard/player/" hreflang="x-default" rel="alternate"/>
-<link href="styles.css?v=6.0.0&amp;rev=20261215-ly6" rel="stylesheet"/><link href="../plugins/common/site-navigation.css?v=20261120-rec1" rel="stylesheet"/><link href="../plugins/common/soundbank-stack.css?v=20261120-12" rel="stylesheet"/>
+<link href="styles.css?v=6.0.0&amp;rev=20261218-tp7" rel="stylesheet"/><link href="../plugins/common/site-navigation.css?v=20261120-rec1" rel="stylesheet"/><link href="../plugins/common/soundbank-stack.css?v=20261120-12" rel="stylesheet"/>
 <link href="../plugins/common/supported-files-ui.css?v=5.1.0&amp;rev=20260823-final25" rel="stylesheet"/>
-<link as="script" href="js/app.js?v=6.0.0&amp;rev=20261216-lg1" rel="preload"/>
+<link as="script" href="js/app.js?v=6.0.0&amp;rev=20261218-tp7" rel="preload"/>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("mobibard.player.theme")==="dark"?"dark":"light";}catch(_){document.documentElement.dataset.theme="light";}</script>
 <script>
 (() => {
@@ -74,7 +74,7 @@
   document.documentElement.dataset.i18nPending = "true";
   const localeUrl = new URL(`locale/${files[language]}`, document.baseURI);
   if (localeUrl.protocol !== "file:") localeUrl.searchParams.set("v", "5.2.1");
-  if (localeUrl.protocol !== "file:") localeUrl.searchParams.set("rev", "20261216-lg2");
+  if (localeUrl.protocol !== "file:") localeUrl.searchParams.set("rev", "20261218-tp6");
   document.write(`<script src="${localeUrl.href.replace(/&/g, "&amp;")}"><\/script>`);
   window.setTimeout(() => document.documentElement.removeAttribute("data-i18n-pending"), 3000);
 })();
@@ -178,6 +178,12 @@
 <span class="play-info" id="playInfo">00:00.00 / 00:00.00</span>
 </div>
 <div aria-label="" class="quick-controls" data-i18n-aria-label="vol.speed">
+<div class="compact-control-wrap wb19-mute-wrap">
+<button aria-controls="muteControlPopover" aria-expanded="false" aria-haspopup="dialog" class="compact-value-button wb19-mute-button" id="muteControlButton" type="button">
+<span aria-hidden="true" class="compact-control-emoji" id="muteControlIcon">🔊</span><strong class="wb19-mute-label" id="muteControlLabel">채널</strong>
+</button>
+<div aria-labelledby="muteControlButton" class="control-popover wb19-mute-popover" hidden="" id="muteControlPopover" role="dialog"></div>
+</div>
 <div class="compact-control-wrap">
 <button aria-controls="volumeControlPopover" aria-expanded="false" aria-haspopup="dialog" class="compact-value-button" id="volumeControlButton" type="button">
 <span aria-hidden="true" class="compact-control-emoji" id="volumeControlIcon">🔊</span><strong id="volumeValue">100%</strong>
@@ -494,47 +500,6 @@
 </div>
 </form>
 </dialog>
-<dialog aria-labelledby="midiBulkAssignTitle" class="mml-dialog midi-bulk-assign-dialog" id="midiBulkAssignDialog">
-<form class="dialog-card midi-bulk-assign-card" method="dialog">
-<h3 data-i18n="midi.bulk_assign" id="midiBulkAssignTitle"></h3>
-<div class="midi-bulk-field-group">
-<span class="dialog-field" data-i18n="midi.target_instruments"></span>
-<div aria-label="" class="midi-bulk-instrument-grid" data-i18n-aria-label="midi.target_instruments">
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle midi-bulk-all-instrument" data-i18n="ui.all" id="midiBulkAllInstrumentBtn" type="button"></button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle midi-bulk-instrument" data-i18n="midi.category_keyboard_short" data-midi-bulk-category="keyboard" type="button"></button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle midi-bulk-instrument" data-i18n="midi.category_strings_short" data-midi-bulk-category="strings" type="button"></button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle midi-bulk-instrument" data-i18n="midi.category_winds_short" data-midi-bulk-category="winds" type="button"></button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle midi-bulk-instrument" data-i18n="midi.category_vocal_short" data-midi-bulk-category="vocal" type="button"></button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle midi-bulk-instrument" data-i18n="midi.category_other_short" data-midi-bulk-category="other" type="button"></button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle midi-bulk-instrument" data-i18n="midi.category_drums_short" data-midi-bulk-category="drums" type="button"></button>
-</div>
-</div>
-<div class="midi-bulk-field-group">
-<span class="dialog-field" data-i18n="midi.target_channels"></span>
-<div aria-label="" class="midi-bulk-channel-grid" data-i18n-aria-label="midi.target_channels">
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle midi-bulk-all-channel" data-i18n="ui.all" id="midiBulkAllBtn" type="button"></button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle part-0 midi-bulk-channel" data-i18n-title="part.melody" data-midi-bulk-channel="0" title="" type="button"><span data-i18n="ui.mel"></span></button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle part-1 midi-bulk-channel" data-i18n-title="part.harmony1" data-midi-bulk-channel="1" title="" type="button">1</button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle part-2 midi-bulk-channel" data-i18n-title="part.harmony2" data-midi-bulk-channel="2" title="" type="button">2</button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle part-3 midi-bulk-channel" data-i18n-title="part.harmony3" data-midi-bulk-channel="3" title="" type="button">3</button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle part-4 midi-bulk-channel" data-i18n-title="part.harmony4" data-midi-bulk-channel="4" title="" type="button">4</button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle part-5 midi-bulk-channel" data-i18n-title="part.harmony5" data-midi-bulk-channel="5" title="" type="button">5</button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle midi-bulk-all-channel score-b-slot" data-i18n="ui.all" id="midiBulkAllBBtn" type="button"></button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle part-0 midi-bulk-channel score-b-slot" data-i18n-title="part.b_melody" data-midi-bulk-channel="6" title="" type="button">B<span data-i18n="ui.mel"></span></button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle part-1 midi-bulk-channel score-b-slot" data-i18n-title="part.b_harmony1" data-midi-bulk-channel="7" title="" type="button">B1</button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle part-2 midi-bulk-channel score-b-slot" data-i18n-title="part.b_harmony2" data-midi-bulk-channel="8" title="" type="button">B2</button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle part-3 midi-bulk-channel score-b-slot" data-i18n-title="part.b_harmony3" data-midi-bulk-channel="9" title="" type="button">B3</button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle part-4 midi-bulk-channel score-b-slot" data-i18n-title="part.b_harmony4" data-midi-bulk-channel="10" title="" type="button">B4</button>
-<button aria-pressed="false" class="midi-part-chip midi-part-toggle part-5 midi-bulk-channel score-b-slot" data-i18n-title="part.b_harmony5" data-midi-bulk-channel="11" title="" type="button">B5</button>
-</div>
-</div>
-<div class="dialog-actions midi-bulk-assign-actions">
-<button data-i18n="ui.cancel" id="midiBulkCancelBtn" type="button"></button>
-<button class="primary danger" data-i18n="midi.clear_action" id="midiBulkClearBtn" type="button"></button>
-<button class="primary" data-i18n="midi.select_action" id="midiBulkSelectBtn" type="button"></button>
-</div>
-</form>
-</dialog>
 <dialog aria-labelledby="midiRecommendTitle" class="mml-dialog midi-bulk-assign-dialog midi-recommend-dialog" id="midiRecommendDialog">
 <form class="dialog-card midi-bulk-assign-card" method="dialog">
 <h3 data-i18n="midi.recommend_assign" id="midiRecommendTitle"></h3>
@@ -573,6 +538,13 @@
 <button aria-pressed="false" class="midi-recommend-opt" data-i18n="midi.recommend_skip" data-value="0" type="button"></button>
 </div>
 </div>
+<div class="midi-bulk-field-group">
+<span class="dialog-field" data-i18n="midi.recommend_unclassified"></span>
+<div class="midi-recommend-seg" data-midi-recommend="unclassified" role="group">
+<button aria-pressed="false" class="midi-recommend-opt" data-i18n="midi.recommend_add" data-value="1" type="button"></button>
+<button aria-pressed="false" class="midi-recommend-opt" data-i18n="midi.recommend_skip" data-value="0" type="button"></button>
+</div>
+</div>
 <div class="dialog-actions midi-bulk-assign-actions">
 <button data-i18n="ui.cancel" id="midiRecommendCancelBtn" type="button"></button>
 <button class="primary" data-i18n="layout.confirm" id="midiRecommendOkBtn" type="button"></button>
@@ -582,10 +554,10 @@
 <script src="../plugins/common/site-navigation.js?v=20261209-beta1"></script><script src="../plugins/common/mml-midi.js?v=1.0.0"></script>
 <script src="../plugins/common/spatial-audio.js?v=1.2.0&amp;rev=20261201-sp14"></script><script src="../plugins/common/spatial-room.js?v=1.10.0&amp;rev=20261201-sp23"></script>
 <script src="../plugins/common/save-menu.js?v=1.0.1"></script>
-<script src="js/app.js?v=6.0.0&amp;rev=20261216-lg1"></script>
-<script src="js/language-manager.js?v=6.0.0&amp;rev=20261216-lg2"></script>
+<script src="js/app.js?v=6.0.0&amp;rev=20261218-tp7"></script>
+<script src="js/language-manager.js?v=6.0.0&amp;rev=20261218-tp6"></script>
 <script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261213-so1"></script>
-<script src="../plugins/common/note-timing.js?v=1.0.0&amp;rev=20261130-ovl2"></script>
+<script src="../plugins/common/note-timing.js?v=1.0.0&amp;rev=20261130-ovl2"></script><script src="../plugins/common/mml-time.js?v=1.0.0&amp;rev=20261218-tp2"></script>
 <script src="../plugins/formats/vendor/pako_inflate.min.js?v=2.1.0"></script>
 <script src="../plugins/formats/midi/midi-parser.js?v=5.3.0&amp;rev=20261216-fx1"></script>
 <script src="../plugins/formats/music-format-core.js?v=5.1.2&amp;rev=20261215-fx7"></script>
@@ -604,14 +576,14 @@
 <script src="../plugins/formats/musescore/format-musescore.js?v=5.1.0&amp;rev=20260819-194500"></script>
 <script src="../plugins/formats/guitarpro/format-guitarpro.js?v=5.1.0&amp;rev=20260819-194500"></script>
 <script src="../plugins/formats/vocal/format-vocal.js?v=5.1.0"></script>
-<script src="../plugins/common/mml-arranger.js?v=2.0.0&amp;rev=20261215-nm2"></script>
-<script src="../plugins/common/mml-autoslur.js?v=1.0.0&amp;rev=20261210-sus3"></script><script src="../plugins/common/midi-to-mml.js?v=5.3.0&amp;rev=20261216-pc1"></script>
+<script src="../plugins/common/mml-arranger.js?v=2.0.0&amp;rev=20261218-tp2"></script>
+<script src="../plugins/common/mml-autoslur.js?v=1.0.0&amp;rev=20261218-tp2"></script><script src="../plugins/common/midi-to-mml.js?v=5.3.0&amp;rev=20261218-tp5"></script>
 <script src="../plugins/common/theater-link.js?v=1.0.0&amp;rev=20261130-th1"></script>
 <script src="../plugins/common/default-instrument-map.js?v=1.0.0&amp;rev=20261216-pc1"></script>
 <script src="js/mabinogi-instrument-map.js?v=5.1.0"></script>
 <script src="../plugins/common/supported-files-ui.js?v=5.1.3&amp;rev=20261112b"></script>
-<script src="../plugins/common/mml-parser.js?v=5.1.4&amp;rev=20261130-mmlrule"></script>
-<script src="../plugins/common/split-search.js?v=1.0.0"></script><script src="../plugins/common/mml-optimizer.js?v=5.1.0&amp;rev=20261215-nm2"></script><script src="../plugins/common/mml-free-edit.js?v=1.2.0&amp;rev=20261129-slur1"></script>
+<script src="../plugins/common/mml-parser.js?v=5.1.4&amp;rev=20261218-tp2"></script>
+<script src="../plugins/common/split-search.js?v=1.0.0"></script><script src="../plugins/common/mml-optimizer.js?v=5.1.0&amp;rev=20261218-tp2"></script><script src="../plugins/common/mml-free-edit.js?v=1.2.0&amp;rev=20261218-tp2"></script>
 <script src="../plugins/formats/soundbank/soundbank.js?v=5.1.0&amp;rev=20261214-part12"></script><script src="../plugins/common/soundbank-stack.js?v=20261127-13"></script>
 <script src="js/soundbank-cache.js?v=5.1.0"></script>
 <script src="../plugins/google/google-config.js?v=5.1.0"></script>

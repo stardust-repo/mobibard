@@ -11187,11 +11187,10 @@ body:not(.wb-parallel-score) .score-b-slot {
 .wb9-toast[popover] { inset: auto auto 28px 50%; margin: 0; overflow: visible; }
 @media (max-width: 900px) { .wb9-toast[popover] { bottom: 18px; } }
 
-/* 재생 줄: 1줄 = 재생 · 처음 · 반복 · 원본 + 오른쪽 음소거, 2줄 = 볼륨 · 배속 · 3D · 소리(왼쪽) */
-.player-ui .wb4-preview-block .transport-row { flex-direction: column; align-items: stretch; gap: 8px; }
-.player-ui .wb4-preview-block .transport-actions { width: 100%; }
-.player-ui .wb4-preview-block .quick-controls { width: 100%; justify-content: flex-start; }
-.player-ui .transport-actions > .wb9-playback-channels { display: inline-grid; grid-template-columns: repeat(7, 28px); margin-left: auto; }
+/* 재생 줄: 왼쪽 = 재생 · 처음 · 반복 · 원본, 오른쪽 = 채널(음소거) · 볼륨 · 배속 · 3D · 소리. 좁으면 메뉴 줄이 아래로 내려가 오른쪽에 붙는다. */
+.player-ui .wb4-preview-block .transport-row { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.player-ui .wb4-preview-block .transport-actions { width: auto; flex: 0 1 auto; }
+.player-ui .wb4-preview-block .quick-controls { width: auto; flex: 0 1 auto; margin-left: auto; justify-content: flex-end; flex-wrap: nowrap; gap: 6px; }
 .player-ui .wb8-playback-channel.wb19-playback-all { --wb8-channel-color: var(--wb4-accent); }
 
 /* 반복: editor와 같은 ↻ 아이콘 토글(체크박스는 화면에서만 숨긴다) */
@@ -11215,3 +11214,88 @@ body:not(.wb-parallel-score) .score-b-slot {
   .player-ui .transport-actions > .wb9-playback-channels.is-mobile-transport { grid-template-columns: repeat(7, 20px); }
   .player-ui .loop-label.wb19-loop-toggle { width: 32px; min-width: 32px; height: 32px; }
 }
+
+/* 드럼 그룹(Drums (Skin) · (Metal) · (Other)) 아래의 타악기별 하위 항목: 줄 전체 폭의 두 번째 줄 */
+.player-ui #midiConvertDialog .wb8-midi-instrument-row > .wb19-drum-parts {
+  grid-column: 1 / -1 !important;
+  grid-row: 2 !important;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  min-width: 0;
+  padding: 0 0 2px;
+  color: var(--wb4-muted, #6b7280);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.player-ui #midiConvertDialog .wb8-midi-instrument-row.wb15-arr-include-row > .wb19-drum-parts { padding-left: 26px; }
+.player-ui #midiConvertDialog .wb19-drum-part { display: inline-flex; gap: 4px; align-items: baseline; white-space: nowrap; }
+.player-ui #midiConvertDialog .wb19-drum-part-count { font-variant-numeric: tabular-nums; opacity: .8; }
+.player-ui #midiConvertDialog .wb8-midi-instrument-row.has-drum-parts { height: auto !important; }
+
+/* 코드 탭: "전체 B"는 병렬 악보일 때만 */
+body:not(.wb-parallel-score) .wb19-all-b-channel-tab { display: none !important; }
+
+/* 재생 줄 오른쪽 메뉴 버튼(채널 · 볼륨 · 배속 · 3D · 소리)은 모두 같은 폭 */
+.player-ui .wb4-preview-block .quick-controls :is(#muteControlButton, #volumeControlButton, #speedControlButton, #spatialRoomBtn, #partSoundBtn) {
+  box-sizing: border-box; width: 76px !important; min-width: 76px !important; max-width: 76px !important;
+  justify-content: center; padding-inline: 4px;
+}
+.player-ui .wb19-mute-wrap { order: -1; }
+.player-ui .wb19-mute-label { white-space: nowrap; }
+.player-ui .wb19-mute-label.is-long { font-size: 10.5px; letter-spacing: -.03em; }
+.player-ui #muteControlButton.has-muted { border-color: color-mix(in srgb, #e5484d 55%, var(--wb4-line)); }
+/* 채널 메뉴 펼침 창: 7칸(모두 + 6채널), 병렬 악보면 B 줄이 아래에 */
+.player-ui .wb19-mute-popover { padding: 8px; width: max-content; }
+.player-ui .wb19-mute-popover > .wb9-playback-channels { display: grid; grid-template-columns: repeat(7, 30px); gap: 4px; margin: 0; }
+.player-ui .wb19-mute-popover .wb8-playback-channel { width: 30px; min-width: 0; height: 30px; padding: 0; }
+/* 좁은 화면: 메뉴 줄을 다음 줄 전체 폭으로 내려 다섯 버튼을 같은 폭으로 나눈다 */
+@media (max-width: 760px) {
+  .player-ui .wb4-preview-block .quick-controls { flex: 1 1 100%; }
+}
+@media (max-width: 520px) {
+  /* 5칸 격자로 나눠 칸 폭을 정확히 같게(버튼마다 다른 안쪽 여백 · 테두리와 관계없이) */
+  .player-ui .wb4-preview-block .quick-controls { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .player-ui .wb4-preview-block .quick-controls > * { min-width: 0; box-sizing: border-box; order: 0; }
+  .player-ui .wb4-preview-block .quick-controls > .wb19-mute-wrap { order: -1; }
+  .player-ui .wb4-preview-block .quick-controls > .wb9-sound-button { order: 3; }
+  .player-ui .wb4-preview-block .quick-controls .compact-control-wrap > button,
+  .player-ui .wb4-preview-block .quick-controls > :is(#spatialRoomBtn, #partSoundBtn),
+  .player-ui .wb4-preview-block .quick-controls :is(#muteControlButton, #volumeControlButton, #speedControlButton, #spatialRoomBtn, #partSoundBtn) {
+    width: 100% !important; min-width: 0 !important; max-width: none !important;
+  }
+  .player-ui .wb19-mute-popover > .wb9-playback-channels { grid-template-columns: repeat(7, 28px); }
+  .player-ui .wb19-mute-popover .wb8-playback-channel { width: 28px; height: 28px; }
+}
+
+/* 채널(음소거) · 3D 버튼: 볼륨 · 배속 버튼과 같은 이모지 · 글자 간격 */
+.player-ui #muteControlButton,
+.player-ui #spatialRoomBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  line-height: 1;
+}
+.player-ui #muteControlButton .compact-control-emoji,
+.player-ui #spatialRoomBtn .compact-control-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  font-size: 17px;
+  line-height: 19px;
+  transform: translate(-1px, -0.5px);
+}
+.player-ui #muteControlButton .compact-control-emoji + strong,
+.player-ui #spatialRoomBtn .spatial-room-label {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  line-height: 19px;
+  transform: translateX(-1px);
+}
+
