@@ -1646,7 +1646,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     if (!optimizer || !out) return out;
     out = applyTrimStage(out, optimizer);
     const channels = cloneChannelOptions(channelOptions);
-    if (window.MabiUtils?.isMabinogiMmlRule?.() && optimizer.applySlurRulesMml) out = optimizer.applySlurRulesMml(out, { maxSeconds: channels.map(channel => channel.slurWindow) }).mml;
+    if (window.MabiUtils?.isMabinogiMmlRule?.() && optimizer.applySlurRulesMml) out = optimizer.applySlurRulesMml(out, { partCount: partSlots(), maxSeconds: channels.map(channel => channel.slurWindow) }).mml;
     const dynamics = cloneDynamicsOption(dynamicsOption);
 
     // 볼륨 생성: 장르는 공통, 강약은 채널별. 강약이 같은 채널끼리 묶어 한 번씩 적용한다(채널은 서로 독립).
@@ -1822,7 +1822,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       //   채널별 슬러 탐색 시간(0.5~3초)을 묶음 길이 한도로 쓴다.
       const slurRuleOn = Boolean(window.MabiUtils?.isMabinogiMmlRule?.());
       const slurWindows = getAppliedSlurWindows();
-      stage = pipelineStage(stageIndex++, previousKey, "slurRule", slurRuleOn ? slurWindows : false, out, input => (slurRuleOn && optimizer.applySlurRulesMml ? optimizer.applySlurRulesMml(input, { maxSeconds: slurWindows }).mml : input), diagnostics);
+      stage = pipelineStage(stageIndex++, previousKey, "slurRule", slurRuleOn ? slurWindows : false, out, input => (slurRuleOn && optimizer.applySlurRulesMml ? optimizer.applySlurRulesMml(input, { partCount: partSlots(), maxSeconds: slurWindows }).mml : input), diagnostics);
       out = stage.output;
       previousKey = stage.key;
 

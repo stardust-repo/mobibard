@@ -98,7 +98,8 @@
   function applySlurRulesMml(text, options = {}) {
     const source = String(text || "");
     if (!window.MabiUtils?.isMabinogiMmlRule?.()) return { mml: source, broken: 0 };
-    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
+    // 채널 수를 받지 못하면 원본의 채널 수를 그대로 쓴다(기본 6으로 자르면 병렬 악보의 악보 B 채널이 사라진다).
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || Math.max(6, splitMmlPartsStrict(source).length)));
     const sourceParts = splitMmlPartsStrict(source).slice(0, partCount);
     while (sourceParts.length < partCount) sourceParts.push("");
     const parsedParts = sourceParts.map((part, index) => parsePart(part, index));
