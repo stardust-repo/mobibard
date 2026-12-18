@@ -15767,6 +15767,8 @@ body.side-tool-import-active { --inline-detail-width: 170px; }
 #midiImportDetail .midi-import-setting-title { color: var(--muted); font-size: 10px; font-weight: 800; }
 #midiImportDetail .midi-import-radio { display: grid; grid-template-columns: 15px minmax(0, 1fr); align-items: center; gap: 6px; color: var(--text); font-size: 11px; font-weight: 800; line-height: 1.3; cursor: pointer; }
 #midiImportDetail .midi-import-radio input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+/* 파일에 기록이 없는 연주 효과: 보이되 고를 수 없다 */
+#midiImportDetail .midi-import-radio-group.is-unavailable .midi-import-radio { opacity: .45; cursor: not-allowed; }
 #midiImportPanel .midi-import-inline-actions button { font-weight: 850; }
 #midiImportCancelButton { border-color: var(--control-border); background: var(--control-bg); color: var(--muted); }
 #midiImportApplyButton:not(:disabled) { border-color: var(--accent); background: var(--accent); color: #fff; }

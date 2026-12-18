@@ -16,7 +16,9 @@
     get maxZoom() { return this.zoomLevels[this.zoomLevels.length - 1] ?? 1; },
     gridMinPixelSpacing: 18,
     denseGridMinPixelSpacing: 12,
+    // 가장 짧은 음 길이(64분음표). 위치 · 길이를 맞추는 격자는 공용 칸(gridBeat, 1/48박: 셋잇단까지 정수)이다.
     minimumNoteBeat: 4 / 64,
+    gridBeat: 1 / 48,
     pageScrollDuration: 210,
     pageScrollRightMarginRatio: 0.22,
     pageScrollLeftMarginRatio: 0.16,
@@ -1376,12 +1378,14 @@
         edge: [92, 29],
         bright: [92, 54],
         soft: [74, 50],
+        triplet: [88, 54],   // 셋잇단 노트: 같은 색상 · 채도에서 밝기만 한 단계 위
       }
       : {
         base: [92, 61],
         edge: [95, 76],
         bright: [96, 70],
         soft: [78, 56],
+        triplet: [92, 72],
       };
     const [saturation, lightness] = toneConfig[tone] || toneConfig.base;
     return `hsl(${normalizedHue} ${saturation}% ${lightness}%)`;
@@ -1398,8 +1402,8 @@
   // 불러오기 미리보기에서 선택하지 않은 채널/그룹은 색 없이(회색) 보여줍니다.
   function getThemeNeutralColor(tone = "base") {
     const light = state.theme === "light"
-      ? { base: 46, edge: 34, bright: 56, soft: 52, }
-      : { base: 58, edge: 72, bright: 66, soft: 54, };
+      ? { base: 46, edge: 34, bright: 56, soft: 52, triplet: 57, }
+      : { base: 58, edge: 72, bright: 66, soft: 54, triplet: 69, };
     return `hsl(220 6% ${light[tone] ?? light.base}%)`;
   }
 
@@ -1657,7 +1661,7 @@
   function normalizeTimeSignatureEvent(value, fallbackId = 1) {
     return {
       id: Math.max(1, Math.round(Number(value?.id) || fallbackId)),
-      beat: Number(Math.max(0, Number(value?.beat) || 0).toFixed(6)),
+      beat: Number(Math.max(0, Number(value?.beat) || 0).toFixed(9)),
       numerator: clamp(Math.round(Number(value?.numerator) || 4), 1, 64),
       denominator: normalizeTimeSignatureDenominator(value?.denominator),
       fixed: Boolean(value?.fixed),
@@ -1716,7 +1720,7 @@
   function normalizeTimelinePartEvent(value, fallbackId = 1) {
     return {
       id: Math.max(1, Math.round(Number(value?.id) || fallbackId)),
-      beat: Number(Math.max(0, Number(value?.beat) || 0).toFixed(6)),
+      beat: Number(Math.max(0, Number(value?.beat) || 0).toFixed(9)),
     };
   }
 
@@ -1745,7 +1749,7 @@
   function normalizeTimelineMarkerEvent(value, fallbackId = 1) {
     return {
       id: Math.max(1, Math.round(Number(value?.id) || fallbackId)),
-      beat: Number(Math.max(0, Number(value?.beat) || 0).toFixed(6)),
+      beat: Number(Math.max(0, Number(value?.beat) || 0).toFixed(9)),
       text: String(value?.text ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, TIMELINE_MARKER_MAX_LENGTH),
     };
   }
@@ -1780,7 +1784,7 @@
     const amount = Math.max(0, Number(amountBeats) || 0);
     if (!(amount > 0)) return;
     state.timelineMarkers = normalizeTimelineMarkers(getSortedTimelineMarkers().map((marker) => (
-      marker.beat > cursor + 1e-7 ? { ...marker, beat: Number((marker.beat + amount).toFixed(6)) } : marker
+      marker.beat > cursor + 1e-7 ? { ...marker, beat: Number((marker.beat + amount).toFixed(9)) } : marker
     )));
   }
 
@@ -1791,7 +1795,7 @@
     const cutEnd = cursor + amount;
     state.timelineMarkers = normalizeTimelineMarkers(getSortedTimelineMarkers().flatMap((marker) => {
       if (marker.beat >= cursor - 1e-7 && marker.beat < cutEnd - 1e-7) return [];
-      if (marker.beat >= cutEnd - 1e-7) return [{ ...marker, beat: Number(Math.max(0, marker.beat - amount).toFixed(6)) }];
+      if (marker.beat >= cutEnd - 1e-7) return [{ ...marker, beat: Number(Math.max(0, marker.beat - amount).toFixed(9)) }];
       return [marker];
     }));
   }
@@ -1830,7 +1834,7 @@
   }
 
   function addTimelinePartAtBeat(beat) {
-    const target = Number(clamp(snapBeat(Number(beat) || 0), 0, getTotalBeats()).toFixed(6));
+    const target = Number(clamp(snapBeat(Number(beat) || 0), 0, getTotalBeats()).toFixed(9));
     if (target <= 1e-7 || target >= getTotalBeats() - 1e-7) {
       showToast(i18nText("timeline.part_add_unavailable"));
       return false;
@@ -1885,8 +1889,8 @@
     const endRaw = value?.endBeat;
     const startValue = startRaw == null || startRaw === "" ? NaN : Number(startRaw);
     const endValue = endRaw == null || endRaw === "" ? NaN : Number(endRaw);
-    const startBeat = Number.isFinite(startValue) ? Math.max(0, Number(startValue.toFixed(6))) : null;
-    const endBeat = Number.isFinite(endValue) ? Math.max(0, Number(endValue.toFixed(6))) : null;
+    const startBeat = Number.isFinite(startValue) ? Math.max(0, Number(startValue.toFixed(9))) : null;
+    const endBeat = Number.isFinite(endValue) ? Math.max(0, Number(endValue.toFixed(9))) : null;
     return { startBeat, endBeat };
   }
 
@@ -1942,7 +1946,7 @@
   }
 
   function setPlaybackRangeBoundary(kind, beat) {
-    const target = Number(clamp(snapBeat(Number(beat) || 0), 0, getTotalBeats()).toFixed(6));
+    const target = Number(clamp(snapBeat(Number(beat) || 0), 0, getTotalBeats()).toFixed(9));
     const current = normalizePlaybackRange();
     if (kind === "start") {
       if (current.endBeat != null && target >= current.endBeat - 1e-7) {
@@ -2432,7 +2436,7 @@
       );
       const measureLength = Math.max(CONFIG.minimumNoteBeat, getTimeSignatureMeasureLength(signature));
       for (let beat = segmentStart; beat <= segmentEnd + 1e-7; beat += measureLength) {
-        if (beat > 1e-7 && beat < totalEndBeat - 1e-7) candidates.add(Number(beat.toFixed(6)));
+        if (beat > 1e-7 && beat < totalEndBeat - 1e-7) candidates.add(Number(beat.toFixed(9)));
       }
     }
     return [...candidates]
@@ -2473,7 +2477,7 @@
   // the exact same maxChars while usually optimizing only one or two of the parts.
   const AUTO_PART_RAW_BOUND_MARGIN = 0;
   function renderAutoPartRangeStats(channels, startBeat, endBeat, tempos, cache) {
-    const key = `${Number(startBeat).toFixed(6)}:${Number(endBeat).toFixed(6)}`;
+    const key = `${Number(startBeat).toFixed(9)}:${Number(endBeat).toFixed(9)}`;
     if (cache?.has(key)) return cache.get(key);
     const rawMml = channelsToMmlRange(channels, startBeat, endBeat, tempos, { includeTempo: true, optimized: false });
     const parts = splitMmlPartsForExport(normalizeMmlTextCase(String(rawMml || "").trim()));
@@ -2560,8 +2564,8 @@
     const busy = [];
     for (const channel of channels) {
       for (const note of channel.notes || []) {
-        const start = Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat));
-        const end = start + Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.minimumNoteBeat));
+        const start = Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.gridBeat));
+        const end = start + Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.gridBeat));
         busy.push({ start, end });
       }
     }
@@ -2594,7 +2598,7 @@
     const candidates = buildAutoPartCandidates(channels, totalEndBeat);
     const cache = getAutoPartStatsCache(channels, tempos);
     const commonBusy = buildAutoPartBusyIntervals(channels);
-    const isCached = (from, to) => cache.has(`${Number(from).toFixed(6)}:${Number(to).toFixed(6)}`);
+    const isCached = (from, to) => cache.has(`${Number(from).toFixed(9)}:${Number(to).toFixed(9)}`);
     if (!isCached(0, totalEndBeat)) yield 0;
     const fullStats = renderAutoPartRangeStats(channels, 0, totalEndBeat, tempos, cache);
     if (fullStats.maxChars <= target || candidates.length < 3) {
@@ -2646,7 +2650,7 @@
       const best = { beat: cutBeat };
 
       if (!best || best.beat <= startBeat + CONFIG.minimumNoteBeat / 2) break;
-      boundaries.push(Number(best.beat.toFixed(6)));
+      boundaries.push(Number(best.beat.toFixed(9)));
       startBeat = best.beat;
     }
 
@@ -3380,7 +3384,7 @@
   function measureEditPointerBeat(event) {
     const raw = measureEditPointerRawBeat(event);
     if (raw == null) return null;
-    const snapped = isMeasureEditFreeSelect() ? snapBeatToUnit(raw, CONFIG.minimumNoteBeat) : snapBeat(raw);
+    const snapped = isMeasureEditFreeSelect() ? snapBeatToUnit(raw, CONFIG.gridBeat) : snapBeat(raw);
     return clamp(snapped, 0, getTotalBeats());
   }
 
@@ -3421,7 +3425,7 @@
       const base = Number.isFinite(raw) ? raw : Number(state.measureEdit.rangeStartBeat) || 0;
       // 자유 선택이면 클릭한 위치(64분음표 단위)부터, 아니면 클릭한 칸의 시작부터
       const start = isMeasureEditFreeSelect()
-        ? clamp(snapBeatToUnit(base, CONFIG.minimumNoteBeat), 0, getTotalBeats())
+        ? clamp(snapBeatToUnit(base, CONFIG.gridBeat), 0, getTotalBeats())
         : clamp(Math.floor(base / unit + 1e-9) * unit, 0, getTotalBeats());
       state.measureEdit.rangeStartBeat = start;
       state.measureEdit.rangeEndBeat = clamp(start + unit, 0, getTotalBeats());
@@ -3460,7 +3464,7 @@
     const raw = Number(me.clickRawBeat);
     const base = Number.isFinite(raw) ? raw : Number(me.rangeStartBeat) || 0;
     const start = isMeasureEditFreeSelect()
-      ? clamp(snapBeatToUnit(base, CONFIG.minimumNoteBeat), 0, getTotalBeats())
+      ? clamp(snapBeatToUnit(base, CONFIG.gridBeat), 0, getTotalBeats())
       : clamp(Math.floor(base / unit + 1e-9) * unit, 0, getTotalBeats());
     me.rangeStartBeat = start;
     me.rangeEndBeat = clamp(start + unit, 0, getTotalBeats());
@@ -3482,7 +3486,7 @@
       for (const note of channel.notes || []) {
         const start = Number(note.startBeat) || 0;
         const end = start + Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat);
-        if (start >= cursor - 1e-7) { note.startBeat = Number((start + amount).toFixed(6)); kept.push(note); }
+        if (start >= cursor - 1e-7) { note.startBeat = Number((start + amount).toFixed(9)); kept.push(note); }
         else if (end > cursor + 1e-7) { if (trimNoteToBeat(note, cursor)) kept.push(note); else state.selectedNoteIds.delete(note.id); }
         else kept.push(note);
       }
@@ -3516,7 +3520,7 @@
 
     shiftNotesForInsertOnChannels(channels, range.endBeat, totalInsert);
     if (allScope) {
-      for (const tempo of state.tempos) if (!tempo.fixed && tempo.beat > range.endBeat + 1e-7) tempo.beat = Number((tempo.beat + totalInsert).toFixed(6));
+      for (const tempo of state.tempos) if (!tempo.fixed && tempo.beat > range.endBeat + 1e-7) tempo.beat = Number((tempo.beat + totalInsert).toFixed(9));
       shiftTimelineFadesForInsert(range.endBeat, totalInsert);
       shiftTimeSignaturesForInsert(range.endBeat, totalInsert);
       shiftTimelinePartsForInsert(range.endBeat, totalInsert);
@@ -3527,7 +3531,7 @@
       const dest = range.endBeat + rep * range.lengthBeat;
       for (const channel of channels) {
         const added = (noteCopies.get(String(channel.id)) || []).map(src => {
-          const clone = { ...src, id: state.nextNoteId++, startBeat: Number((dest + src._relativeStart).toFixed(6)), durationBeat: Number(src._duration.toFixed(6)) };
+          const clone = { ...src, id: state.nextNoteId++, startBeat: Number((dest + src._relativeStart).toFixed(9)), durationBeat: Number(src._duration.toFixed(9)) };
           delete clone._relativeStart; delete clone._duration;
           return clone;
         });
@@ -3535,10 +3539,10 @@
         channel.notes.sort((x,y)=>(x.startBeat-y.startBeat)||(x.pitch-y.pitch)||(x.id-y.id));
       }
       if (allScope) {
-        for (const src of tempoCopies) { const c={...src,id:state.nextTempoId++,beat:Number((dest+src._relative).toFixed(6)),fixed:false}; delete c._relative; state.tempos.push(c); }
-        for (const src of signatureCopies) { const id=getNextTimeSignatureId(); const c={...src,id,beat:Number((dest+src._relative).toFixed(6)),fixed:false}; delete c._relative; state.nextTimeSignatureId=Math.max(state.nextTimeSignatureId,id+1); state.timeSignatures.push(c); }
-        for (const src of fadeCopies) { const c={...src,id:getNextTimelineFadeId(),startBeat:Number((dest+src._relative).toFixed(6))}; delete c._relative; state.timelineFades.push(c); }
-        for (const src of partCopies) { const id=getNextTimelinePartId(); const c={id,beat:Number((dest+src._relative).toFixed(6))}; state.nextTimelinePartId=Math.max(state.nextTimelinePartId,id+1); state.timelineParts.push(c); }
+        for (const src of tempoCopies) { const c={...src,id:state.nextTempoId++,beat:Number((dest+src._relative).toFixed(9)),fixed:false}; delete c._relative; state.tempos.push(c); }
+        for (const src of signatureCopies) { const id=getNextTimeSignatureId(); const c={...src,id,beat:Number((dest+src._relative).toFixed(9)),fixed:false}; delete c._relative; state.nextTimeSignatureId=Math.max(state.nextTimeSignatureId,id+1); state.timeSignatures.push(c); }
+        for (const src of fadeCopies) { const c={...src,id:getNextTimelineFadeId(),startBeat:Number((dest+src._relative).toFixed(9))}; delete c._relative; state.timelineFades.push(c); }
+        for (const src of partCopies) { const id=getNextTimelinePartId(); const c={id,beat:Number((dest+src._relative).toFixed(9))}; state.nextTimelinePartId=Math.max(state.nextTimelinePartId,id+1); state.timelineParts.push(c); }
       }
     }
     if (allScope) {
@@ -3801,6 +3805,16 @@
     return /^(drums?|gm\s*drums?|percussion)$/i.test(String(name || "").trim());
   }
 
+  // 드럼 그룹 분류(북 · 금속 · 미분류): 공용 규칙(MabiMidi.drumGroupOf)을 쓰고, 없으면 공용 악기 매핑의 목록으로 나눈다.
+  function getEditorDrumGroup(pitch) {
+    const shared = window.MabiMidi?.drumGroupOf?.(pitch);
+    if (shared) return { key: shared.key, name: shared.name };
+    const map = window.MobibardDefaultInstrumentMap;
+    const n = Math.round(Number(pitch) || 0);
+    const key = map?.drumNotes?.includes(n) ? "skin" : map?.metalNotes?.includes(n) ? "metal" : "other";
+    return { key, name: { skin: "Drums (Skin)", metal: "Drums (Metal)", other: "Drums (Other)" }[key] };
+  }
+
   function isMidiGroupDrums(group) {
     const channels = Array.isArray(group?.channels) ? group.channels : [group?.channel].filter((value) => value != null);
     return channels.some((channel) => Number(channel) === 9)
@@ -3817,7 +3831,8 @@
   }
 
   function getMidiGroupInstrumentKey(group) {
-    if (isMidiGroupDrums(group)) return "drums";
+    // 드럼은 북 · 금속 · 미분류를 서로 다른 그룹으로 둔다(불러올 때 하나로 합치지 않는다).
+    if (isMidiGroupDrums(group)) return ["skin", "metal", "other"].includes(group?.drumKind) ? `drums-${group.drumKind}` : "drums";
     const bank = getMidiGroupBank(group);
     const program = clamp(Math.round(Number(group?.program) || 0), 0, 127);
     return `bank-${bank}-program-${program}`;
@@ -3827,6 +3842,9 @@
     const leftDrums = isMidiGroupDrums(left);
     const rightDrums = isMidiGroupDrums(right);
     if (leftDrums !== rightDrums) return leftDrums ? 1 : -1;
+    // 드럼 그룹끼리는 북 → 금속 → 미분류 순서
+    const drumOrder = (group) => ["skin", "metal", "other"].indexOf(group?.drumKind);
+    if (leftDrums && rightDrums && drumOrder(left) !== drumOrder(right)) return drumOrder(left) - drumOrder(right);
     return getMidiGroupBank(left) - getMidiGroupBank(right)
       || clamp(Math.round(Number(left?.program) || 0), 0, 127) - clamp(Math.round(Number(right?.program) || 0), 0, 127)
       || Math.max(0, Number(left?.trackIndex) || 0) - Math.max(0, Number(right?.trackIndex) || 0);
@@ -4527,7 +4545,7 @@
 
   function normalizeTimelineFadeEvent(fade, fallbackId = 1, tempoCollection = null) {
     const type = String(fade?.type || "").toLowerCase() === "out" ? "out" : "in";
-    const startBeat = snapBeatToUnit(Math.max(0, Number(fade?.startBeat) || 0), CONFIG.minimumNoteBeat);
+    const startBeat = snapBeatToUnit(Math.max(0, Number(fade?.startBeat) || 0), CONFIG.gridBeat);
     const rawSeconds = Number(fade?.durationSeconds);
     const rawDurationBeat = Number(fade?.durationBeat);
     const legacyEnd = Number(fade?.endBeat);
@@ -4926,7 +4944,7 @@
     if (state.playback.running || state.playback.loading || !snapWhenStopped) {
       return safeBeat;
     }
-    return snapBeatToUnit(safeBeat, CONFIG.minimumNoteBeat, "floor");
+    return snapBeatToUnit(safeBeat, CONFIG.gridBeat, "floor");
   }
 
   function getMaxScrollLeft() {
@@ -6897,6 +6915,8 @@
     for (const channelIndex of visibleChannels) {
       const channel = state.channels[channelIndex];
       const color = getChannelColor(channel, channelIndex);
+      // 셋잇단 노트는 같은 채널 색을 밝기만 한 단계 올려 계산한 색으로 칠한다(덧칠하는 막 없이).
+      const tripletColor = getChannelColor(channel, channelIndex, "triplet");
       // Dark mode needs the note edge to move away from the dark canvas, not toward it.
       // Light mode keeps the existing darker edge so channel colors preserve their embossed look.
       const noteBorderColor = getChannelColor(channel, channelIndex, "edge");
@@ -6985,7 +7005,8 @@
         const volumeSourceNote = (note.slur && window.MabiUtils?.isMabinogiMmlRule?.() && isSlurWithinWindow(note)) ? (slurHeadCache.get(note) || note) : note;
         const noteVolume = getNoteVolume(rollVolumePreview ? rollVolumePreview(volumeSourceNote, channel) : volumeSourceNote);
         const selectionDim = isActive && hasActiveSelection && !selected ? 0.75 : 1;
-        context.globalAlpha = channelAlpha * (0.62 + noteVolume / 15 * 0.36) * selectionDim;
+        // 볼륨은 투명도로 나타내지 않는다. V0(소리 없음) 노트만 음소거 채널과 같은 흐린 모습으로 보여 준다.
+        context.globalAlpha = channelAlpha * (noteVolume <= 0 ? 0.46 : 1) * selectionDim;
 
         const px = crispWidth(1);   // 화면 1픽셀(CSS 1px)
         if (isActive) {
@@ -6993,7 +7014,7 @@
           context.fillStyle = "rgba(0,0,0,.26)";
           context.fillRect(x + 2, y + 2, widthValue, Math.max(1, heightValue - 1));
         }
-        context.fillStyle = color;
+        context.fillStyle = isTripletPlacedNote(note) ? tripletColor : color;
         context.fillRect(x + 1, y, widthValue, heightValue);
         if (isActive) {
           context.fillStyle = "rgba(255,255,255,.30)";
@@ -9763,7 +9784,7 @@
       }
       const key = drag.kind === "start" ? "startBeat" : "endBeat";
       if (Math.abs((range[key] ?? 0) - targetBeat) > 1e-7) {
-        range[key] = Number(targetBeat.toFixed(6));
+        range[key] = Number(targetBeat.toFixed(9));
         state.playbackRange = normalizePlaybackRange(range);
         drag.moved = true;
         refreshPlaybackRangeVisuals();
@@ -9788,7 +9809,7 @@
       const occupied = getSortedTimelineMarkers().some((item) => String(item.id) !== String(drag.markerId) && Math.abs(Number(item.beat) - targetBeat) <= 1e-7);
       if (!occupied && Math.abs(current.beat - targetBeat) > 1e-7) {
         state.timelineMarkers = normalizeTimelineMarkers(getSortedTimelineMarkers().map((item) => (
-          String(item.id) === String(drag.markerId) ? { ...item, beat: Number(targetBeat.toFixed(6)) } : item
+          String(item.id) === String(drag.markerId) ? { ...item, beat: Number(targetBeat.toFixed(9)) } : item
         )));
         drag.moved = true;
         setPlayheadBeat(targetBeat, { stop: true });
@@ -9822,7 +9843,7 @@
       if (!occupied && Math.abs(current.beat - targetBeat) > 1e-7) {
         state.timeSignatures = normalizeTimeSignatures(state.timeSignatures.map((signature) => (
           String(signature.id) === String(drag.timeSignatureId)
-            ? { ...signature, beat: Number(targetBeat.toFixed(6)), fixed: false }
+            ? { ...signature, beat: Number(targetBeat.toFixed(9)), fixed: false }
             : signature
         )));
         drag.moved = true;
@@ -9856,7 +9877,7 @@
       if (!occupied && Math.abs(current.beat - targetBeat) > 1e-7) {
         state.timelineParts = normalizeTimelineParts(state.timelineParts.map((part) => (
           String(part.id) === String(drag.timelinePartId)
-            ? { ...part, beat: Number(targetBeat.toFixed(6)) }
+            ? { ...part, beat: Number(targetBeat.toFixed(9)) }
             : part
         )));
         drag.moved = true;
@@ -9883,7 +9904,7 @@
       if (current && !getTimelineFadeAtBeat(targetBeat, 1e-7)) {
         if (Math.abs(current.startBeat - targetBeat) > 1e-7) {
           state.timelineFades = normalizeTimelineFades().map((fade) =>
-            String(fade.id) === String(drag.fadeId) ? { ...fade, startBeat: Number(targetBeat.toFixed(6)) } : fade
+            String(fade.id) === String(drag.fadeId) ? { ...fade, startBeat: Number(targetBeat.toFixed(9)) } : fade
           );
           drag.moved = true;
           drawTimeline();
@@ -9931,7 +9952,7 @@
       const targetBeat = clamp(timelineBeatFromPointer(event), minimumBeat, getTotalBeats());
       if (!getTempoAtExactBeat(targetBeat, tempo.id)) {
         if (Math.abs(tempo.beat - targetBeat) > 1e-7) {
-          tempo.beat = Number(targetBeat.toFixed(6));
+          tempo.beat = Number(targetBeat.toFixed(9));
           drag.moved = true;
           drawTimeline();
           updateChannelInfo();
@@ -9975,7 +9996,7 @@
       if (event.type === "pointercancel") {
         if (moved) {
           const range = normalizePlaybackRange();
-          range[drag.kind === "start" ? "startBeat" : "endBeat"] = Number(drag.originalBeat.toFixed(6));
+          range[drag.kind === "start" ? "startBeat" : "endBeat"] = Number(drag.originalBeat.toFixed(9));
           state.playbackRange = normalizePlaybackRange(range);
           refreshPlaybackRangeVisuals();
         }
@@ -9999,7 +10020,7 @@
       if (event.type === "pointercancel") {
         if (moved) {
           state.timelineMarkers = normalizeTimelineMarkers(getSortedTimelineMarkers().map((item) => (
-            String(item.id) === String(drag.markerId) ? { ...item, beat: Number(drag.originalBeat.toFixed(6)) } : item
+            String(item.id) === String(drag.markerId) ? { ...item, beat: Number(drag.originalBeat.toFixed(9)) } : item
           )));
         }
         drawTimeline();
@@ -10029,7 +10050,7 @@
         if (moved) {
           state.timeSignatures = normalizeTimeSignatures(state.timeSignatures.map((signature) => (
             String(signature.id) === String(drag.timeSignatureId)
-              ? { ...signature, beat: Number(drag.originalBeat.toFixed(6)), fixed: false }
+              ? { ...signature, beat: Number(drag.originalBeat.toFixed(9)), fixed: false }
               : signature
           )));
           drawTimeline();
@@ -10060,7 +10081,7 @@
         if (moved) {
           state.timelineParts = normalizeTimelineParts(state.timelineParts.map((part) => (
             String(part.id) === String(drag.timelinePartId)
-              ? { ...part, beat: Number(drag.originalBeat.toFixed(6)) }
+              ? { ...part, beat: Number(drag.originalBeat.toFixed(9)) }
               : part
           )));
           updateTimelinePartGuides();
@@ -11499,7 +11520,7 @@
     const tempoMap = createTempoTimeMap();
     const startSeconds = beatToSecondsFromMap(startBeat, tempoMap);
     const rawEndBeat = secondsToBeatFromMap(startSeconds + Math.max(0, durationSeconds), tempoMap);
-    const snappedEnd = Math.max(startBeat + CONFIG.minimumNoteBeat, snapBeatToUnit(rawEndBeat, CONFIG.minimumNoteBeat));
+    const snappedEnd = Math.max(startBeat + CONFIG.minimumNoteBeat, snapBeatToUnit(rawEndBeat, CONFIG.gridBeat));
     return Math.max(CONFIG.minimumNoteBeat, snappedEnd - startBeat);
   }
 
@@ -11533,7 +11554,7 @@
           startBeat = 0;
           sourceOffsetSeconds = Math.min(align, Math.max(0, decoded.duration - 0.01));
         } else {
-          startBeat = Math.max(0, Number(secondsToBeatFromMap(-align, createTempoTimeMap()).toFixed(6)));
+          startBeat = Math.max(0, Number(secondsToBeatFromMap(-align, createTempoTimeMap()).toFixed(9)));
         }
       } else {
         startBeat = forcedStartBeat != null
@@ -13734,7 +13755,7 @@
       if (noteStart < start - 1e-7) {
         const leftDuration = start - noteStart;
         if (leftDuration >= CONFIG.minimumNoteBeat - 1e-7) {
-          kept.push({ ...note, durationBeat: Number(leftDuration.toFixed(6)) });
+          kept.push({ ...note, durationBeat: Number(leftDuration.toFixed(9)) });
         }
       }
       if (noteEnd > end + 1e-7) {
@@ -13742,8 +13763,8 @@
         if (rightDuration >= CONFIG.minimumNoteBeat - 1e-7) {
           kept.push({
             ...note,
-            startBeat: Number(end.toFixed(6)),
-            durationBeat: Number(rightDuration.toFixed(6)),
+            startBeat: Number(end.toFixed(9)),
+            durationBeat: Number(rightDuration.toFixed(9)),
           });
         }
       }
@@ -13757,8 +13778,8 @@
       if (clippedEnd <= localStart + 1e-7) continue;
       kept.push({
         ...note,
-        startBeat: Number((start + localStart).toFixed(6)),
-        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, clippedEnd - localStart).toFixed(6)),
+        startBeat: Number((start + localStart).toFixed(9)),
+        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, clippedEnd - localStart).toFixed(9)),
       });
     }
     channel.notes = kept.sort((a, b) => Number(a.startBeat) - Number(b.startBeat) || Number(a.pitch) - Number(b.pitch));
@@ -13772,7 +13793,7 @@
     const kept = (tempos || []).filter((tempo) => Boolean(tempo.fixed) || tempo.beat < start - 1e-7 || tempo.beat >= end - 1e-7)
       .map((tempo) => ({ ...tempo }));
     const localTempos = (parsed.tempos || []).map((tempo) => ({
-      beat: Number((start + Math.max(0, Number(tempo.beat) || 0)).toFixed(6)),
+      beat: Number((start + Math.max(0, Number(tempo.beat) || 0)).toFixed(9)),
       bpm: clamp(Math.round(Number(tempo.bpm) || 120), CONFIG.minTempo, CONFIG.maxTempo),
     })).filter((tempo) => tempo.beat < end - 1e-7 || Math.abs(start) < 1e-7);
     if (start <= 1e-7) {
@@ -13787,7 +13808,7 @@
     }
     const additions = localTempos.map((tempo, index) => ({ ...tempo, id: 1000000 + index, fixed: false }));
     const byBeat = new Map();
-    for (const tempo of [...kept, ...additions]) byBeat.set(Number(tempo.beat).toFixed(6), tempo);
+    for (const tempo of [...kept, ...additions]) byBeat.set(Number(tempo.beat).toFixed(9), tempo);
     return [...byBeat.values()].sort((a, b) => a.beat - b.beat || Number(a.id) - Number(b.id));
   }
 
@@ -14007,7 +14028,7 @@
       if (beat <= start + 1e-7 || beat >= end - 1e-7) continue;
       localized.push({
         id: nextId++,
-        beat: Number((beat - start).toFixed(6)),
+        beat: Number((beat - start).toFixed(9)),
         bpm: clamp(Math.round(Number(tempo?.bpm) || initialBpm), CONFIG.minTempo, CONFIG.maxTempo),
         fixed: false,
       });
@@ -14334,7 +14355,7 @@
     if (includeTempo && parsed.explicitTempoCount) {
       state.tempos = parsed.tempos.map((tempo, index) => ({
         id: index + 1,
-        beat: Number(tempo.beat.toFixed(6)),
+        beat: Number(tempo.beat.toFixed(9)),
         bpm: clamp(Math.round(tempo.bpm), CONFIG.minTempo, CONFIG.maxTempo),
         fixed: index === 0,
       }));
@@ -14894,8 +14915,8 @@
       .map((note, index) => ({
         id: index + 1,
         pitch: note.pitch,
-        startBeat: Number(Number(note.startBeat).toFixed(6)),
-        durationBeat: Number(Number(note.durationBeat).toFixed(6)),
+        startBeat: Number(Number(note.startBeat).toFixed(9)),
+        durationBeat: Number(Number(note.durationBeat).toFixed(9)),
         rawStartBeat: Number(note.rawStartBeat.toFixed(9)),
         rawEndBeat: Number(note.rawEndBeat.toFixed(9)),
         sourceTrackIndex: note.primaryTrackIndex,
@@ -14923,6 +14944,19 @@
     }));
   }
 
+  // 셋잇단을 알아보는 양자화(공용 MabiTime, Player · Simple과 같은 규칙): 박 단위 원래 시작 · 끝 → 양자화한 박.
+  // 트랙 · 채널(연주) 묶음마다 1박 창으로 일반 · 셋잇단 격자를 고른다. division: 64 | 32.
+  function quantizeEditorMidiSpans(notes, division, getStart, getEnd, groupOf = () => 0) {
+    const cellsPerBeat = window.MabiTime.CELLS_PER_BEAT;
+    const spans = window.MabiTime.quantizeWithTriplets(notes, {
+      division,
+      getStart: (note) => (Number(getStart(note)) || 0) * cellsPerBeat,
+      getEnd: (note) => (Number(getEnd(note)) || 0) * cellsPerBeat,
+      groupOf,
+    });
+    return spans.map((span) => ({ startBeat: span.start / cellsPerBeat, endBeat: span.end / cellsPerBeat }));
+  }
+
   function normalizeMidiDocumentInstruments(reference) {
     const source = { ...createDefaultMidiReference(), ...reference };
     source.sourceType = normalizeMidiSourceType(source.sourceType);
@@ -14936,20 +14970,22 @@
         ? group.channels.map((channel) => clamp(Math.round(Number(channel) || 0), 0, 15))
         : [clamp(Math.round(Number(group.channel) || 0), 0, 15)];
       const drums = channels.includes(9) || String(group.programName || group.name).toLowerCase() === "drums";
+      const drumKind = drums && ["skin", "metal", "other"].includes(group.drumKind) ? group.drumKind : "";
       const program = drums ? 0 : clamp(Math.round(Number(group.program) || 0), 0, 127);
       const bank = drums ? 128 : getMidiGroupBank(group);
       const bankMsb = drums ? 0 : clamp(Math.round(Number(group.bankMsb) || Math.floor(bank / 128)), 0, 127);
       const bankLsb = drums ? 0 : clamp(Math.round(Number(group.bankLsb) || (bank % 128)), 0, 127);
       // 효과 그룹(에코 · 코러스)은 같은 악기라도 원래 그룹과 합치지 않는다.
       const effect = !drums && (group.effect === "echo" || group.effect === "chorus") ? group.effect : "";
-      const key = drums ? "drums" : `bank-${bank}-program-${program}${effect ? `-${effect}` : ""}`;
+      const key = drums ? `drums${drumKind ? `-${drumKind}` : ""}` : `bank-${bank}-program-${program}${effect ? `-${effect}` : ""}`;
       let merged = instrumentMap.get(key);
       if (!merged) {
         merged = {
-          id: `midi-instrument-${drums ? "drums" : `${bank}-${program}`}${effect ? `-${effect}` : ""}`,
+          id: `midi-instrument-${drums ? `drums${drumKind ? `-${drumKind}` : ""}` : `${bank}-${program}`}${effect ? `-${effect}` : ""}`,
           ...(effect ? { effect } : {}),
-          name: drums ? "Drums" : (GM_PROGRAM_NAMES[program] || `Program ${program + 1}`),
-          programName: drums ? "Drums" : (GM_PROGRAM_NAMES[program] || `Program ${program + 1}`),
+          ...(drumKind ? { drumKind } : {}),
+          name: drums ? (drumKind ? String(group.programName || group.name) : "Drums") : (GM_PROGRAM_NAMES[program] || `Program ${program + 1}`),
+          programName: drums ? (drumKind ? String(group.programName || group.name) : "Drums") : (GM_PROGRAM_NAMES[program] || `Program ${program + 1}`),
           program,
           bank,
           bankMsb,
@@ -14981,18 +15017,21 @@
         ? group.sourceTrackIndices
         : [group.trackIndex ?? 0];
       trackIndices.forEach((trackIndex) => merged.sourceTrackIndices.add(Math.max(0, Math.round(Number(trackIndex) || 0))));
-      for (const note of group.notes || []) {
+      const groupNotes = group.notes || [];
+      const spans = quantizeEditorMidiSpans(groupNotes, source.quantizeDivision, getMidiNoteRawStartBeat, getMidiNoteRawEndBeat,
+        (note) => `${note.sourceTrackIndex ?? group.trackIndex ?? 0}|${note.sourceChannel ?? group.channel ?? 0}`);
+      for (const [noteIndex, note] of groupNotes.entries()) {
         const rawStartBeat = getMidiNoteRawStartBeat(note);
         const rawEndBeat = getMidiNoteRawEndBeat(note);
-        const startBeat = Math.max(0, snapBeatToUnit(rawStartBeat, quantizeUnit));
-        const endBeat = Math.max(startBeat + quantizeUnit, snapBeatToUnit(rawEndBeat, quantizeUnit));
+        const startBeat = Math.max(0, spans[noteIndex].startBeat);
+        const endBeat = Math.max(startBeat + CONFIG.minimumNoteBeat, spans[noteIndex].endBeat);
         const sourceTrackIndex = Math.max(0, Math.round(Number(note.sourceTrackIndex ?? group.trackIndex) || 0));
         const sourcePort = clamp(Math.round(Number(note.sourcePort ?? group.port) || 0), 0, 127);
         const sourceChannel = clamp(Math.round(Number(note.sourceChannel ?? group.channel) || 0), 0, 15);
         merged.rawNotes.push({
           pitch: clamp(Math.round(Number(note.pitch) || 60), CONFIG.minPitch, CONFIG.maxPitch),
-          startBeat: Number(startBeat.toFixed(6)),
-          durationBeat: Number((endBeat - startBeat).toFixed(6)),
+          startBeat: Number(startBeat.toFixed(9)),
+          durationBeat: Number((endBeat - startBeat).toFixed(9)),
           rawStartBeat,
           rawEndBeat,
           velocity: clamp(Math.round(Number(note.velocity) || 100), 1, 127),
@@ -15017,6 +15056,7 @@
       return {
         id: `${group.id}-${index + 1}`,
         name: group.name,
+        ...(group.drumKind ? { drumKind: group.drumKind } : {}),
         trackName: sourceTracks.join(", "),
         sourceTracks,
         sourceTrackIndices,
@@ -15049,7 +15089,7 @@
       Number(source.durationBeats) || 0,
       ...groups.flatMap((group) => group.notes.map((note) => note.startBeat + note.durationBeat)),
       0,
-    ), quantizeUnit, "ceil").toFixed(6));
+    ), quantizeUnit, "ceil").toFixed(9));
     return source;
   }
 
@@ -15102,13 +15142,14 @@
     return kinds.map((kind) => {
       const field = kind === "echo" ? "reverb" : "chorus";
       const notes = build(kind, line.map((n) => ({ ...n, depth: n[field] })), { beat: 1, everyNote: kind === "chorus" }).map((note, index) => {
-        const start = Math.max(0, snapBeatToUnit(note.start, quantizeUnit));
-        const end = Math.max(start + quantizeUnit, snapBeatToUnit(note.end, quantizeUnit));
+        // 원래 음은 이미 양자화(셋잇단 포함)되어 있으므로 공용 칸에만 맞춘다(셋잇단 자리를 64분음표로 옮기지 않게).
+        const start = Math.max(0, snapBeatToUnit(note.start, CONFIG.gridBeat));
+        const end = Math.max(start + CONFIG.minimumNoteBeat, snapBeatToUnit(note.end, CONFIG.gridBeat));
         return {
           id: index + 1,
           pitch: note.midi,
-          startBeat: Number(start.toFixed(6)),
-          durationBeat: Number((end - start).toFixed(6)),
+          startBeat: Number(start.toFixed(9)),
+          durationBeat: Number((end - start).toFixed(9)),
           rawStartBeat: Number(note.start.toFixed(9)),
           rawEndBeat: Number(note.end.toFixed(9)),
           sourceTrackIndex: template.sourceTrackIndex ?? source.trackIndex,
@@ -15155,17 +15196,17 @@
     };
     const timed = (note, start, end, volume) => ({
       ...note,
-      startBeat: Number(start.toFixed(6)),
-      durationBeat: Number((end - start).toFixed(6)),
-      rawStartBeat: Number(start.toFixed(6)),
-      rawEndBeat: Number(end.toFixed(6)),
+      startBeat: Number(start.toFixed(9)),
+      durationBeat: Number((end - start).toFixed(9)),
+      rawStartBeat: Number(start.toFixed(9)),
+      rawEndBeat: Number(end.toFixed(9)),
       velocity: mmlVolumeToVelocity(volume),
     });
     const shaped = notes.flatMap((note) => {
       const hit = hitOf(note.pitch, note.velocity);
       if (!hit) return [note];
       const next = nextOnset(onsets.get(metal.has(note.pitch)), note.startBeat);
-      const length = hit.len / 16; // 64분음표 칸 → 박
+      const length = hit.len / window.MabiTime.CELLS_PER_BEAT; // 공용 칸 → 박
       const result = [timed(note, note.startBeat, Math.min(note.startBeat + length, next), hit.volume)];
       const again = note.startBeat + length;
       if (hit.echo && again < next - 1e-6) result.push(timed(note, again, Math.min(again + length, next), hit.echo));
@@ -15229,11 +15270,15 @@
       if (!(pedalEnd > end)) return end;
       return Math.max(end, Math.min(pedalEnd, Math.floor(tickAfterSeconds(Number(note.startTick) || 0, maxSustainSeconds))));
     };
-    const rawNotes = sourceNotes.map((note) => {
+    const importSpans = quantizeEditorMidiSpans(sourceNotes, quantizeDivision,
+      (note) => Math.max(0, Number(note.startTick) || 0) / division,
+      (note) => Math.max((Number(note.startTick) || 0) + 1, pedalEndOf(note)) / division,
+      (note) => `${note.trackIndex ?? 0}|${note.channel ?? 0}`);
+    const rawNotes = sourceNotes.map((note, noteIndex) => {
       const rawStartBeat = Math.max(0, Number(note.startTick) || 0) / division;
       const rawEndBeat = Math.max((Number(note.startTick) || 0) + 1, pedalEndOf(note)) / division;
-      const startBeat = Math.max(0, snapBeatToUnit(rawStartBeat, quantizeUnit));
-      const endBeat = Math.max(startBeat + quantizeUnit, snapBeatToUnit(rawEndBeat, quantizeUnit));
+      const startBeat = Math.max(0, importSpans[noteIndex].startBeat);
+      const endBeat = Math.max(startBeat + CONFIG.minimumNoteBeat, importSpans[noteIndex].endBeat);
       const trackIndex = Math.max(0, Number(note.trackIndex) || 0);
       const trackName = String(note.trackName || note.instrumentMetaName || `Track ${trackIndex + 1}`);
       const port = clamp(Math.round(Number(note.port) || 0), 0, 127);
@@ -15260,8 +15305,8 @@
         pitch: clamp(Math.round(Number(note.midi ?? note.pitch) || 60), 0, 127),
         rawStartBeat: Number(rawStartBeat.toFixed(9)),
         rawEndBeat: Number(rawEndBeat.toFixed(9)),
-        startBeat: Number(startBeat.toFixed(6)),
-        durationBeat: Number((endBeat - startBeat).toFixed(6)),
+        startBeat: Number(startBeat.toFixed(9)),
+        durationBeat: Number((endBeat - startBeat).toFixed(9)),
         velocity: clamp(Math.round(Number(note.effectiveVelocity ?? note.velocity) || 64), 1, 127),
         // 벤드로 나뉜 뒤 조각 · 레가토 · 포르타멘토는 앞 음과 슬러
         ...(usePerformance && !isDrums && (note.bendLink || note.legato) ? { slur: true } : {}),
@@ -15284,13 +15329,16 @@
     const instruments = new Map();
     for (const note of rawNotes) {
       const isDrums = note.channel === 9;
-      const key = isDrums ? "drums" : `bank-${note.bank}-program-${note.program}`;
+      // 드럼은 북 · 금속 · 미분류 세 그룹으로 나눈다(Player와 같은 공용 규칙 MabiMidi.drumGroupOf).
+      const drumGroup = isDrums ? getEditorDrumGroup(note.pitch) : null;
+      const key = isDrums ? `drums-${drumGroup.key}` : `bank-${note.bank}-program-${note.program}`;
       let instrument = instruments.get(key);
       if (!instrument) {
-        const programName = isDrums ? "Drums" : (GM_PROGRAM_NAMES[note.program] || `Program ${note.program + 1}`);
+        const programName = isDrums ? drumGroup.name : (GM_PROGRAM_NAMES[note.program] || `Program ${note.program + 1}`);
         instrument = {
           key,
-          id: `midi-instrument-${isDrums ? "drums" : `${note.bank}-${note.program}`}`,
+          ...(isDrums ? { drumKind: drumGroup.key } : {}),
+          id: `midi-instrument-${isDrums ? `drums-${drumGroup.key}` : `${note.bank}-${note.program}`}`,
           name: programName,
           trackName: "",
           trackIndex: note.trackIndex,
@@ -15325,7 +15373,7 @@
       .map((instrument, index) => {
         const merged = mergeMidiInstrumentNotes(instrument.rawNotes, { reevaluateVelocity: sourceType !== "audio-ai" });
         mergedDuplicateCount += instrument.rawNotes.length - merged.length;
-        const notes = options.drumStyle === "mabi" && instrument.key === "drums" ? applyMabiDrumStyle(merged) : merged;
+        const notes = options.drumStyle === "mabi" && instrument.drumKind ? applyMabiDrumStyle(merged) : merged;
         const sourceTracks = Array.from(instrument.sourceTracks);
         const sourceTrackIndices = Array.from(instrument.sourceTrackIndices).sort((left, right) => left - right);
         const ports = Array.from(instrument.ports).sort((left, right) => left - right);
@@ -15333,6 +15381,7 @@
         return {
           id: `${instrument.id}-${index + 1}`,
           name: instrument.programName,
+          ...(instrument.drumKind ? { drumKind: instrument.drumKind } : {}),
           trackName: sourceTracks.join(", "),
           sourceTracks,
           sourceTrackIndices,
@@ -15377,7 +15426,7 @@
     const tempoByBeat = new Map();
     const parsedTempos = parser.normalizeTempoEvents?.(midi.tempoEvents) || midi.tempoEvents || [];
     for (const tempo of parsedTempos) {
-      const beat = Number(Math.max(0, snapBeatToUnit((Number(tempo.tick) || 0) / division, quantizeUnit)).toFixed(6));
+      const beat = Number(Math.max(0, snapBeatToUnit((Number(tempo.tick) || 0) / division, quantizeUnit)).toFixed(9));
       const bpm = clamp(Math.round(Number(tempo.bpm) || 120), CONFIG.minTempo, CONFIG.maxTempo);
       tempoByBeat.set(beat, bpm);
     }
@@ -15397,10 +15446,10 @@
       division,
       trackCount: midi.trackCount,
       trackNames: (midi.trackMeta || []).map((meta) => String(meta?.trackName || "")),
-      durationBeats: Number(snapBeatToUnit(durationBeats, quantizeUnit, "ceil").toFixed(6)),
+      durationBeats: Number(snapBeatToUnit(durationBeats, quantizeUnit, "ceil").toFixed(9)),
       tempoEvents: normalizedTempoEvents,
       timeSignatures: (midi.timeSignatures || []).map((signature) => ({
-        beat: Number(Math.max(0, (Number(signature.tick) || 0) / division).toFixed(6)),
+        beat: Number(Math.max(0, (Number(signature.tick) || 0) / division).toFixed(9)),
         numerator: signature.numerator,
         denominator: signature.denominator,
       })),
@@ -15411,7 +15460,41 @@
       message: i18nText("midi.import_read_summary", [groups.length, totalNotes, quantizeDivision]) + (mergedDuplicateCount ? i18nText("midi.import_merged_duplicates", [mergedDuplicateCount]) : ""),
       parserWarnings: [...(midi.warnings || [])],
       containerMetadata: { ...(midi.metadata || {}) },
+      // 파일에 실제로 있는 연주 효과 기록(Player와 같은 공용 판정): 불러오기 창의 슬러 · 에코 · 코러스 선택은 이것이 있을 때만 쓸 수 있다.
+      features: getMidiFileEffectFeatures(arrayBuffer),
     };
+  }
+
+  // bend: 피치벤드 · 포르타멘토 · 모노 모드 · 레가토 페달, reverb: 리버브(CC91)가 기본값 40 초과, chorus: 코러스(CC93) > 0. 드럼은 보지 않는다.
+  function getMidiFileEffectFeatures(arrayBuffer) {
+    try {
+      const features = window.MabiMidi?.analyzeMidi?.(new Uint8Array(arrayBuffer), "MIDI")?.features;
+      if (features) return { bend: Boolean(features.bend), reverb: Boolean(features.reverb), chorus: Boolean(features.chorus) };
+    } catch (_) {}
+    return null;
+  }
+
+  // 불러오기 창: 파일에 기록이 없는 연주 효과는 보이되 고를 수 없게 한다(없는 효과를 만들어 넣지 않는다).
+  const MIDI_IMPORT_EFFECT_CONTROLS = [
+    { name: "midiImportPerformance", feature: "bend", missingKey: "import.performance_missing" },
+    { name: "midiImportEcho", feature: "reverb", missingKey: "import.effect_echo_missing" },
+    { name: "midiImportChorus", feature: "chorus", missingKey: "import.effect_chorus_missing" },
+  ];
+  function syncMidiImportEffectAvailability() {
+    const mi = state.midiImport;
+    const features = mi.kind === "midi" && mi.preview ? mi.preview.features : null;
+    for (const control of MIDI_IMPORT_EFFECT_CONTROLS) {
+      const inputs = [...document.querySelectorAll(`input[type="radio"][name="${control.name}"]`)];
+      const group = inputs[0]?.closest(".midi-import-radio-group");
+      const missing = Boolean(features) && !features[control.feature];
+      inputs.forEach((input) => { input.disabled = missing; });
+      if (group) {
+        group.classList.toggle("is-unavailable", missing);
+        group.setAttribute("aria-disabled", missing ? "true" : "false");
+        if (missing) group.title = i18nText(control.missingKey);
+        else group.removeAttribute("title");
+      }
+    }
   }
 
   function getImportSourceInfo(file) {
@@ -15528,7 +15611,7 @@
       ...selectedParsed,
       tempos: globalTempos,
       explicitTempoCount: Number(fullParsed?.explicitTempoCount) || 0,
-      endBeat: Number(selectedEndBeat.toFixed(6)),
+      endBeat: Number(selectedEndBeat.toFixed(9)),
     };
   }
 
@@ -15756,6 +15839,15 @@
     setCheckedRadioValue("midiImportQuantize", Number(value) === 32 ? 32 : 64);
   }
 
+  // 노트 분배기의 분포를 들여다볼 간격: "auto"(곡에서 고름) 또는 "16" · "32" · "64"(고정). 노트 위치는 양자화를 따른다.
+  function normalizeArrangeWindowValue(value) {
+    const n = Number(value);
+    return n === 16 || n === 32 || n === 64 ? String(n) : "auto";
+  }
+  function getMidiImportArrangeWindow() {
+    return normalizeArrangeWindowValue(getCheckedRadioValue("midiImportArrangeWindow"));
+  }
+
   // 0 = 겹침 무시 안 함, 64/32 = 해당 박 이하의 짧은 겹침은 이어 붙인 것으로 취급
   function getMidiImportOverlapMode() {
     const value = Number(getCheckedRadioValue("midiImportOverlap"));
@@ -15819,6 +15911,7 @@
     };
     return {
       quantize: Number(src.quantize) === 32 ? 32 : 64,
+      arrangeWindow: normalizeArrangeWindowValue(src.arrangeWindow),
       overlap: [0, 32, 64].includes(Number(src.overlap)) ? Number(src.overlap) : d.overlap,
       limitOn: src.limitOn === true,
       limitCount: clamp(Math.round(Number(src.limitCount) || d.limitCount), 1, 16),
@@ -15849,6 +15942,7 @@
   function readImportOptionsFromControls() {
     return normalizeImportOptions({
       quantize: getMidiImportQuantizeDivision(),
+      arrangeWindow: getMidiImportArrangeWindow(),
       overlap: getMidiImportOverlapMode(),
       limitOn: Boolean(elements.midiImportLimitChannelsPerInstrument?.checked),
       limitCount: elements.midiImportChannelLimitInput?.value,
@@ -15877,6 +15971,7 @@
   function applyImportOptionsToControls(options = importOptionsCurrent) {
     const o = normalizeImportOptions(options);
     setMidiImportQuantizeDivision(o.quantize);
+    setCheckedRadioValue("midiImportArrangeWindow", o.arrangeWindow);
     setMidiImportOverlapMode(o.overlap);
     setCheckedRadioValue("midiImportDrumStyle", o.drumStyle);
     setCheckedRadioValue("midiImportPerformance", o.performance);
@@ -15940,7 +16035,7 @@
       importOptionsCurrent = { ...readImportOptionsFromControls(), colorMode: state.midiImport.colorMode };
     }
     const selector = [
-      'input[name="midiImportQuantize"]', 'input[name="midiImportOverlap"]', 'input[name="midiImportDrumStyle"]', 'input[name="midiImportPerformance"]', 'input[name="midiImportEcho"]', 'input[name="midiImportChorus"]',
+      'input[name="midiImportQuantize"]', 'input[name="midiImportArrangeWindow"]', 'input[name="midiImportOverlap"]', 'input[name="midiImportDrumStyle"]', 'input[name="midiImportPerformance"]', 'input[name="midiImportEcho"]', 'input[name="midiImportChorus"]',
       "#midiImportLimitChannelsPerInstrument", "#midiImportChannelLimitInput",
       "#w2mStateBias", "#w2mDrum", "#w2mNoteGate",
       'input[name="w2mMode"]', "#w2mPeakOnset", "#w2mPeakFrame", "#w2mPeakOffset", "#w2mPeakMin", "#w2mTempoError",
@@ -16036,7 +16131,7 @@
     return [
       importPreviewState.mode, mi.kind, mi.fileName, mi.busy ? 1 : 0, mi.colorMode,
       mi.kind === "midi" ? [...mi.selectedGroupIds].join(",") : [...mi.selectedTextIndexes].join(","),
-      getMidiImportQuantizeDivision(), getMidiImportOverlapMode(), getMidiImportChannelLimit(),
+      getMidiImportQuantizeDivision(), getMidiImportArrangeWindow(), getMidiImportOverlapMode(), getMidiImportChannelLimit(),
       getMmiGroupMode(),
     ].join("|");
   }
@@ -16275,7 +16370,7 @@
   function buildImportTempoList(events) {
     const tempos = (events || []).map((tempo, index) => ({
       id: index + 1,
-      beat: Number(Math.max(0, Number(tempo.beat) || 0).toFixed(6)),
+      beat: Number(Math.max(0, Number(tempo.beat) || 0).toFixed(9)),
       bpm: clamp(Math.round(Number(tempo.bpm) || 120), CONFIG.minTempo, CONFIG.maxTempo),
       fixed: index === 0,
     }));
@@ -16405,6 +16500,7 @@
   }
 
   function updateMidiImportDialog({ renderSelection = true } = {}) {
+    syncMidiImportEffectAvailability();
     const isMidi = state.midiImport.kind === "midi";
     const isText = state.midiImport.kind === "text";
     const textFormat = getUnifiedTextFormatLabel();
@@ -17222,7 +17318,7 @@
       id: null,
       groups,
       activeGroupId: groups[0]?.id || null,
-      durationBeats: Number(durationBeats.toFixed(6)),
+      durationBeats: Number(durationBeats.toFixed(9)),
       tempoEvents: (preview.tempoEvents || []).map((tempo) => ({ ...tempo })),
       timeSignatures: (preview.timeSignatures || []).map((signature) => ({ ...signature })),
       playbackCache: null,
@@ -17311,12 +17407,13 @@
   function quantizeMidiVoiceForEditor(notes, quantizeUnit) {
     const unit = Math.max(CONFIG.minimumNoteBeat, Number(quantizeUnit) || CONFIG.minimumNoteBeat);
     const buckets = new Map();
-    for (const note of notes || []) {
-      const rawStart = getMidiNoteRawStartBeat(note);
-      const rawEnd = getMidiNoteRawEndBeat(note);
-      const span = window.MabiNoteTiming.quantizeSpan(rawStart, rawEnd, unit);
-      const startBeat = span.start;
-      const endBeat = span.end;
+    // 일반 격자(unit)와 같은 결의 셋잇단 격자를 박마다 고른다(공용 MabiTime 규칙).
+    const division = Math.round(4 / unit) <= 16 ? 16 : Math.round(4 / unit) <= 32 ? 32 : 64;
+    const voiceNotes = Array.from(notes || []);
+    const spans = quantizeEditorMidiSpans(voiceNotes, division, getMidiNoteRawStartBeat, getMidiNoteRawEndBeat);
+    for (const [noteIndex, note] of voiceNotes.entries()) {
+      const startBeat = spans[noteIndex].startBeat;
+      const endBeat = spans[noteIndex].endBeat;
       const key = startBeat.toFixed(9);
       if (!buckets.has(key)) buckets.set(key, { startBeat, candidates: [] });
       buckets.get(key).candidates.push({ ...note, startBeat, durationBeat: endBeat - startBeat });
@@ -17330,8 +17427,8 @@
         const selected = chooseQuantizedMidiCollisionRepresentative(bucket.candidates, bucket.startBeat);
         return {
           ...selected,
-          startBeat: Number(bucket.startBeat.toFixed(6)),
-          durationBeat: Number(Math.max(unit, Number(selected.durationBeat) || unit).toFixed(6)),
+          startBeat: Number(bucket.startBeat.toFixed(9)),
+          durationBeat: Number(Math.max(unit, Number(selected.durationBeat) || unit).toFixed(9)),
         };
       });
 
@@ -17342,7 +17439,7 @@
       const next = quantized[index + 1];
       const endBeat = note.startBeat + Math.max(unit, Number(note.durationBeat) || unit);
       if (endBeat > next.startBeat + 1e-7) {
-        note.durationBeat = Number(Math.max(unit, next.startBeat - note.startBeat).toFixed(6));
+        note.durationBeat = Number(Math.max(unit, next.startBeat - note.startBeat).toFixed(9));
       }
     }
     return { notes: quantized, collisionCount };
@@ -17478,7 +17575,7 @@
     if (!isMabiSustainRuleActive()) return duration;
     const unit = CONFIG.minimumNoteBeat;
     const limit = Math.max(unit, Math.floor((getMabiSustainEndBeat(startBeat, tempos) - startBeat + 1e-7) / unit) * unit);
-    return duration > limit + 1e-7 ? Number(limit.toFixed(6)) : duration;
+    return duration > limit + 1e-7 ? Number(limit.toFixed(9)) : duration;
   }
   // 슬러로 잇지 말아야 하는가(마비노기 규칙일 때만): 묶음 첫 음 시작부터 이 음 시작까지 이미 3초에 닿았거나,
   // 이 음을 이으면 3초를 넘는데 3초 범위 안에서 울리는 부분이 이 음 길이의 50% 미만일 때
@@ -17499,7 +17596,8 @@
     const channel = Math.max(0, Math.round(Number(index) || 0)) % 15;
     return channel >= 9 ? channel + 1 : channel;
   }
-  const SHARED_ASSIGN_GRID_BEAT = 4 / 64; // 공용 코드의 격자 1칸 = 64분음표
+  const SHARED_ASSIGN_GRID_BEAT = CONFIG.gridBeat; // 공용 코드의 격자 1칸 = 공용 칸(1/48박, 64분음표 = 3칸)
+  // gridStep: 겹침 무시 폭(64분음표 개수). 공용 코드에는 칸으로 넘긴다.
   function assignEditorNotesByPlayerRules(items, channelSpecs, { gridStep = 1, ignoreSingle64thOverlap = true } = {}) {
     const assign = window.MabiMidi?.assignNotesToVoices;
     if (typeof assign !== "function") throw new Error("공용 채널 배정 모듈(midi-to-mml.js)을 불러오지 못했습니다.");
@@ -17552,7 +17650,7 @@
     window.MabiMidi.applySmartAutoToGridNotes?.(gridNotes, exportChannels, { timeSignatures: state.timeSignatures });
     const result = assign(gridNotes, exportChannels, null, {
       ignoreSingle64thOverlap,
-      ignorableOverlapGrid: Math.max(1, gridStep),
+      ignorableOverlapGrid: Math.max(1, gridStep) * Math.round(CONFIG.minimumNoteBeat / SHARED_ASSIGN_GRID_BEAT),
     });
     const voices = result.voices.map((voice) => voice
       .slice()
@@ -17565,10 +17663,10 @@
         if (restoredEnd > gridNote.endGrid) gridNote.endGrid = restoredEnd;
         const item = entry.item;
         const trimmed = gridNote.endGrid < entry.originalEndGrid;
-        const startBeat = Number((Number(item.startBeat) || 0).toFixed(6));
+        const startBeat = Number((Number(item.startBeat) || 0).toFixed(9));
         const durationBeat = trimmed
-          ? Number(Math.max(CONFIG.minimumNoteBeat, gridNote.endGrid * GRID_BEAT - startBeat).toFixed(6))
-          : Number(Math.max(CONFIG.minimumNoteBeat, Number(item.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6));
+          ? Number(Math.max(CONFIG.minimumNoteBeat, gridNote.endGrid * GRID_BEAT - startBeat).toFixed(9))
+          : Number(Math.max(CONFIG.minimumNoteBeat, Number(item.durationBeat) || CONFIG.minimumNoteBeat).toFixed(9));
         return { item, startBeat, durationBeat };
       }));
     return { voices, skipped: Number(result.skipped) || 0, overlapMerged: Number(result.overlapMerged) || 0 };
@@ -17615,8 +17713,8 @@
         return {
           id: state.nextNoteId++,
           pitch: clamp(Math.round(Number(note.pitch) || 60), CONFIG.minPitch, CONFIG.maxPitch),
-          startBeat: Number(Math.max(0, Number(note.startBeat) || 0).toFixed(6)),
-          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
+          startBeat: Number(Math.max(0, Number(note.startBeat) || 0).toFixed(9)),
+          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(9)),
           velocity: dynamics.velocity,
           volume: dynamics.volume,
         };
@@ -17628,7 +17726,7 @@
 
     state.tempos = (parsed.tempoEvents || []).map((tempo, index) => ({
       id: index + 1,
-      beat: Number(Math.max(0, Number(tempo.beat) || 0).toFixed(6)),
+      beat: Number(Math.max(0, Number(tempo.beat) || 0).toFixed(9)),
       bpm: clamp(Math.round(Number(tempo.bpm) || 120), CONFIG.minTempo, CONFIG.maxTempo),
       fixed: index === 0,
     }));
@@ -17774,7 +17872,7 @@
     if (openNew) {
       state.tempos = (parsed.tempoEvents || []).map((tempo, index) => ({
         id: index + 1,
-        beat: Number(Math.max(0, Number(tempo.beat) || 0).toFixed(6)),
+        beat: Number(Math.max(0, Number(tempo.beat) || 0).toFixed(9)),
         bpm: clamp(Math.round(Number(tempo.bpm) || 120), CONFIG.minTempo, CONFIG.maxTempo),
         fixed: index === 0,
       }));
@@ -17824,17 +17922,17 @@
         const endSeconds = beatToSecondsInTempoMap(sourceEnd, sourceMap);
         const targetStartRaw = secondsToBeatInTempoMap(startSeconds, projectMap);
         const targetEndRaw = secondsToBeatInTempoMap(endSeconds, projectMap);
-        const targetStart = Math.max(0, snapBeatToUnit(targetStartRaw, CONFIG.minimumNoteBeat));
-        const targetEnd = Math.max(targetStart + CONFIG.minimumNoteBeat, snapBeatToUnit(targetEndRaw, CONFIG.minimumNoteBeat));
+        const targetStart = Math.max(0, snapBeatToUnit(targetStartRaw, CONFIG.gridBeat));
+        const targetEnd = Math.max(targetStart + CONFIG.minimumNoteBeat, snapBeatToUnit(targetEndRaw, CONFIG.gridBeat));
         return {
           ...note,
-          startBeat: Number(targetStart.toFixed(6)),
-          durationBeat: Number((targetEnd - targetStart).toFixed(6)),
+          startBeat: Number(targetStart.toFixed(9)),
+          durationBeat: Number((targetEnd - targetStart).toFixed(9)),
         };
       }),
     }));
     const endBeat = Math.max(0, ...noteParts.flatMap((part) => part.notes.map((note) => note.startBeat + note.durationBeat)));
-    return { ...parsed, noteParts, endBeat: Number(endBeat.toFixed(6)) };
+    return { ...parsed, noteParts, endBeat: Number(endBeat.toFixed(9)) };
   }
 
   // After an import (new or added) the playhead goes back to the start and the timeline scrolls there,
@@ -17910,7 +18008,7 @@
         const sourceTempos = Array.isArray(parsed.tempos) && parsed.tempos.length ? parsed.tempos : [{ beat: 0, bpm: 120 }];
         state.tempos = sourceTempos.map((tempo, index) => ({
           id: index + 1,
-          beat: Number((Number(tempo.beat) || 0).toFixed(6)),
+          beat: Number((Number(tempo.beat) || 0).toFixed(9)),
           bpm: clamp(Math.round(Number(tempo.bpm) || 120), CONFIG.minTempo, CONFIG.maxTempo),
           fixed: index === 0,
         }));
@@ -18497,11 +18595,11 @@
       tolerance: toleranceBeat,
       getStart: (note) => note.startBeat,
       getEnd: (note) => note.startBeat + note.durationBeat,
-      setEnd: (note, end) => { note.durationBeat = Number((end - note.startBeat).toFixed(6)); },
+      setEnd: (note, end) => { note.durationBeat = Number((end - note.startBeat).toFixed(9)); },
     });
   }
 
-  function arrangeMidiGroupIntoVoices(group, { quantizeDivision, timeSignatures, overlapToleranceBeat = CONFIG.minimumNoteBeat, maxChannels = 0 } = {}) {
+  function arrangeMidiGroupIntoVoices(group, { quantizeDivision, timeSignatures, overlapToleranceBeat = CONFIG.minimumNoteBeat, maxChannels = 0, arrangeWindow = getMidiImportArrangeWindow() } = {}) {
     const arranger = window.MabiArranger;
     const notes = trimOverlapsWithinTolerance((group?.notes || []).filter((note) => Number(note.durationBeat) > 0), overlapToleranceBeat);
     if (!arranger?.arrangeSource || !notes.length) return null;
@@ -18510,14 +18608,28 @@
     const limit = Math.max(0, Math.round(Number(maxChannels) || 0));
     const channels = limit > 0 ? Math.min(naturalCount, limit) : naturalCount;
     const program = clamp(Math.round(Number(group?.program) || 0), 0, 127);
+    // 노트 위치(이미 양자화됨, 셋잇단 포함)는 공용 칸(cs · ce · cfe)으로 넘겨 정리기가 그대로 돌려주게 하고,
+    // 분포를 들여다볼 간격은 따로 정한다(자동이면 곡의 짧은 음 간격 · 흔들림을 보고 고른다).
+    const cellsPerBeat = window.MabiTime.CELLS_PER_BEAT;
+    const cellOf = (beat) => Math.round((Number(beat) || 0) * cellsPerBeat);
+    // 가변(기본): 구간마다 그 구간의 음 간격 · 흔들림으로 창을 고른다. 고정: 곡 전체에 16 · 32 · 64분 하나.
+    const fixedWindow = normalizeArrangeWindowValue(arrangeWindow);
+    const barSignature = (timeSignatures || [])[0];
+    const barCells = barSignature ? Math.max(cellsPerBeat, Math.round(window.MabiTime.CELLS_PER_WHOLE * (Number(barSignature.numerator) || 4) / (Number(barSignature.denominator) || 4))) : window.MabiTime.CELLS_PER_WHOLE;
+    const windowMap = fixedWindow === "auto"
+      ? window.MabiTime.chooseAnalysisWindowMap(notes.map((note) => ({ start: cellOf(note.startBeat), offset: 0 })), { barCells })
+      : null;
+    const windowPerBeat = windowMap ? windowMap.finest : Number(fixedWindow) / 4;
     try {
       const result = arranger.arrangeSource({
         div: division,
         notes: notes.map((note) => ({
           s: Math.round(note.startBeat * division),
           e: Math.max(Math.round(note.startBeat * division) + 1, Math.round((note.startBeat + note.durationBeat) * division)),
+          cs: cellOf(note.startBeat),
+          ce: Math.max(cellOf(note.startBeat) + 1, cellOf(note.startBeat + note.durationBeat)),
           // MABI_MAX_SUSTAIN: 판단용으로 줄였던 음의 원래 끝. 정리기가 마지막에 다음 음 시작 전까지 이 길이로 되살린다.
-          ...(Number(note.fullDurationBeat) > Number(note.durationBeat) ? { fe: Math.round((note.startBeat + Number(note.fullDurationBeat)) * division) } : {}),
+          ...(Number(note.fullDurationBeat) > Number(note.durationBeat) ? { fe: Math.round((note.startBeat + Number(note.fullDurationBeat)) * division), cfe: cellOf(note.startBeat + Number(note.fullDurationBeat)) } : {}),
           p: clamp(Math.round(Number(note.pitch) || 60), 0, 127),
           v: clamp(Math.round(Number(note.velocity) || 80), 1, 127),
           ch: 0,
@@ -18528,19 +18640,24 @@
       }, {
         players: [{ channels, inst: "auto" }],
         trust: 0.5,
-        gridPerBeat: Number(quantizeDivision) === 32 ? 8 : 16,
+        gridPerBeat: windowPerBeat,
+        ...(windowMap ? { windowMap: windowMap.sections } : {}),
       });
       const voices = result.channels
         .filter((channel) => !channel.drum && channel.notes.length)
-        .map((channel) => channel.notes.map((note) => ({
-          pitch: note.p,
-          startBeat: Number((note.s / result.div).toFixed(6)),
-          durationBeat: Number(((note.e - note.s) / result.div).toFixed(6)),
-          velocity: note.v,
-        })));
+        .map((channel) => channel.notes.map((note) => {
+          const startBeat = note.xs != null ? note.xs / cellsPerBeat : note.s / result.div;
+          const endBeat = note.xe != null ? note.xe / cellsPerBeat : note.e / result.div;
+          return {
+            pitch: note.p,
+            startBeat: Number(startBeat.toFixed(9)),
+            durationBeat: Number((endBeat - startBeat).toFixed(9)),
+            velocity: note.v,
+          };
+        }));
       if (!voices.length) return null;
       // 정리기는 선율 경로에 안 맞는 노트를 버리기도 합니다(겹치지 않는 외톨이 음도). 빈 자리가 있는 채널에는 되살려 넣습니다.
-      const gridBeat = Number(quantizeDivision) === 32 ? 1 / 8 : 1 / 16;
+      const gridBeat = 1 / (windowMap ? windowMap.coarsest : windowPerBeat);
       const keptByStart = voices.flat();
       const isKept = (note) => keptByStart.some((kept) => Math.abs(kept.startBeat - note.startBeat) <= gridBeat + 1e-6
         && ((Math.round(kept.pitch) - Math.round(note.pitch)) % 12 === 0));
@@ -18550,7 +18667,7 @@
         const end = note.startBeat + note.durationBeat;
         const slot = voices.find((voice) => voice.every((other) => other.startBeat + other.durationBeat <= start + 1e-6 || other.startBeat >= end - 1e-6));
         if (!slot) continue;
-        slot.push({ pitch: clamp(Math.round(Number(note.pitch) || 60), 0, 127), startBeat: Number(start.toFixed(6)), durationBeat: Number(note.durationBeat.toFixed(6)), velocity: clamp(Math.round(Number(note.velocity) || 80), 1, 127) });
+        slot.push({ pitch: clamp(Math.round(Number(note.pitch) || 60), 0, 127), startBeat: Number(start.toFixed(9)), durationBeat: Number(note.durationBeat.toFixed(9)), velocity: clamp(Math.round(Number(note.velocity) || 80), 1, 127) });
         slot.sort((left, right) => left.startBeat - right.startBeat);
       }
       Object.defineProperties(voices, {
@@ -18601,7 +18718,7 @@
         if (!source) return;
         const nextStart = index + 1 < sorted.length ? sorted[index + 1].startBeat : Infinity;
         const restoredEnd = Math.min(source.end, nextStart);
-        if (restoredEnd > note.startBeat + note.durationBeat + 1e-7) note.durationBeat = Number((restoredEnd - note.startBeat).toFixed(6));
+        if (restoredEnd > note.startBeat + note.durationBeat + 1e-7) note.durationBeat = Number((restoredEnd - note.startBeat).toFixed(9));
       });
     }
     return voices;
@@ -18661,8 +18778,8 @@
       return {
         id: state.nextNoteId++,
         pitch: clamp(Math.round(Number(note.pitch) || 60), CONFIG.minPitch, CONFIG.maxPitch),
-        startBeat: Number(Math.max(0, Number(note.startBeat) || 0).toFixed(6)),
-        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
+        startBeat: Number(Math.max(0, Number(note.startBeat) || 0).toFixed(9)),
+        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(9)),
         velocity: dynamics.velocity,
         volume: dynamics.volume,
       };
@@ -19786,7 +19903,7 @@
             for (let index = 0; index < voice.length; index += 1) {
               plan.updates.push({
                 note: voice[index],
-                durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(result.parsedNotes[index].durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
+                durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(result.parsedNotes[index].durationBeat) || CONFIG.minimumNoteBeat).toFixed(9)),
               });
             }
             plan.count += result.count;
@@ -19804,7 +19921,7 @@
           const nextStart = Math.max(0, Number(next.startBeat) || 0);
           const gap = nextStart - currentEnd;
           if (!(gap > 1e-7) || (Number.isFinite(threshold) && gap > threshold + 1e-7)) continue;
-          plan.updates.push({ note: current, durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, nextStart - currentStart).toFixed(6)) });
+          plan.updates.push({ note: current, durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, nextStart - currentStart).toFixed(9)) });
           plan.count += 1;
           plan.beats += gap;
           if (!result) { plan.analysisCount += 1; plan.analysisBeats += gap; }
@@ -21146,12 +21263,9 @@
   }
 
   function getMagneticSnapCaptureBeat(unit = getSnapBeat(), thresholdPixels = CONFIG.noteBoundarySnapPixels) {
-    const safeUnit = Math.max(CONFIG.minimumNoteBeat, Number(unit) || getSnapBeat());
-    const pixelBeat = thresholdPixels / Math.max(1, getQuarterWidth());
-    // Fine note/original boundaries must remain reachable even when the edit unit is
-    // coarser.  The unit-scaled capture range gives those sub-grid points a real
-    // magnetic area instead of requiring the pointer to land on the exact pixel.
-    return Math.max(pixelBeat, Math.min(safeUnit * 0.34, 0.75));
+    // 자석은 화면 거리로만 잡는다(편집 단위와 무관하게 포인터가 경계 근처 thresholdPixels 안에 왔을 때).
+    // 예전에는 편집 단위에 비례해(최대 0.75박) 큰 단위일수록 멀리서부터 끌려가 처음부터 달라붙는 느낌이 났다.
+    return thresholdPixels / Math.max(1, getQuarterWidth());
   }
 
   function findNearestBoundaryBeat(target, boundaries, maximumDistance = Infinity) {
@@ -21207,7 +21321,8 @@
     if (!Array.isArray(boundaries) || !boundaries.length) return null;
     const target = Number(rawBeat) || 0;
     const captureBeat = getMagneticSnapCaptureBeat(unit, thresholdPixels);
-    const releaseBeat = Math.max(captureBeat * 1.45, Math.min(Math.max(CONFIG.minimumNoteBeat, Number(unit) || 0) * 0.46, 1));
+    // 붙은 경계에서 떨어지는 거리도 화면 거리 기준(붙는 거리의 1.5배).
+    const releaseBeat = captureBeat * 1.5;
     const latched = Number(interaction?.[latchKey]);
 
     if (Number.isFinite(latched) && Math.abs(target - latched) <= releaseBeat + 1e-9) {
@@ -21221,7 +21336,8 @@
     // If the pointer crossed a real boundary between frames, that boundary wins over
     // whichever point happens to be nearest to the final pointer position. This is
     // what makes a short 1/16 boundary stop a coarse 1/4 drag instead of skipping it.
-    const selected = crossed ?? nearby;
+    // 지나친 경계는 포인터가 아직 그 근처(떨어지는 거리 안)에 있을 때만 잡는다. 멀리 휙 지나가면 격자를 따른다.
+    const selected = (crossed != null && Math.abs(target - crossed) <= releaseBeat) ? crossed : nearby;
 
     if (interaction) {
       interaction[lastRawKey] = target;
@@ -21293,7 +21409,7 @@
         if (blockerStart < candidateStart - 1e-7) {
           const nextDuration = candidateStart - blockerStart;
           if (nextDuration >= CONFIG.minimumNoteBeat - 1e-7) {
-            blocker.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, nextDuration).toFixed(6));
+            blocker.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, nextDuration).toFixed(9));
             blockerEnd = blockerStart + blocker.durationBeat;
             trimmed += 1;
             continue;
@@ -21394,7 +21510,7 @@
       if (Number.isFinite(nextStart) && note.startBeat + note.durationBeat > nextStart + 1e-7) {
         const available = nextStart - note.startBeat;
         if (available < CONFIG.minimumNoteBeat - 1e-7) continue;
-        note.durationBeat = Number(available.toFixed(6));
+        note.durationBeat = Number(available.toFixed(9));
       }
       output.push(note);
     }
@@ -21503,7 +21619,7 @@
 
         if (gap <= 1e-7) continue;
 
-        note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, nextStart - start).toFixed(6));
+        note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, nextStart - start).toFixed(9));
         filledBeats += gap;
         runChanged = true;
       }
@@ -23011,7 +23127,7 @@
   }
 
   function snapMidiInputBeat(beat) {
-    return Number(Math.max(0, snapBeatToUnit(beat, CONFIG.minimumNoteBeat)).toFixed(6));
+    return Number(Math.max(0, snapBeatToUnit(beat, CONFIG.gridBeat)).toFixed(9));
   }
 
   // ---- 메시지 ----
@@ -23164,7 +23280,7 @@
         // 막 시작한 음은 높이만 바꿉니다(올려 친 음).
         open.note.pitch = pitch;
       } else {
-        open.note.durationBeat = Number((beat - open.note.startBeat).toFixed(6));
+        open.note.durationBeat = Number((beat - open.note.startBeat).toFixed(9));
         const piece = { ...open.note, id: state.nextNoteId++, pitch, startBeat: beat, durationBeat: CONFIG.minimumNoteBeat, slur: true };
         let index = channel.notes.length;
         while (index > 0 && channel.notes[index - 1].startBeat > beat) index -= 1;
@@ -23265,7 +23381,7 @@
     if (slur && last && !mono) {
       const lastOpenKey = [...midiInputRuntime.openNotes.entries()].find(([, open]) => open.note === last.note)?.[0];
       if (lastOpenKey) finishMidiInputNote(lastOpenKey, timeStamp, { cut: true });
-      else if (lastEnd > startBeat) last.note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, startBeat - last.note.startBeat).toFixed(6));
+      else if (lastEnd > startBeat) last.note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, startBeat - last.note.startBeat).toFixed(9));
     }
     // 시간순 위치에 넣습니다(이어 기록하면 뒤쪽에 기존 노트가 있을 수 있음).
     let index = channel.notes.length;
@@ -23313,7 +23429,7 @@
       const capBeat = snapMidiInputBeat(secondsToBeatInTempoMap(open.startSeconds + maxSeconds, midiInputRuntime.tempoMap));
       endBeat = Math.min(endBeat, Math.max(keyUpBeat, capBeat));
     }
-    open.note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, endBeat - open.note.startBeat).toFixed(6));
+    open.note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, endBeat - open.note.startBeat).toFixed(9));
     const channel = getChannelById(open.channelId);
     if (channel) touchMidiInputChannel(channel);
   }
@@ -23472,7 +23588,7 @@
     const snapped = snapMidiInputBeat(beat);
     const touched = new Set();
     for (const open of midiInputRuntime.openNotes.values()) {
-      open.note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, snapped - open.note.startBeat).toFixed(6));
+      open.note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, snapped - open.note.startBeat).toFixed(9));
       touched.add(String(open.channelId));
     }
     for (const id of touched) state.channelNoteRuntime.delete(id);
@@ -25436,8 +25552,8 @@
         const durationBeat = Math.max(CONFIG.minimumNoteBeat, Number(raw.durationBeat) || CONFIG.minimumNoteBeat);
         pool.push({
           pitch: clamp(Math.round(Number(raw.pitch) || 60), CONFIG.minPitch, CONFIG.maxPitch),
-          startBeat: Number(startBeat.toFixed(6)),
-          durationBeat: Number(durationBeat.toFixed(6)),
+          startBeat: Number(startBeat.toFixed(9)),
+          durationBeat: Number(durationBeat.toFixed(9)),
           velocity: dynamics.velocity,
           volume: dynamics.volume,
           sourceIndex,
@@ -25469,7 +25585,7 @@
       const key = candidate?._mergeCandidateKey;
       if (!key) continue;
       candidateByKey.set(key, candidate);
-      const startKey = Number(candidate.startBeat || 0).toFixed(6);
+      const startKey = Number(candidate.startBeat || 0).toFixed(9);
       if (!candidatesByStartKey.has(startKey)) candidatesByStartKey.set(startKey, []);
       candidatesByStartKey.get(startKey).push(candidate);
       if (!excludeIds.has(String(candidate.sourceChannelId ?? ""))) continue;
@@ -25486,7 +25602,7 @@
     const overlapsReference = (candidate) => {
       const pitchStarts = excludeReferenceStartKeysByPitch.get(Number(candidate.pitch));
       if (!pitchStarts?.size) return false;
-      return pitchStarts.has(Number(candidate.startBeat || 0).toFixed(6));
+      return pitchStarts.has(Number(candidate.startBeat || 0).toFixed(9));
     };
 
     for (const candidate of pool || []) {
@@ -25601,12 +25717,12 @@
     // another selected note that starts at the same beat keeps the target note out.
     // A later note may overlap the target's middle/tail and must not suppress it.
     const selectedExternalStartKeys = new Set(
-      selectedExternal.map((note) => Number(note.startBeat || 0).toFixed(6)),
+      selectedExternal.map((note) => Number(note.startBeat || 0).toFixed(9)),
     );
 
     for (const note of pool || []) {
       if (String(note.sourceChannelId) !== targetId || selected.has(note._mergeCandidateKey)) continue;
-      const startKey = Number(note.startBeat || 0).toFixed(6);
+      const startKey = Number(note.startBeat || 0).toFixed(9);
       if (!selectedExternalStartKeys.has(startKey)) selected.add(note._mergeCandidateKey);
     }
     return selected;
@@ -25645,8 +25761,8 @@
         _mergeSourceChannelId: candidate.sourceChannelId,
         _mergeSourceNoteId: candidate.sourceNoteId,
         pitch: candidate.pitch,
-        startBeat: Number(candidate.startBeat.toFixed(6)),
-        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, durationBeat).toFixed(6)),
+        startBeat: Number(candidate.startBeat.toFixed(9)),
+        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, durationBeat).toFixed(9)),
       });
     }
     return output;
@@ -25697,7 +25813,7 @@
       const plan = getMergePlan(id);
       const drop = [];
       for (const note of plan.notes) {
-        const k = `${Number(note.startBeat).toFixed(6)}:${note.pitch}`;
+        const k = `${Number(note.startBeat).toFixed(9)}:${note.pitch}`;
         if (used.has(k)) drop.push(note._mergeCandidateKey);
         else used.add(k);
       }
@@ -26120,8 +26236,8 @@
         .map((note) => ({
           id: state.nextNoteId++,
           pitch: note.pitch,
-          startBeat: Number(note.startBeat.toFixed(6)),
-          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, note.durationBeat).toFixed(6)),
+          startBeat: Number(note.startBeat.toFixed(9)),
+          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, note.durationBeat).toFixed(9)),
           velocity: note.velocity,
           volume: note.volume,
         }))
@@ -26217,7 +26333,7 @@
     if (selected.has(candidateKey)) {
       selected.delete(candidateKey);
     } else {
-      const sameStart = runtime.candidatesByStartKey.get(Number(candidate.startBeat || 0).toFixed(6)) || [];
+      const sameStart = runtime.candidatesByStartKey.get(Number(candidate.startBeat || 0).toFixed(9)) || [];
       for (const other of sameStart) {
         if (other._mergeCandidateKey !== candidateKey) selected.delete(other._mergeCandidateKey);
       }
@@ -26628,8 +26744,8 @@
         const pitch = clamp(Math.round(Number(raw.pitch) || 60), CONFIG.minPitch, CONFIG.maxPitch);
         const candidate = {
           pitch,
-          startBeat: Number(startBeat.toFixed(6)),
-          durationBeat: Number(durationBeat.toFixed(6)),
+          startBeat: Number(startBeat.toFixed(9)),
+          durationBeat: Number(durationBeat.toFixed(9)),
           velocity: dynamics.velocity,
           volume: dynamics.volume,
           sourceIndex,
@@ -27464,18 +27580,9 @@
     const unit = getSnapBeat();
     // 클릭한 칸(격자 한 칸)에서 시작합니다. 반올림하면 칸의 오른쪽 절반을 눌렀을 때 다음 칸에 만들어집니다.
     const startBeat = clamp(snapBeatToUnit(pointBeat, unit, "floor"), 0, getTotalBeats() - CONFIG.minimumNoteBeat);
-    const directionalBoundaries = buildDirectionalNoteBoundarySnapPoints(
-      getActiveChannel(),
-      startBeat,
-      startBeat,
-    );
-    // A coarse edit unit must not immediately cover a finer following gap. Only the
-    // LEADING edge of a following note is eligible; a preceding note contributes only
-    // its TRAILING edge when dragging left.
-    const nextBoundary = directionalBoundaries.followingStarts.find((beat) => beat > startBeat + 1e-7);
-    const initialEndBeat = nextBoundary != null && nextBoundary < startBeat + unit - 1e-7
-      ? nextBoundary
-      : Math.min(getTotalBeats(), startBeat + unit);
+    // 새 노트 그리기: 누르면 편집 단위 길이 그대로 잡고, 끌면 편집 단위 격자로만 늘이거나 줄인다(겹치는 음은 놓을 때 덮어쓴다).
+    // 이웃 음 경계에 붙는 자석은 쓰지 않는다. 자석은 이미 놓인 노트의 길이 조절과 노트 이동에서만 쓴다.
+    const initialEndBeat = Math.min(getTotalBeats(), startBeat + unit);
     const initialDurationBeat = Math.max(CONFIG.minimumNoteBeat, initialEndBeat - startBeat);
     clearNoteSelection();
     state.interaction = {
@@ -27493,11 +27600,6 @@
       startX: point.x,
       startY: point.y,
       dragStarted: false,
-      magnetPrecedingEnds: directionalBoundaries.precedingEnds,
-      magnetFollowingStarts: directionalBoundaries.followingStarts,
-      magnetEdgeDirection: 0,
-      magnetLastRawBeat: startBeat,
-      magnetLatchedBeat: null,
     };
     previewEditorPitch(state.interaction.lastPreviewPitch, { holdVisual: true, volume: getActiveNewNoteVolume() });
     trySetPointerCapture(elements.rollCanvas, event.pointerId);
@@ -28112,6 +28214,91 @@
     event.preventDefault();
   }
 
+  // ---- 셋잇단 편집 보정: 노트를 옮기거나 길이를 바꿀 때 MML로 쓸 수 없는 틈 · 길이가 생기지 않게 한다 ----
+  // MML은 64분음표(3칸)가 가장 짧은 토큰이라, 같은 채널에서 일반 박과 셋잇단이 만나면 1 · 2 · 5칸(1/48박 단위)의
+  // 쉼표나 음 길이가 생길 수 있고 이것은 어떤 길이 조합으로도 쓸 수 없다(공용 MabiTime.isWritableCells).
+  // 그런 자리가 생기면 편집 중인 노트를 가장 가까운 "쓸 수 있는" 자리로 1~5칸만 옮긴다(닿게 붙이는 것 포함).
+  // 겹치는 노트(화음)는 이웃으로 보지 않는다. 겹침은 내보낼 때 하위 채널로 나뉜다.
+  const EDIT_WRITABLE_SHIFTS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5];
+  function getWritableEditContext(editedNotes, channel) {
+    const edited = new Set(editedNotes);
+    const others = (channel?.notes || []).filter((note) => !edited.has(note) && !editedNotes.some((item) => item.id != null && item.id === note.id));
+    const cellOf = (beat) => Math.round((Number(beat) || 0) / CONFIG.gridBeat);
+    const spans = others.map((note) => ({ start: cellOf(note.startBeat), end: cellOf(Number(note.startBeat) + Number(note.durationBeat)) }));
+    return { spans, cellOf };
+  }
+  function isWritableEditPlacement(startCell, endCell, spans) {
+    const T = window.MabiTime;
+    if (startCell < 0 || !T.isWritableNoteCells(endCell - startCell)) return false;
+    // 앞 이웃: 이 음 시작 전에 끝나는 음 가운데 가장 늦게 끝나는 것(없으면 곡 처음). 뒤 이웃: 이 음 끝 뒤에 시작하는 가장 이른 음.
+    let prevEnd = 0;
+    let nextStart = Infinity;
+    for (const span of spans) {
+      if (span.end <= startCell && span.end > prevEnd) prevEnd = span.end;
+      if (span.start >= endCell && span.start < nextStart) nextStart = span.start;
+    }
+    if (!T.isWritableCells(startCell - prevEnd)) return false;
+    if (Number.isFinite(nextStart) && !T.isWritableCells(nextStart - endCell)) return false;
+    return true;
+  }
+  // mode: "move"(시작 · 끝을 함께), "end"(끝만), "start"(시작만). notes: 편집 중인 노트(같은 채널).
+  function adjustEditedNotesForWritability(notes, channel, mode) {
+    const list = (notes || []).filter(Boolean);
+    if (!list.length || !channel) return 0;
+    const { spans, cellOf } = getWritableEditContext(list, channel);
+    const placements = list.map((note) => ({ note, start: cellOf(note.startBeat), end: cellOf(Number(note.startBeat) + Number(note.durationBeat)) }));
+    const fits = (shift) => placements.every((item) => {
+      const start = mode === "end" ? item.start : item.start + shift;
+      const end = mode === "start" ? item.end : item.end + shift;
+      return end > start && isWritableEditPlacement(start, end, spans);
+    });
+    if (fits(0)) return 0;
+    const shift = EDIT_WRITABLE_SHIFTS.find((value) => value !== 0 && fits(value));
+    if (shift == null) return 0;
+    for (const item of placements) {
+      const start = mode === "end" ? item.start : item.start + shift;
+      const end = mode === "start" ? item.end : item.end + shift;
+      item.note.startBeat = Number((start * CONFIG.gridBeat).toFixed(9));
+      item.note.durationBeat = Number(((end - start) * CONFIG.gridBeat).toFixed(9));
+    }
+    return shift;
+  }
+  function applyWritableEditCorrection(interaction) {
+    if (!interaction) return;
+    if (interaction.type === "move-selection" && !interaction.verticalOnly) {
+      const byChannel = new Map();
+      for (const original of interaction.originals || []) {
+        const channel = getNoteEditChannelOfNote(original.note);
+        if (!channel) continue;
+        if (!byChannel.has(channel)) byChannel.set(channel, []);
+        byChannel.get(channel).push(original.note);
+      }
+      // 같이 옮기는 노트는 같은 만큼만 옮긴다: 첫 채널에서 고른 보정을 모든 채널에 똑같이 준다.
+      let shift = null;
+      for (const [channel, notes] of byChannel) {
+        if (shift == null) shift = adjustEditedNotesForWritability(notes, channel, "move");
+        else if (shift) for (const note of notes) note.startBeat = Number((note.startBeat + shift * CONFIG.gridBeat).toFixed(9));
+      }
+      if (shift) interaction.lastValidDeltaBeat = Number(((interaction.lastValidDeltaBeat || 0) + shift * CONFIG.gridBeat).toFixed(9));
+    } else if (interaction.type === "resize-note") {
+      const mode = interaction.edge === "left" ? "start" : "end";
+      if (interaction.multiResize && Array.isArray(interaction.resizeOriginals)) {
+        const byChannel = new Map();
+        for (const original of interaction.resizeOriginals) {
+          const channel = getNoteEditChannelOfNote(original.note);
+          if (!channel) continue;
+          if (!byChannel.has(channel)) byChannel.set(channel, []);
+          byChannel.get(channel).push(original.note);
+        }
+        for (const [channel, notes] of byChannel) adjustEditedNotesForWritability(notes, channel, mode);
+      } else if (interaction.note) {
+        adjustEditedNotesForWritability([interaction.note], getNoteEditChannelOfNote(interaction.note), mode);
+        interaction.lastValidStartBeat = interaction.note.startBeat;
+        interaction.lastValidDurationBeat = interaction.note.durationBeat;
+      }
+    }
+  }
+
   function updateRollInteractionAtPoint(point, event = null) {
     if (isChannelMergeModeActive()) {
       elements.rollCanvas.style.cursor = "pointer";
@@ -28161,46 +28348,12 @@
       const unit = getSnapBeat();
       const rawCurrentBeat = xToBeat(point.x);
       const anchorBeat = state.interaction.anchorBeat;
-      const edgeDirection = rawCurrentBeat >= anchorBeat ? 1 : -1;
-      if (state.interaction.magnetEdgeDirection !== edgeDirection) {
-        state.interaction.magnetEdgeDirection = edgeDirection;
-        state.interaction.magnetLatchedBeat = null;
-        state.interaction.magnetLastRawBeat = anchorBeat;
-      }
-      const directionalBoundaries = edgeDirection > 0
-        ? state.interaction.magnetFollowingStarts
-        : state.interaction.magnetPrecedingEnds;
-      const magneticBeat = resolveMagneticBoundaryBeat(
-        rawCurrentBeat,
-        directionalBoundaries,
-        state.interaction,
-        { unit },
-      );
-      let start;
-      let end;
-      const useMagneticEdge = state.interaction.dragStarted && magneticBeat != null;
-      if (useMagneticEdge && rawCurrentBeat >= anchorBeat && magneticBeat > anchorBeat + 1e-7) {
-        // A note boundary may be finer than the current edit unit. When the pointer
-        // catches it, use that exact boundary as the dragged right edge.
-        start = anchorBeat;
-        end = clamp(magneticBeat, anchorBeat + CONFIG.minimumNoteBeat, getTotalBeats());
-      } else if (useMagneticEdge && rawCurrentBeat < anchorBeat && magneticBeat < anchorBeat - 1e-7) {
-        // Dragging left can catch only the trailing edge of a preceding note. Keep
-        // the click-created right edge intact so a finer following gap is preserved.
-        start = clamp(magneticBeat, 0, state.interaction.initialEndBeat - CONFIG.minimumNoteBeat);
-        end = state.interaction.initialEndBeat;
-      } else {
-        const currentBeat = clamp(snapBeatToUnit(rawCurrentBeat, unit, "floor"), 0, getTotalBeats() - unit);
-        start = Math.min(anchorBeat, currentBeat);
-        end = Math.min(
-          getTotalBeats(),
-          Math.max(anchorBeat + unit, currentBeat + unit),
-        );
-      }
-      state.interaction.draft.startBeat = Number(start.toFixed(6));
-      state.interaction.draft.durationBeat = Number(
-        Math.max(useMagneticEdge ? CONFIG.minimumNoteBeat : unit, end - start).toFixed(6),
-      );
+      // 편집 단위 격자만 따른다(자석 없음). 누른 칸과 지금 포인터가 있는 칸을 모두 덮는다.
+      const currentBeat = clamp(snapBeatToUnit(rawCurrentBeat, unit, "floor"), 0, getTotalBeats() - unit);
+      const start = Math.min(anchorBeat, currentBeat);
+      const end = Math.min(getTotalBeats(), Math.max(anchorBeat + unit, currentBeat + unit));
+      state.interaction.draft.startBeat = Number(start.toFixed(9));
+      state.interaction.draft.durationBeat = Number(Math.max(unit, end - start).toFixed(9));
       const nextPitch = yToPitch(point.y);
       state.interaction.draft.pitch = nextPitch;
       if (nextPitch !== state.interaction.lastPreviewPitch) {
@@ -28289,8 +28442,8 @@
             CONFIG.minimumNoteBeat,
             nextEndBeat - nextStartBeat,
           );
-          original.note.startBeat = Number(nextStartBeat.toFixed(6));
-          original.note.durationBeat = Number(nextDurationBeat.toFixed(6));
+          original.note.startBeat = Number(nextStartBeat.toFixed(9));
+          original.note.durationBeat = Number(nextDurationBeat.toFixed(9));
           groupChanged = groupChanged
             || Math.abs(original.note.startBeat - original.startBeat) > 1e-7
             || Math.abs(original.note.durationBeat - original.durationBeat) > 1e-7;
@@ -28332,8 +28485,8 @@
         }
         const candidate = {
           ...interaction.note,
-          startBeat: Number(candidateStartBeat.toFixed(6)),
-          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, candidateDurationBeat).toFixed(6)),
+          startBeat: Number(candidateStartBeat.toFixed(9)),
+          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, candidateDurationBeat).toFixed(9)),
         };
         interaction.note.startBeat = candidate.startBeat;
         interaction.note.durationBeat = candidate.durationBeat;
@@ -28385,7 +28538,7 @@
 
       const candidates = interaction.originals.map((original) => ({
         ...original.note,
-        startBeat: Number((original.startBeat + deltaBeat).toFixed(6)),
+        startBeat: Number((original.startBeat + deltaBeat).toFixed(9)),
         durationBeat: original.durationBeat,
         pitch: original.pitch + pitchDelta,
       }));
@@ -28410,6 +28563,10 @@
       elements.rollCanvas.style.cursor = "grabbing";
     }
 
+    // 새로 그리는 노트는 보정하지 않는다(누른 칸 · 단위 길이 그대로). 쓸 수 없는 틈이 남으면 MML로 쓸 때 길이 쓰기가 맞춘다.
+    if (state.interaction && ["move-selection", "resize-note"].includes(state.interaction.type) && (state.interaction.dragStarted || state.interaction.moved)) {
+      applyWritableEditCorrection(state.interaction);
+    }
     if (isNoteEditModeActive() && state.interaction?.moved && ["move-selection", "resize-note"].includes(state.interaction.type)) {
       rebuildNoteEditPreview({ draw: false });
     }
@@ -28472,8 +28629,8 @@
       const note = {
         id: state.nextNoteId++,
         pitch: draft.pitch,
-        startBeat: Number(draft.startBeat.toFixed(6)),
-        durationBeat: Number(draft.durationBeat.toFixed(6)),
+        startBeat: Number(draft.startBeat.toFixed(9)),
+        durationBeat: Number(draft.durationBeat.toFixed(9)),
         velocity: mmlVolumeToVelocity(defaultVolume),
         volume: defaultVolume,
       };
@@ -28807,15 +28964,19 @@
   function quantizeMmlPartNotes(notes, denominator) {
     const unit = getMmlQuantizeUnit(denominator);
     const byStart = new Map();
-    for (const raw of notes || []) {
-      const startBeat = Math.max(0, snapBeatToUnit(Number(raw.startBeat) || 0, unit));
-      const rawEnd = Math.max(Number(raw.startBeat) || 0, (Number(raw.startBeat) || 0) + Math.max(0, Number(raw.durationBeat) || 0));
-      const endBeat = Math.max(startBeat + unit, snapBeatToUnit(rawEnd, unit));
+    // MML의 셋잇단(L3 · 6 · 12 · 24 · 48) 자리는 셋잇단 격자로 그대로 둔다(공용 MabiTime 규칙, 정확한 파일로 본다).
+    const sourceNotes = Array.from(notes || []);
+    const spans = quantizeEditorMidiSpans(sourceNotes, Math.round(4 / unit) <= 32 ? 32 : 64,
+      (raw) => Math.max(0, Number(raw.startBeat) || 0),
+      (raw) => Math.max(Number(raw.startBeat) || 0, (Number(raw.startBeat) || 0) + Math.max(0, Number(raw.durationBeat) || 0)));
+    for (const [rawIndex, raw] of sourceNotes.entries()) {
+      const startBeat = Math.max(0, spans[rawIndex].startBeat);
+      const endBeat = Math.max(startBeat + CONFIG.minimumNoteBeat, spans[rawIndex].endBeat);
       const dynamics = normalizeNoteDynamics(raw, 8);
       const note = {
         pitch: clamp(Math.round(Number(raw.pitch) || 60), CONFIG.minPitch, CONFIG.maxPitch),
-        startBeat: Number(startBeat.toFixed(6)),
-        durationBeat: Number((endBeat - startBeat).toFixed(6)),
+        startBeat: Number(startBeat.toFixed(9)),
+        durationBeat: Number((endBeat - startBeat).toFixed(9)),
         velocity: dynamics.velocity,
         volume: dynamics.volume,
         ...(raw.slur ? { slur: true } : {}),
@@ -28840,8 +29001,8 @@
       if (Number.isFinite(nextStart) && endBeat > nextStart + 1e-7) {
         endBeat = nextStart;
       }
-      if (endBeat - note.startBeat < unit - 1e-7) continue;
-      note.durationBeat = Number((endBeat - note.startBeat).toFixed(6));
+      if (endBeat - note.startBeat < Math.min(unit, CONFIG.minimumNoteBeat) - 1e-7) continue;
+      note.durationBeat = Number((endBeat - note.startBeat).toFixed(9));
       output.push(note);
     }
     return output;
@@ -28865,7 +29026,7 @@
         || (event.partIndex === existing.partIndex && event.order > existing.order)
       ) {
         byBeat.set(key, {
-          beat: Number(beat.toFixed(6)),
+          beat: Number(beat.toFixed(9)),
           bpm: clamp(Math.round(Number(event.bpm) || 120), CONFIG.minTempo, CONFIG.maxTempo),
           partIndex: event.partIndex,
           order: event.order,
@@ -29419,17 +29580,21 @@
 
   const MML_PITCH_NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
 
+  // 박 길이 → MML 길이 토큰(공용 MabiTime: 온음표 192칸, 셋잇단 3 · 6 · 12 · 24 · 48 포함).
+  // 채널 하나를 쓰는 동안(withMmlLengthWriter)은 쓸 수 없는 칸 수(1 · 2 · 5칸)를 가장 가까운 길이로 쓰고 차이를 다음 길이로 넘긴다.
+  let activeMmlLengthWriter = null;
   function beatLengthToMmlTokens(beatLength, symbol = "r") {
-    let units = Math.max(0, Math.round((Number(beatLength) || 0) / CONFIG.minimumNoteBeat));
-    const values = [64, 32, 16, 8, 4, 2, 1];
-    const tokens = [];
-    for (const value of values) {
-      while (units >= value) {
-        tokens.push(`${symbol}${64 / value}`);
-        units -= value;
-      }
-    }
-    return tokens;
+    const cells = Math.max(0, Math.round((Number(beatLength) || 0) / CONFIG.gridBeat));
+    const isRest = symbol === "r";
+    const lengths = activeMmlLengthWriter
+      ? activeMmlLengthWriter.take(cells, { note: !isRest }).tokens
+      : (window.MabiTime.lengthTokens(window.MabiTime.nearestWritableCells(cells, { minimum: isRest ? 0 : window.MabiTime.MIN_NOTE_CELLS })) || []);
+    return lengths.map((length) => `${symbol}${length}`);
+  }
+  function withMmlLengthWriter(callback) {
+    const before = activeMmlLengthWriter;
+    activeMmlLengthWriter = window.MabiTime.createLengthWriter();
+    try { return callback(); } finally { activeMmlLengthWriter = before; }
   }
 
   function partitionNotesIntoMmlVoices(notes) {
@@ -29457,7 +29622,7 @@
     return notes?.drum && text && window.MabiUtils?.simplifyDrumPartMml ? window.MabiUtils.simplifyDrumPartMml(text) : text;
   }
   function buildNoteVoiceMml(notes, ...rest) {
-    return finishMmlDrumVoice(notes, buildNoteVoiceMmlRaw(notes, ...rest));
+    return finishMmlDrumVoice(notes, withMmlLengthWriter(() => buildNoteVoiceMmlRaw(notes, ...rest)));
   }
 
   function buildNoteVoiceMmlRaw(notes, originBeat, { applyTimelineFade = true } = {}) {
@@ -29470,10 +29635,10 @@
     let inSlurChain = false;
     const output = [];
     for (const note of notes) {
-      const startBeat = Math.max(originBeat, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat));
+      const startBeat = Math.max(originBeat, snapBeatToUnit(note.startBeat, CONFIG.gridBeat));
       const endBeat = Math.max(
         startBeat + CONFIG.minimumNoteBeat,
-        snapBeatToUnit(note.startBeat + note.durationBeat, CONFIG.minimumNoteBeat),
+        snapBeatToUnit(note.startBeat + note.durationBeat, CONFIG.gridBeat),
       );
       // 슬러: 앞 음에 바로 붙어 있고 음높이가 다른 음은 & 로 이어서 내보낸다(내보내기 옵션으로 생략 가능).
       // SLUR_WINDOW_RULE(임시, utils.js 참고): 이어진 음은 첫 음 기준 E~D#(12반음) 창 안에서만 음 이름으로 정해지므로, 창을 벗어나면 슬러를 끊는다.
@@ -29571,8 +29736,8 @@
     if (!notes.length) return "";
     const normalized = notes.map((note) => ({
       ...note,
-      startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat)),
-      durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.minimumNoteBeat)),
+      startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.gridBeat)),
+      durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.gridBeat)),
     }));
     const firstBeat = originBeat == null
       ? Math.min(...normalized.map((note) => note.startBeat))
@@ -29682,8 +29847,8 @@
     const serialize = (list) => list
       .map((note) => ({
         pitch: clamp(Math.round(Number(note.pitch) || 60), CONFIG.minPitch, CONFIG.maxPitch),
-        startBeat: Number((Math.max(0, Number(note.startBeat) || 0) - safeOrigin).toFixed(6)),
-        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
+        startBeat: Number((Math.max(0, Number(note.startBeat) || 0) - safeOrigin).toFixed(9)),
+        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(9)),
         velocity: normalizeNoteDynamics(note).velocity,
         volume: normalizeNoteDynamics(note).volume,
         ...(note.slur ? { slur: true } : {}),
@@ -29711,8 +29876,8 @@
       notes: notes
         .map((note) => ({
           pitch: clamp(Math.round(Number(note.pitch) || 60), CONFIG.minPitch, CONFIG.maxPitch),
-          startBeat: Number((Math.max(0, Number(note.startBeat) || 0) - safeOrigin).toFixed(6)),
-          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
+          startBeat: Number((Math.max(0, Number(note.startBeat) || 0) - safeOrigin).toFixed(9)),
+          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(9)),
           velocity: normalizeNoteDynamics(note).velocity,
           volume: normalizeNoteDynamics(note).volume,
           ...(note.slur ? { slur: true } : {}),
@@ -29832,8 +29997,8 @@
     const created = (notes || []).map((note, index) => ({
       id: state.nextNoteId + index,
       pitch: clamp(Math.round(Number(note.pitch) || 60), CONFIG.minPitch, CONFIG.maxPitch),
-      startBeat: Number((targetOrigin + Math.max(0, Number(note.startBeat) || 0)).toFixed(6)),
-      durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
+      startBeat: Number((targetOrigin + Math.max(0, Number(note.startBeat) || 0)).toFixed(9)),
+      durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(9)),
       velocity: normalizeNoteDynamics(note).velocity,
       volume: normalizeNoteDynamics(note).volume,
     }));
@@ -29930,7 +30095,7 @@
           const start = Number(note.startBeat) || 0;
           const end = start + Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat);
           if (start >= targetOrigin - 1e-7) {
-            note.startBeat = Number((start + spanBeats).toFixed(6));
+            note.startBeat = Number((start + spanBeats).toFixed(9));
             kept.push(note);
           } else if (end > targetOrigin + 1e-7) {
             if (trimNoteToBeat(note, targetOrigin)) kept.push(note);
@@ -30005,8 +30170,8 @@
     const pasted = payload.notes.map((note, index) => ({
       id: state.nextNoteId + index,
       pitch: clamp(Math.round(Number(note.pitch) || 60), CONFIG.minPitch, CONFIG.maxPitch),
-      startBeat: Number((targetOrigin + Math.max(0, Number(note.startBeat) || 0)).toFixed(6)),
-      durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
+      startBeat: Number((targetOrigin + Math.max(0, Number(note.startBeat) || 0)).toFixed(9)),
+      durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(9)),
       velocity: normalizeNoteDynamics(note).velocity,
       volume: normalizeNoteDynamics(note).volume,
       ...(note.slur ? { slur: true } : {}),
@@ -30060,8 +30225,8 @@
     const pasted = payload.notes.map((note, index) => ({
       id: state.nextNoteId + index,
       pitch: clamp(Math.round(Number(note.pitch) || 60), CONFIG.minPitch, CONFIG.maxPitch),
-      startBeat: Number((targetOrigin + Math.max(0, Number(note.startBeat) || 0)).toFixed(6)),
-      durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
+      startBeat: Number((targetOrigin + Math.max(0, Number(note.startBeat) || 0)).toFixed(9)),
+      durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat).toFixed(9)),
       velocity: normalizeNoteDynamics(note).velocity,
       volume: normalizeNoteDynamics(note).volume,
       ...(note.slur ? { slur: true } : {}),
@@ -30081,7 +30246,7 @@
       const start = Number(note.startBeat) || 0;
       const end = start + Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat);
       if (start >= targetOrigin - 1e-7) {
-        note.startBeat = Number((start + insertBeats).toFixed(6));
+        note.startBeat = Number((start + insertBeats).toFixed(9));
         kept.push(note);
       } else if (end > targetOrigin + 1e-7) {
         if (trimNoteToBeat(note, targetOrigin)) kept.push(note);
@@ -30232,8 +30397,8 @@
     if (!channel?.notes?.length) return 0;
     const normalized = channel.notes.map((note) => ({
       ...note,
-      startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat)),
-      durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.minimumNoteBeat)),
+      startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.gridBeat)),
+      durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.gridBeat)),
     }));
     const partitioned = markMmlDrumVoices(channel, partitionNotesIntoMmlVoices(normalized));
     const channelEndBeat = normalized.reduce(
@@ -30257,8 +30422,8 @@
       Math.max(
         maximum,
         ...(channel?.notes || []).map((note) => (
-          Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat))
-          + Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.minimumNoteBeat))
+          Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.gridBeat))
+          + Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.gridBeat))
         )),
       )
     ), 0);
@@ -30319,8 +30484,8 @@
     for (const channel of (channels || []).filter((item) => item?.notes?.length)) {
       const normalized = channel.notes.map((note) => ({
         ...note,
-        startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat)),
-        durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.minimumNoteBeat)),
+        startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.gridBeat)),
+        durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.gridBeat)),
       }));
       markMmlDrumVoices(channel, partitionNotesIntoMmlVoices(normalized)).forEach((voice) => fullVoices.push(voice));
     }
@@ -30337,8 +30502,8 @@
         return [{
           ...note,
           fadeReferenceBeat: Number.isFinite(Number(note.fadeReferenceBeat)) ? Number(note.fadeReferenceBeat) : noteStart,
-          startBeat: Number(clippedStart.toFixed(6)),
-          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, clippedEnd - clippedStart).toFixed(6)),
+          startBeat: Number(clippedStart.toFixed(9)),
+          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, clippedEnd - clippedStart).toFixed(9)),
         }];
       });
       if (voice.drum) clipped.drum = true;
@@ -30391,15 +30556,15 @@
     const candidates = new Set([0, Number(totalEndBeat) || 0]);
     for (const channel of channels || []) {
       for (const note of channel?.notes || []) {
-        const start = Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat));
-        const end = start + Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.minimumNoteBeat));
-        if (start > 1e-7 && start < totalEndBeat - 1e-7) candidates.add(Number(start.toFixed(6)));
-        if (end > 1e-7 && end < totalEndBeat - 1e-7) candidates.add(Number(end.toFixed(6)));
+        const start = Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.gridBeat));
+        const end = start + Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.gridBeat));
+        if (start > 1e-7 && start < totalEndBeat - 1e-7) candidates.add(Number(start.toFixed(9)));
+        if (end > 1e-7 && end < totalEndBeat - 1e-7) candidates.add(Number(end.toFixed(9)));
       }
     }
     for (const tempo of tempos || []) {
-      const beat = Math.max(0, snapBeatToUnit(tempo.beat, CONFIG.minimumNoteBeat));
-      if (beat > 1e-7 && beat < totalEndBeat - 1e-7) candidates.add(Number(beat.toFixed(6)));
+      const beat = Math.max(0, snapBeatToUnit(tempo.beat, CONFIG.gridBeat));
+      if (beat > 1e-7 && beat < totalEndBeat - 1e-7) candidates.add(Number(beat.toFixed(9)));
     }
     return [...candidates]
       .filter((beat) => Number.isFinite(beat) && beat >= 0 && beat <= totalEndBeat + 1e-7)
@@ -30604,7 +30769,7 @@
   }
 
   function buildTempoIntegratedNoteVoiceMml(notes, ...rest) {
-    return finishMmlDrumVoice(notes, buildTempoIntegratedNoteVoiceMmlRaw(notes, ...rest));
+    return finishMmlDrumVoice(notes, withMmlLengthWriter(() => buildTempoIntegratedNoteVoiceMmlRaw(notes, ...rest)));
   }
 
   function buildTempoIntegratedNoteVoiceMmlRaw(notes, tempos, originBeat, endBeat, { applyTimelineFade = true } = {}) {
@@ -30638,10 +30803,10 @@
     };
 
     for (const note of sortedNotes) {
-      const startBeat = Math.max(originBeat, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat));
+      const startBeat = Math.max(originBeat, snapBeatToUnit(note.startBeat, CONFIG.gridBeat));
       const noteEndBeat = Math.max(
         startBeat + CONFIG.minimumNoteBeat,
-        snapBeatToUnit(note.startBeat + note.durationBeat, CONFIG.minimumNoteBeat),
+        snapBeatToUnit(note.startBeat + note.durationBeat, CONFIG.gridBeat),
       );
       // SLUR_WINDOW_RULE(임시, utils.js 참고): 첫 음 기준 E~D#(12반음) 창을 벗어나면 슬러를 끊고 새로 울린다.
       // 이어진 음에는 o·v를 쓰지 않고, 슬러가 끝난 뒤 새로 시작하는 음에는 o를 반드시 다시 쓴다(v는 바뀔 때만).
@@ -30715,8 +30880,8 @@
     const prepared = selectedChannels.map((channel) => {
       const normalized = channel.notes.map((note) => ({
         ...note,
-        startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat)),
-        durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.minimumNoteBeat)),
+        startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.gridBeat)),
+        durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.gridBeat)),
       }));
       return {
         channel,
@@ -30770,8 +30935,8 @@
     (channels || []).filter((channel) => channel?.notes?.length).forEach((channel) => {
       const normalized = channel.notes.map((note) => ({
         ...note,
-        startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.minimumNoteBeat)),
-        durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.minimumNoteBeat)),
+        startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.gridBeat)),
+        durationBeat: Math.max(CONFIG.minimumNoteBeat, snapBeatToUnit(note.durationBeat, CONFIG.gridBeat)),
       }));
       const raw = withMmlSlurOmitted(() => markMmlDrumVoices(channel, partitionNotesIntoMmlVoices(normalized))
         .map((voice) => buildNoteVoiceMml(voice, 0))
@@ -31082,7 +31247,7 @@
   function trimNoteToBeat(note, targetEndBeat) {
     const nextDuration = targetEndBeat - note.startBeat;
     if (nextDuration < CONFIG.minimumNoteBeat - 1e-7) return false;
-    note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, nextDuration).toFixed(6));
+    note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, nextDuration).toFixed(9));
     return true;
   }
 
@@ -31092,7 +31257,7 @@
     if (!(amount > 0)) return;
     state.timelineParts = normalizeTimelineParts(getSortedTimelineParts().map((part) => (
       part.beat > cursor + 1e-7
-        ? { ...part, beat: Number((part.beat + amount).toFixed(6)) }
+        ? { ...part, beat: Number((part.beat + amount).toFixed(9)) }
         : part
     )));
   }
@@ -31112,12 +31277,12 @@
     ));
     const remaining = sourceParts.flatMap((part) => {
       if (part.beat >= cursor - 1e-7 && part.beat < cutEnd - 1e-7) return [];
-      if (part.beat >= cutEnd - 1e-7) return [{ ...part, beat: Number(Math.max(0, part.beat - amount).toFixed(6)) }];
+      if (part.beat >= cutEnd - 1e-7) return [{ ...part, beat: Number(Math.max(0, part.beat - amount).toFixed(9)) }];
       return [part];
     });
     if (crossedPartBoundary && !remaining.some((part) => Math.abs(Number(part.beat) - cursor) <= 1e-7)) {
       const id = getNextTimelinePartId();
-      remaining.push({ id, beat: Number(cursor.toFixed(6)) });
+      remaining.push({ id, beat: Number(cursor.toFixed(9)) });
       state.nextTimelinePartId = Math.max(Number(state.nextTimelinePartId) || 1, id + 1);
     }
     state.timelineParts = normalizeTimelineParts(remaining);
@@ -31128,7 +31293,7 @@
     const amount = Math.max(0, Number(amountBeats) || 0);
     if (!(amount > 0)) return;
     const range = normalizePlaybackRange();
-    const shift = (beat) => beat == null ? null : (beat > cursor + 1e-7 ? Number((beat + amount).toFixed(6)) : beat);
+    const shift = (beat) => beat == null ? null : (beat > cursor + 1e-7 ? Number((beat + amount).toFixed(9)) : beat);
     state.playbackRange = normalizePlaybackRange({
       startBeat: shift(range.startBeat),
       endBeat: shift(range.endBeat),
@@ -31144,8 +31309,8 @@
     const shift = (beat) => {
       if (beat == null) return null;
       if (beat < cursor - 1e-7) return beat;
-      if (beat >= cutEnd - 1e-7) return Number(Math.max(0, beat - amount).toFixed(6));
-      return Number(cursor.toFixed(6));
+      if (beat >= cutEnd - 1e-7) return Number(Math.max(0, beat - amount).toFixed(9));
+      return Number(cursor.toFixed(9));
     };
     const next = { startBeat: shift(range.startBeat), endBeat: shift(range.endBeat) };
     // A deletion can collapse both boundaries onto the same point. Keeping a
@@ -31164,7 +31329,7 @@
     let startBeat = range.startBeat;
     let endBeatValue = range.endBeat;
     if (startBeat != null && startBeat >= end - 1e-7) startBeat = null;
-    if (endBeatValue != null && endBeatValue > end + 1e-7) endBeatValue = Number(end.toFixed(6));
+    if (endBeatValue != null && endBeatValue > end + 1e-7) endBeatValue = Number(end.toFixed(9));
     if (startBeat != null && endBeatValue != null && endBeatValue <= startBeat + 1e-7) {
       startBeat = null;
       endBeatValue = null;
@@ -31187,7 +31352,7 @@
     if (!(amount > 0)) return;
     state.timeSignatures = normalizeTimeSignatures(getSortedTimeSignatures().map((signature) => (
       !signature.fixed && signature.beat > cursor + 1e-7
-        ? { ...signature, beat: Number((signature.beat + amount).toFixed(6)) }
+        ? { ...signature, beat: Number((signature.beat + amount).toFixed(9)) }
         : signature
     )));
   }
@@ -31205,7 +31370,7 @@
     let remaining = getSortedTimeSignatures().flatMap((signature) => {
       if (signature.fixed) return [{ ...signature, beat: 0, fixed: true }];
       if (signature.beat >= cursor - 1e-7 && signature.beat < cutEnd - 1e-7) return [];
-      if (signature.beat >= cutEnd - 1e-7) return [{ ...signature, beat: Number(Math.max(0, signature.beat - amount).toFixed(6)) }];
+      if (signature.beat >= cutEnd - 1e-7) return [{ ...signature, beat: Number(Math.max(0, signature.beat - amount).toFixed(9)) }];
       return [signature];
     });
     if (cursor <= 1e-7) {
@@ -31217,7 +31382,7 @@
       remaining = remaining.filter((signature) => signature.fixed || Math.abs(Number(signature.beat) - cursor) > 1e-7);
       if (beforeCut.numerator !== afterCut.numerator || beforeCut.denominator !== afterCut.denominator) {
         const id = getNextTimeSignatureId();
-        remaining.push({ id, beat: Number(cursor.toFixed(6)), numerator: afterCut.numerator, denominator: afterCut.denominator, fixed: false });
+        remaining.push({ id, beat: Number(cursor.toFixed(9)), numerator: afterCut.numerator, denominator: afterCut.denominator, fixed: false });
         state.nextTimeSignatureId = Math.max(Number(state.nextTimeSignatureId) || 2, id + 1);
       }
     }
@@ -31254,7 +31419,7 @@
         const start = Number(note.startBeat) || 0;
         const end = start + Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat);
         if (start >= cursor - 1e-7) {
-          note.startBeat = Number((start + amount).toFixed(6));
+          note.startBeat = Number((start + amount).toFixed(9));
           kept.push(note);
         } else if (end > cursor + 1e-7) {
           if (trimNoteToBeat(note, cursor)) kept.push(note);
@@ -31267,7 +31432,7 @@
     for (const tempo of state.tempos) {
       // Keep a tempo marker exactly at the insertion point in place so the
       // inserted blank measure inherits that tempo. Only later markers move.
-      if (!tempo.fixed && tempo.beat > cursor + 1e-7) tempo.beat = Number((tempo.beat + amount).toFixed(6));
+      if (!tempo.fixed && tempo.beat > cursor + 1e-7) tempo.beat = Number((tempo.beat + amount).toFixed(9));
     }
     state.tempos.sort((a, b) => a.beat - b.beat || a.id - b.id);
     shiftTimelineFadesForInsert(cursor, amount);
@@ -31306,10 +31471,10 @@
         if (end <= cursor + 1e-7) {
           nextNotes.push(note);
         } else if (start >= cutEnd - 1e-7) {
-          note.startBeat = Number(Math.max(0, start - amount).toFixed(6));
+          note.startBeat = Number(Math.max(0, start - amount).toFixed(9));
           nextNotes.push(note);
         } else if (start < cursor - 1e-7 && end > cutEnd + 1e-7) {
-          note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, end - start - amount).toFixed(6));
+          note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, end - start - amount).toFixed(9));
           nextNotes.push(note);
         } else if (start < cursor - 1e-7) {
           if (trimNoteToBeat(note, cursor)) nextNotes.push(note);
@@ -31317,8 +31482,8 @@
         } else if (end > cutEnd + 1e-7) {
           const nextDuration = end - cutEnd;
           if (nextDuration >= CONFIG.minimumNoteBeat - 1e-7) {
-            note.startBeat = Number(cursor.toFixed(6));
-            note.durationBeat = Number(nextDuration.toFixed(6));
+            note.startBeat = Number(cursor.toFixed(9));
+            note.durationBeat = Number(nextDuration.toFixed(9));
             nextNotes.push(note);
           } else state.selectedNoteIds.delete(note.id);
         } else state.selectedNoteIds.delete(note.id);
@@ -31332,19 +31497,19 @@
     for (const tempo of state.tempos.filter((tempo) => !tempo.fixed).sort((a, b) => a.beat - b.beat || a.id - b.id)) {
       if (tempo.beat >= cursor - 1e-7 && tempo.beat < cutEnd - 1e-7) continue;
       const beat = tempo.beat >= cutEnd - 1e-7 ? tempo.beat - amount : tempo.beat;
-      tempoByBeat.set(Number(beat).toFixed(6), { ...tempo, beat: Number(Number(beat).toFixed(6)) });
+      tempoByBeat.set(Number(beat).toFixed(9), { ...tempo, beat: Number(Number(beat).toFixed(9)) });
     }
     if (cursor <= 1e-7) {
       if (fixedTempos[0]) fixedTempos[0].bpm = bpmAfterCut;
       tempoByBeat.delete("0.000000");
     } else {
-      const cursorKey = Number(cursor).toFixed(6);
+      const cursorKey = Number(cursor).toFixed(9);
       // A tempo marker shifted from cutEnd may land at cursor. Keep a marker
       // there only when the post-cut tempo differs from the tempo immediately
       // before the removed measures; otherwise it is redundant.
       tempoByBeat.delete(cursorKey);
       if (Math.abs(Number(bpmBeforeCut) - Number(bpmAfterCut)) > 1e-7) {
-        tempoByBeat.set(cursorKey, { id: state.nextTempoId++, beat: Number(cursor.toFixed(6)), bpm: bpmAfterCut, fixed: false });
+        tempoByBeat.set(cursorKey, { id: state.nextTempoId++, beat: Number(cursor.toFixed(9)), bpm: bpmAfterCut, fixed: false });
       }
     }
     state.tempos = [...fixedTempos, ...tempoByBeat.values()].sort((a, b) => a.beat - b.beat || a.id - b.id);
@@ -31386,7 +31551,7 @@
       for (const note of channel.notes || []) {
         const start = Number(note.startBeat) || 0;
         const end = start + Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat);
-        if (start >= cursor - 1e-7) { note.startBeat = Number((start + amount).toFixed(6)); kept.push(note); changed = true; }
+        if (start >= cursor - 1e-7) { note.startBeat = Number((start + amount).toFixed(9)); kept.push(note); changed = true; }
         else if (end > cursor + 1e-7) {
           if (trimNoteToBeat(note, cursor)) { kept.push(note); changed = true; }
           else { state.selectedNoteIds.delete(note.id); changed = true; }
@@ -31416,12 +31581,12 @@
         const start = Number(note.startBeat) || 0;
         const end = start + Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat);
         if (end <= cursor + 1e-7) nextNotes.push(note);
-        else if (start >= cutEnd - 1e-7) { note.startBeat = Number(Math.max(0, start - amount).toFixed(6)); nextNotes.push(note); changed = true; }
-        else if (start < cursor - 1e-7 && end > cutEnd + 1e-7) { note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, end - start - amount).toFixed(6)); nextNotes.push(note); changed = true; }
+        else if (start >= cutEnd - 1e-7) { note.startBeat = Number(Math.max(0, start - amount).toFixed(9)); nextNotes.push(note); changed = true; }
+        else if (start < cursor - 1e-7 && end > cutEnd + 1e-7) { note.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, end - start - amount).toFixed(9)); nextNotes.push(note); changed = true; }
         else if (start < cursor - 1e-7) { if (trimNoteToBeat(note, cursor)) nextNotes.push(note); else state.selectedNoteIds.delete(note.id); changed = true; }
         else if (end > cutEnd + 1e-7) {
           const nextDuration = end - cutEnd;
-          if (nextDuration >= CONFIG.minimumNoteBeat - 1e-7) { note.startBeat = Number(cursor.toFixed(6)); note.durationBeat = Number(nextDuration.toFixed(6)); nextNotes.push(note); }
+          if (nextDuration >= CONFIG.minimumNoteBeat - 1e-7) { note.startBeat = Number(cursor.toFixed(9)); note.durationBeat = Number(nextDuration.toFixed(9)); nextNotes.push(note); }
           else state.selectedNoteIds.delete(note.id);
           changed = true;
         } else { state.selectedNoteIds.delete(note.id); changed = true; }
@@ -31512,7 +31677,7 @@
   function openTimelineFadeDialog(contextBeat = state.playhead.beat, sourceFade = null) {
     if (isTimelinePopupBlockedByWorkspace()) return false;
     if (!elements.timelineFadeBackdrop) return false;
-    const beat = snapBeatToUnit(Math.max(0, Number(contextBeat) || 0), CONFIG.minimumNoteBeat);
+    const beat = snapBeatToUnit(Math.max(0, Number(contextBeat) || 0), CONFIG.gridBeat);
     const source = sourceFade ? normalizeTimelineFadeEvent(sourceFade, sourceFade.id || 1) : getTimelineFadeAtBeat(beat);
     timelineFadeEditor = { fadeId: source?.id ?? null, beat: source?.startBeat ?? beat };
     if (elements.timelineFadePosition) elements.timelineFadePosition.textContent = formatSeconds(beatToSeconds(timelineFadeEditor.beat));
@@ -31584,7 +31749,7 @@
   function openTimeSignatureDialog(contextBeat = state.playhead.beat, sourceSignature = null) {
     if (!elements.timeSignatureBackdrop) return false;
     if (isTimelinePopupBlockedByWorkspace()) return false;
-    const beat = snapBeatToUnit(Math.max(0, Number(contextBeat) || 0), CONFIG.minimumNoteBeat);
+    const beat = snapBeatToUnit(Math.max(0, Number(contextBeat) || 0), CONFIG.gridBeat);
     const exactSource = sourceSignature
       ? normalizeTimeSignatureEvent(sourceSignature, sourceSignature.id || 1)
       : getTimeSignatureAtExactBeat(beat);
@@ -31663,7 +31828,7 @@
   function openTimelineMarkerDialog(contextBeat = state.playhead.beat, sourceMarker = null) {
     if (!elements.timelineMarkerBackdrop) return false;
     if (isTimelinePopupBlockedByWorkspace()) return false;
-    const beat = snapBeatToUnit(Math.max(0, Number(contextBeat) || 0), CONFIG.minimumNoteBeat);
+    const beat = snapBeatToUnit(Math.max(0, Number(contextBeat) || 0), CONFIG.gridBeat);
     const existing = sourceMarker ? normalizeTimelineMarkerEvent(sourceMarker, sourceMarker.id || 1) : getTimelineMarkerAtBeat(beat);
     state.timelineMarkerEditor = { markerId: existing?.id ?? null, beat: existing?.beat ?? beat };
     if (elements.timelineMarkerPosition) elements.timelineMarkerPosition.textContent = formatSeconds(beatToSeconds(state.timelineMarkerEditor.beat));
@@ -31751,7 +31916,7 @@
     const unit = CONFIG.minimumNoteBeat;
     const oldTempos = [...state.tempos];
     const points = [...new Set([0, ...oldTempos.map((tempo) => Number(tempo.beat) || 0), ...nextTempos.map((tempo) => Number(tempo.beat) || 0)]
-      .map((beat) => Number(Math.max(0, beat).toFixed(6))))].sort((left, right) => left - right);
+      .map((beat) => Number(Math.max(0, beat).toFixed(9))))].sort((left, right) => left - right);
     const segments = [];
     let mapped = 0;
     for (let index = 0; index < points.length; index++) {
@@ -31776,7 +31941,7 @@
       }
       const offset = value - segment.from;
       const next = segment.changed ? segment.mapped + Math.round((offset * segment.ratio) / unit) * unit : segment.mapped + offset;
-      return Number(next.toFixed(6));
+      return Number(next.toFixed(9));
     };
     return { start, delta, map };
   }
@@ -31798,7 +31963,7 @@
         if (noteEnd <= start + 1e-7) continue;
         const nextStart = map(noteStart);
         const nextEnd = Math.max(nextStart + unit, map(noteEnd));
-        const nextDuration = Number((nextEnd - nextStart).toFixed(6));
+        const nextDuration = Number((nextEnd - nextStart).toFixed(9));
         if (Math.abs(nextDuration - duration) > 1e-6) resizedNotes += 1;
         samples.push([beatToSecondsInTempoMap(noteStart, oldMap), nextStart]);
         samples.push([beatToSecondsInTempoMap(noteEnd, oldMap), nextEnd]);
@@ -31828,7 +31993,7 @@
       if (clipEnd <= start + 1e-7) continue;
       const nextStart = map(clipStart);
       clip.startBeat = nextStart;
-      clip.durationBeat = Number(Math.max(unit, map(clipEnd) - nextStart).toFixed(6));
+      clip.durationBeat = Number(Math.max(unit, map(clipEnd) - nextStart).toFixed(9));
     }
     if (state.playhead) state.playhead.beat = map(state.playhead.beat);
     const totalBeats = map(getTotalBeats());
@@ -31908,7 +32073,7 @@
     state.tempoEditor = {
       mode: adding ? "add" : "edit",
       tempoId: tempo?.id ?? null,
-      beat: Number(targetBeat.toFixed(6)),
+      beat: Number(targetBeat.toFixed(9)),
       // Adding a marker with the same BPM as the tempo in effect is allowed, so only edit mode
       // blocks an unchanged value.
       originalBpm: adding ? null : tempo.bpm,
@@ -31948,7 +32113,7 @@
       if (recalc && oldBpm !== bpm) {
         const result = applyTempoRecalc([
           ...state.tempos.map((item) => ({ ...item })),
-          { id: state.nextTempoId++, beat: Number(editor.beat.toFixed(6)), bpm, fixed: false },
+          { id: state.nextTempoId++, beat: Number(editor.beat.toFixed(9)), bpm, fixed: false },
         ]);
         closeTempoEditor();
         markDirty("템포 추가");
@@ -31958,7 +32123,7 @@
       }
       state.tempos.push({
         id: state.nextTempoId++,
-        beat: Number(editor.beat.toFixed(6)),
+        beat: Number(editor.beat.toFixed(9)),
         bpm,
         fixed: false,
       });
@@ -32161,7 +32326,7 @@
       if (firstBeat > 1e-7 && originalTempoAtFirst !== bpm) {
         const atFirst = state.tempos.find((item) => Math.abs((Number(item.beat) || 0) - firstBeat) < 1e-7);
         if (atFirst) atFirst.bpm = originalTempoAtFirst;
-        else state.tempos.push({ id: state.nextTempoId++, beat: Number(firstBeat.toFixed(6)), bpm: originalTempoAtFirst, fixed: false });
+        else state.tempos.push({ id: state.nextTempoId++, beat: Number(firstBeat.toFixed(9)), bpm: originalTempoAtFirst, fixed: false });
       }
       state.tempos.sort((a, b) => a.beat - b.beat || a.id - b.id);
     };
@@ -32173,7 +32338,7 @@
       state.tempos.sort((a, b) => a.beat - b.beat || a.id - b.id);
     }
     const targetBeat = Math.round(secondsToBeatUnclamped(seconds) * 4) / 4;
-    const delta = Number((targetBeat - firstBeatBefore).toFixed(6));
+    const delta = Number((targetBeat - firstBeatBefore).toFixed(9));
     if (Math.abs(delta) < 1e-6) {
       if (startTempoChanged) {
         applyLeadingTempos(firstBeatBefore);
@@ -32920,7 +33085,7 @@
   }
 
   function getPlaybackNoteKey(note) {
-    return `${String(note?.source || "channel")}:${String(note?.sourceId ?? "")}:${String(note?.id ?? "")}:${Number(note?.startBeat || 0).toFixed(6)}`;
+    return `${String(note?.source || "channel")}:${String(note?.sourceId ?? "")}:${String(note?.id ?? "")}:${Number(note?.startBeat || 0).toFixed(9)}`;
   }
 
   function isPlaybackNoteCurrentlyAudible(note) {
@@ -34620,7 +34785,7 @@
     state.loadedFileName = loadedFileName == null
       ? String(file?.name || "").trim()
       : String(loadedFileName || "").trim();
-    state.snapValue = [1, 2, 4, 8, 16, 32, 64].includes(Number(data.snapValue)) ? Number(data.snapValue) : 4;
+    state.snapValue = window.MabiTime.isValidLength(Number(data.snapValue)) ? Number(data.snapValue) : 4;
     state.rowHeight = normalizeRowHeight(data.rowHeight);
     state.zoom = normalizeZoom(data.zoom);
     state.audioLaneVisible = data.editor?.audioLaneVisible == null
@@ -34831,7 +34996,7 @@
         initialTempoBpm = bpm;
         continue;
       }
-      const key = Number(beat.toFixed(6));
+      const key = Number(beat.toFixed(9));
       if (!tempoByBeat.has(key)) {
         tempoByBeat.set(key, {
           id: Number(item.id) || 0,
@@ -35721,8 +35886,8 @@
       const endBeat = Math.max(...group.map((note) =>
         (Number(note.startBeat) || 0) + Math.max(CONFIG.minimumNoteBeat, Number(note.durationBeat) || CONFIG.minimumNoteBeat)
       ));
-      survivor.startBeat = Number(startBeat.toFixed(6));
-      survivor.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, endBeat - startBeat).toFixed(6));
+      survivor.startBeat = Number(startBeat.toFixed(9));
+      survivor.durationBeat = Number(Math.max(CONFIG.minimumNoteBeat, endBeat - startBeat).toFixed(9));
       for (const note of group.slice(1)) {
         removeIds.add(note.id);
         nextSelection.delete(note.id);
@@ -36087,8 +36252,8 @@
         output.push({
           _noteEditSourceId: note.id,
           pitch: part.pitch,
-          startBeat: Number(cursor.toFixed(6)),
-          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, part.durationBeat).toFixed(6)),
+          startBeat: Number(cursor.toFixed(9)),
+          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, part.durationBeat).toFixed(9)),
           volume,
           velocity: mmlVolumeToVelocity(volume),
         });
@@ -36118,8 +36283,8 @@
         output.push({
           _noteEditSourceId: note.id,
           pitch: part.pitch,
-          startBeat: Number(cursor.toFixed(6)),
-          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, part.durationBeat).toFixed(6)),
+          startBeat: Number(cursor.toFixed(9)),
+          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, part.durationBeat).toFixed(9)),
           volume,
           velocity: mmlVolumeToVelocity(volume),
         });
@@ -36147,8 +36312,8 @@
         output.push({
           _noteEditSourceId: note.id,
           pitch: part.pitch,
-          startBeat: Number((startBeat + (Number(part.startBeat) || 0)).toFixed(6)),
-          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(part.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
+          startBeat: Number((startBeat + (Number(part.startBeat) || 0)).toFixed(9)),
+          durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(part.durationBeat) || CONFIG.minimumNoteBeat).toFixed(9)),
           volume,
           velocity: mmlVolumeToVelocity(volume),
         });
@@ -36437,8 +36602,8 @@
         ...source,
         id,
         pitch: clamp(Math.round(Number(raw.pitch) || source.pitch), CONFIG.minPitch, CONFIG.maxPitch),
-        startBeat: Number(Math.max(0, Number(raw.startBeat) || 0).toFixed(6)),
-        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(raw.durationBeat) || CONFIG.minimumNoteBeat).toFixed(6)),
+        startBeat: Number(Math.max(0, Number(raw.startBeat) || 0).toFixed(9)),
+        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, Number(raw.durationBeat) || CONFIG.minimumNoteBeat).toFixed(9)),
         volume,
         velocity: mmlVolumeToVelocity(volume),
       };
@@ -36585,7 +36750,7 @@
         durations[durations.length - 2] += durations.pop();
       }
     }
-    return durations.map((value) => Number(value.toFixed(6)));
+    return durations.map((value) => Number(value.toFixed(9)));
   }
 
   function getTrillNeighborPitch(basePitch, options) {
@@ -36631,7 +36796,7 @@
       const previousAlternateIndex = previousIndex + (options.startWith === "neighbor" ? 1 : 0);
       const previousPitch = previousAlternateIndex % 2 === 0 ? basePitch : neighborPitch;
       if (previousPitch === basePitch) {
-        durations[previousIndex] = Number((durations[previousIndex] + durations[previousIndex + 1]).toFixed(6));
+        durations[previousIndex] = Number((durations[previousIndex] + durations[previousIndex + 1]).toFixed(9));
         durations.pop();
       }
     }
@@ -36648,7 +36813,7 @@
         ? getTrillSegmentVolume(baseVolume, options, progress)
         : baseVolume;
       return {
-        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, pieceDuration).toFixed(6)),
+        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, pieceDuration).toFixed(9)),
         pitch,
         volume,
         progress,
@@ -36742,14 +36907,14 @@
       const remaining = duration - cursor;
       const piece = Math.min(unit, remaining);
       if (piece < CONFIG.minimumNoteBeat - 1e-7 && durations.length) {
-        durations[durations.length - 1] = Number((durations[durations.length - 1] + piece).toFixed(6));
+        durations[durations.length - 1] = Number((durations[durations.length - 1] + piece).toFixed(9));
         cursor = duration;
         break;
       }
-      durations.push(Number(Math.max(CONFIG.minimumNoteBeat, piece).toFixed(6)));
+      durations.push(Number(Math.max(CONFIG.minimumNoteBeat, piece).toFixed(9)));
       cursor += piece;
     }
-    if (!durations.length) durations.push(Number(duration.toFixed(6)));
+    if (!durations.length) durations.push(Number(duration.toFixed(9)));
 
     // If the requested interval is longer than the whole source note, a normal
     // one-slot result cannot express both the source and destination pitches.
@@ -36758,7 +36923,7 @@
     if (pitchCount > 1 && durations.length === 1 && duration >= CONFIG.minimumNoteBeat * 2 - 1e-7) {
       const first = Math.max(CONFIG.minimumNoteBeat, duration * 0.5);
       const second = Math.max(CONFIG.minimumNoteBeat, duration - first);
-      durations.splice(0, 1, Number(first.toFixed(6)), Number(second.toFixed(6)));
+      durations.splice(0, 1, Number(first.toFixed(9)), Number(second.toFixed(9)));
     }
     return durations;
   }
@@ -36817,14 +36982,14 @@
       // the destination pitch. If the pitch path reaches its last note before the
       // source duration ends, keep the remaining time as one held destination note.
       if (previous && previous.pitch === pitch) {
-        previous.durationBeat = Number((previous.durationBeat + Math.max(CONFIG.minimumNoteBeat, piece)).toFixed(6));
+        previous.durationBeat = Number((previous.durationBeat + Math.max(CONFIG.minimumNoteBeat, piece)).toFixed(9));
         continue;
       }
 
       segments.push({
         pitch,
         volume,
-        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, piece).toFixed(6)),
+        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, piece).toFixed(9)),
       });
     }
     return segments;
@@ -36969,7 +37134,7 @@
       const source = order[index % order.length];
       const piece = Math.min(unit, duration - cursor);
       if (piece < CONFIG.minimumNoteBeat - 1e-7 && segments.length) {
-        segments[segments.length - 1].durationBeat = Number((segments[segments.length - 1].durationBeat + piece).toFixed(6));
+        segments[segments.length - 1].durationBeat = Number((segments[segments.length - 1].durationBeat + piece).toFixed(9));
         break;
       }
       const progress = duration > CONFIG.minimumNoteBeat ? clamp(cursor / duration, 0, 1) : 0;
@@ -36979,8 +37144,8 @@
       segments.push({
         pitch: source.pitch,
         volume,
-        startBeat: Number(cursor.toFixed(6)),
-        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, piece).toFixed(6)),
+        startBeat: Number(cursor.toFixed(9)),
+        durationBeat: Number(Math.max(CONFIG.minimumNoteBeat, piece).toFixed(9)),
         source: source.source,
       });
       cursor += piece;
@@ -37023,7 +37188,7 @@
         clip.durationBeat = Math.max(CONFIG.minimumNoteBeat, end - cutBeat);
         clip.startBeat = 0;
       } else {
-        clip.startBeat = Number(Math.max(0, start - cutBeat).toFixed(6));
+        clip.startBeat = Number(Math.max(0, start - cutBeat).toFixed(9));
       }
       nextAudioClips.push(clip);
     }
@@ -37099,7 +37264,7 @@
       return [{ ...fade, durationSeconds }];
     });
     clampPlaybackRangeAfterTimelineEnd(cursor);
-    state.timelineBeats = Math.max(CONFIG.beatsPerMeasure, Number(cursor.toFixed(6)));
+    state.timelineBeats = Math.max(CONFIG.beatsPerMeasure, Number(cursor.toFixed(9)));
     if (state.playhead.beat > cursor) state.playhead.beat = cursor;
     ensureTimelineFitsViewport();
     markDirty(i18nText("history.timeline_trim_after"));
@@ -38044,6 +38209,7 @@
     // 하단 채널 영역은 두 줄 고정 높이이므로 크기 조절기를 사용하지 않습니다.
   }
 
+  // 숫자키 1~7: 일반 음표, 8 · 9 · 0: 셋잇단(1/12 = 셋잇단 8분, 1/24 = 셋잇단 16분, 1/48 = 셋잇단 32분)
   const EDIT_MODE_SHORTCUTS = new Map([
     ["1", 1],
     ["2", 2],
@@ -38052,10 +38218,20 @@
     ["5", 16],
     ["6", 32],
     ["7", 64],
+    ["8", 12],
+    ["9", 24],
+    ["0", 48],
   ]);
+  // 셋잇단 자리에 놓인 노트: 시작이나 길이가 64분음표(3칸)로 나누어떨어지지 않는다(1/48박 공용 칸 기준).
+  function isTripletPlacedNote(note) {
+    const start = Math.round((Number(note?.startBeat) || 0) / CONFIG.gridBeat);
+    const length = Math.round((Number(note?.durationBeat) || 0) / CONFIG.gridBeat);
+    return start % 3 !== 0 || length % 3 !== 0;
+  }
+  function isTripletEditMode(noteValue = state.snapValue) { return window.MabiTime.isTripletLength(Number(noteValue)); }
 
   function setEditMode(noteValue, { notify = true, dirty = true } = {}) {
-    if (![1, 2, 4, 8, 16, 32, 64].includes(noteValue)) {
+    if (!window.MabiTime.isValidLength(noteValue)) {
       return false;
     }
     state.snapValue = noteValue;
@@ -38067,7 +38243,7 @@
     reapplyRollDragForEditUnit();
     drawRoll();
     if (notify) {
-      showToast(`1/${noteValue} 음표 편집 모드`);
+      showToast(isTripletEditMode(noteValue) ? `1/${noteValue} 셋잇단 편집 모드` : `1/${noteValue} 음표 편집 모드`);
     }
     return true;
   }
@@ -39190,7 +39366,7 @@
       normalizeUnifiedMmlImportTextareaCase();
       scheduleUnifiedTextImportParse();
     });
-    document.querySelectorAll('input[type="radio"][name="midiImportOverlap"]').forEach((input) => input.addEventListener("change", updateMidiImportDialog));
+    document.querySelectorAll('input[type="radio"][name="midiImportOverlap"], input[type="radio"][name="midiImportArrangeWindow"]').forEach((input) => input.addEventListener("change", updateMidiImportDialog));
     document.querySelectorAll('input[type="radio"][name="w2mTempo"], input[type="radio"][name="w2mVolume"]')
       .forEach((input) => input.addEventListener("change", scheduleAudioToMidiPostprocess));
     document.querySelectorAll('input[type="radio"][name="w2mMode"]')
