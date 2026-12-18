@@ -97,6 +97,7 @@ window.__MOBIBARD_LOCALES__["zh-TW"] = {
     "file.label": "檔案",
     "file.load": "從檔案載入",
     "file.load_fail": "檔案載入失敗",
+    "file.editor_project": "MobiBard 編輯器專案",
     "file.mmi": "MMI檔案",
     "file.name": "檔名",
     "file.save_name_prompt": "請輸入要儲存的檔案名稱。",

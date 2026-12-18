@@ -85,7 +85,7 @@ window.__MOBIBARD_SIMPLE_LOCALES__["en"] = {
     "googleLoginFailed": "Google sign-in failed.",
     "googleLoadFailed": "Could not load the Google file.",
     "googleSaveFailed": "Could not save to Google Drive.",
-    "savedLocal": "The MML file was saved.",
+    "savedLocal": "The Editor project file was saved.",
     "savedGoogle": "Saved to Google Drive.",
     "noMml": "Generate MML first.",
     "pasteEmpty": "Enter MML to paste.",

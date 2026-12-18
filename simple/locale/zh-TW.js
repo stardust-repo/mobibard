@@ -85,7 +85,7 @@ window.__MOBIBARD_SIMPLE_LOCALES__["zh-TW"] = {
     "googleLoginFailed": "Google 登入失敗。",
     "googleLoadFailed": "無法載入 Google 檔案。",
     "googleSaveFailed": "無法儲存到 Google Drive。",
-    "savedLocal": "已儲存 MML 檔案。",
+    "savedLocal": "已儲存編輯器專案檔案。",
     "savedGoogle": "已儲存到 Google Drive。",
     "noMml": "請先產生 MML。",
     "pasteEmpty": "請輸入要貼上的 MML。",

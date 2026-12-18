@@ -84,7 +84,7 @@
       rewind: "처음으로", close: "닫기", loginRequired: "Google 로그인이 필요합니다.",
       googleConnecting: "Google 로그인 중...", googleConnected: "Google에 연결되었습니다.", googleDisconnected: "Google 연결을 해제했습니다.",
       googleLoginFailed: "Google 로그인에 실패했습니다.", googleLoadFailed: "Google 파일을 불러오지 못했습니다.",
-      googleSaveFailed: "Google 저장에 실패했습니다.", savedLocal: "MML 파일을 저장했습니다.",
+      googleSaveFailed: "Google 저장에 실패했습니다.", savedLocal: "에디터 프로젝트 파일을 저장했습니다.",
       savedGoogle: "Google Drive에 저장했습니다.", noMml: "먼저 MML을 생성해 주세요.",
       pasteEmpty: "붙여넣을 MML을 입력해 주세요.", pasteLoaded: "붙여넣은 MML을 불러왔습니다.",
       pastedName: "붙여넣은 MML", mobibeatsPreparing: "준비 중", mobibeatsLoading: "모비비트를 불러오는 중입니다.",
@@ -102,7 +102,7 @@
       rewind: "Back to start", close: "Close", loginRequired: "Google sign-in is required.",
       googleConnecting: "Signing in to Google...", googleConnected: "Connected to Google.", googleDisconnected: "Disconnected from Google.",
       googleLoginFailed: "Google sign-in failed.", googleLoadFailed: "Could not load the Google file.",
-      googleSaveFailed: "Could not save to Google Drive.", savedLocal: "The MML file was saved.",
+      googleSaveFailed: "Could not save to Google Drive.", savedLocal: "The Editor project file was saved.",
       savedGoogle: "Saved to Google Drive.", noMml: "Generate MML first.",
       pasteEmpty: "Enter MML to paste.", pasteLoaded: "The pasted MML was loaded.",
       pastedName: "Pasted MML", mobibeatsPreparing: "Preparing", mobibeatsLoading: "Loading MobiBeats.",
@@ -493,8 +493,28 @@
     return /\.txt$/i.test(clean) ? clean : `${clean.replace(/\.[^.]+$/, "")}.txt`;
   }
 
-  function downloadText(name, text) {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  // 로컬 · 구글 저장은 Editor 프로젝트(.mmlproj.json)로 한다. 채널 악기는 지금 재생 소리(기본 사운드폰트 프리셋)다.
+  function projectSaveName() {
+    return window.MabiEditorProject.fileName(normalizedSaveName(), "mobibard-simple");
+  }
+
+  function buildProjectText(mml, fileName) {
+    const api = window.MabiEditorProject;
+    if (!api?.fromMml) throw new Error("Editor project module is unavailable");
+    const presets = bridge()?.getPartPresets?.() || [];
+    const targets = window.MobibardDefaultInstrumentMap?.targets || [];
+    // 채널 이름: 멜로디 · 화음1 · 화음2 … (화음3 이후는 "화음1"의 번호만 바꾼다)
+    const partName = part => part === 0 ? tx("partMelody") : String(tx("partHarmony1")).replace(/1(?=\D*$)/, String(part));
+    const channels = Array.from({ length: 6 }, (_, part) => {
+      const program = Number(presets[part]) || 0;
+      const target = targets.find(item => Number(item.preset) === program);
+      return { name: partName(part), bank: 0, program, instrument: target?.name || "" };
+    });
+    return api.toJson(api.fromMml({ scores: [mml], name: fileName.replace(/\.mmlproj(\.json)?$/i, ""), channels }));
+  }
+
+  function downloadText(name, text, type = "text/plain;charset=utf-8") {
+    const url = URL.createObjectURL(new Blob([text], { type }));
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = name;
@@ -525,24 +545,31 @@
   function saveLocal() {
     const mml = String(bridge()?.getCurrentMml?.() || "");
     if (!mml) { showToast(tx("noMml"), "error"); return; }
-    downloadText(normalizedSaveName(), mml);
-    showToast(tx("savedLocal"), "success");
+    try {
+      const name = projectSaveName();
+      downloadText(name, buildProjectText(mml, name), "application/json;charset=utf-8");
+      showToast(tx("savedLocal"), "success");
+    } catch (error) {
+      showToast(shortError(error) || tx("noMml"), "error");
+    }
   }
 
   async function saveGoogle() {
     const mml = String(bridge()?.getCurrentMml?.() || "");
     if (!mml) { showToast(tx("noMml"), "error"); return; }
     try {
+      const name = projectSaveName();
+      const text = buildProjectText(mml, name);
       const folderId = await ensureGoogleFolder();
       const boundary = `mobibard_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-      const metadata = { name: normalizedSaveName(), mimeType: "text/plain", parents: [folderId] };
+      const metadata = { name, mimeType: "application/json", parents: [folderId] };
       const body = [
         `--${boundary}\r\n`,
         "Content-Type: application/json; charset=UTF-8\r\n\r\n",
         JSON.stringify(metadata),
         `\r\n--${boundary}\r\n`,
-        "Content-Type: text/plain; charset=UTF-8\r\n\r\n",
-        mml,
+        "Content-Type: application/json; charset=UTF-8\r\n\r\n",
+        text,
         `\r\n--${boundary}--`
       ].join("");
       await googleFetch(`${GOOGLE_UPLOAD_API}/files?uploadType=multipart&fields=id,name`, {

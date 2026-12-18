@@ -97,6 +97,7 @@ window.__MOBIBARD_LOCALES__["ja"] = {
     "file.label": "ファイル",
     "file.load": "ファイルから読み込む",
     "file.load_fail": "ファイルの読み込みに失敗しました",
+    "file.editor_project": "モビバード エディター プロジェクト",
     "file.mmi": "MMIファイル",
     "file.name": "ファイル名",
     "file.save_name_prompt": "保存するファイル名を入力してください。",

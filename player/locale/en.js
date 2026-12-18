@@ -97,6 +97,7 @@ window.__MOBIBARD_LOCALES__["en"] = {
     "file.label": "File",
     "file.load": "Load from file",
     "file.load_fail": "Failed to load file",
+    "file.editor_project": "MobiBard Editor project",
     "file.mmi": "MMI file",
     "file.name": "File name",
     "file.save_name_prompt": "Enter a file name to save.",

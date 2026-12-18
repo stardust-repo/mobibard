@@ -8496,6 +8496,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function sourceNameToTxtFileName(name) {
     const cleaned = String(name == null ? "" : name)
+      .replace(/\.mmlproj\.json$/i, ".mmlproj")
       .replace(/\.[^.\\/]*$/, "")
       .replace(/[\\/:*?"<>|]/g, "_")
       .replace(/\s+/g, " ")
@@ -8524,6 +8525,13 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return defaultMmlSaveFileName();
   }
 
+  // 로컬 · 구글 저장 파일 이름: Editor 프로젝트(.mmlproj.json)
+  function normalizeProjectSaveFileName(name) {
+    const fileName = window.MabiEditorProject?.fileName;
+    const fallback = String(buildGoogleDriveDefaultMmlFileName()).replace(/\.txt$/i, "");
+    return typeof fileName === "function" ? fileName(name, fallback) : normalizeGoogleDriveTxtFileName(name);
+  }
+
   function normalizeGoogleDriveTxtFileName(name) {
     const text = String(name == null ? "" : name).replace(/[\\/:*?"<>|]/g, "_").replace(/\s+/g, " ").trim();
     const base = text || buildGoogleDriveDefaultMmlFileName();
@@ -8549,7 +8557,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       id: defaultFolderId || googleDriveSaveFolderId || googleDriveMmlFolderId,
       name: defaultFolderName || googleDriveSaveFolderName || GOOGLE_MML_FOLDER_NAME
     };
-    const initialName = normalizeGoogleDriveTxtFileName(defaultFileName || buildGoogleDriveDefaultMmlFileName());
+    const initialName = normalizeProjectSaveFileName(defaultFileName || buildGoogleDriveDefaultMmlFileName());
 
     if (!googleDriveSaveDialog?.showModal || !googleDriveSaveFileName) {
       return inlinePrompt(
@@ -8559,7 +8567,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       ).then((entered) => entered == null ? null : ({
         folderId: initialFolder.id,
         folderName: initialFolder.name,
-        fileName: normalizeGoogleDriveTxtFileName(entered)
+        fileName: normalizeProjectSaveFileName(entered)
       }));
     }
 
@@ -8575,7 +8583,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       requestAnimationFrame(() => {
         try {
           googleDriveSaveFileName.focus();
-          const dot = googleDriveSaveFileName.value.toLowerCase().lastIndexOf(".txt");
+          const dot = googleDriveSaveFileName.value.toLowerCase().lastIndexOf(".mmlproj");
           googleDriveSaveFileName.setSelectionRange(0, dot > 0 ? dot : googleDriveSaveFileName.value.length);
         } catch (_) {}
       });
@@ -8632,7 +8640,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       };
       const onSave = async () => {
         if (saving) return;
-        const fileName = normalizeGoogleDriveTxtFileName(googleDriveSaveFileName.value);
+        const fileName = normalizeProjectSaveFileName(googleDriveSaveFileName.value);
         googleDriveSaveFileName.value = fileName;
         setSaveBusy(true, i18nText("drive.duplicate_check"));
         try {
@@ -9466,6 +9474,15 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       openMidiConvertDialog(importData);
       return;
     }
+    const projectMml = savedProjectSourceMml(bytes, name);
+    if (projectMml) {
+      openSavedProjectMml(projectMml, name, googleDriveLoadBtn, i18nText("drive.loaded"));
+      googleDriveMmlFileName = name;
+      if (Array.isArray(meta?.parents) && meta.parents[0]) {
+        rememberGoogleDriveSaveFolder(meta.parents[0], GOOGLE_MML_FOLDER_NAME);
+      }
+      return;
+    }
     if (window.MabiMusicFormats?.isSupported(name, mimeType)) {
       const importData = await buildPluginMidiImport(bytes, name, mimeType);
       googleDriveMmlFileName = "";
@@ -9547,8 +9564,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         showToast([i18nText("drive.save_fail"), i18nText("mml.optimize_error_detail", [shortError(err)])].filter(Boolean).join(": "), "error");
         return;
       }
-      const text = exportData.text;
-      if (!text.trim()) {
+      if (!exportData.text.trim()) {
         showToast([i18nText("drive.save_fail"), i18nText("mml.empty")].filter(Boolean).join(": "), "error");
         return;
       }
@@ -9561,7 +9577,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         onCommit: async (target) => {
           const folderId = target.folderId || defaultFolderId;
           const folderName = target.folderName || GOOGLE_MML_FOLDER_NAME;
-          const fileName = normalizeGoogleDriveTxtFileName(target.fileName);
+          const fileName = normalizeProjectSaveFileName(target.fileName);
+          const text = buildEditorProjectText(exportData, fileName);
           rememberGoogleDriveSaveFolder(folderId, folderName);
 
           let targetId = target.overwriteFileId || "";
@@ -9572,9 +9589,9 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
             saved = await uploadGoogleDriveTextFile({
               fileId: targetId,
               name: fileName,
-              text: text + "\n",
+              text,
               parents: createsNewFile ? [folderId] : null,
-              mimeType: "text/plain"
+              mimeType: "application/json"
             });
           } catch (err) {
             if (!targetId || !isGoogleDriveNotFoundError(err)) throw err;
@@ -9583,9 +9600,9 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
             saved = await uploadGoogleDriveTextFile({
               fileId: "",
               name: fileName,
-              text: text + "\n",
+              text,
               parents: [folderId],
-              mimeType: "text/plain"
+              mimeType: "application/json"
             });
           }
           googleDriveMmlFileName = saved?.name || fileName;
@@ -10188,7 +10205,12 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     try {
       stopMidiPreview();
       stopPlayback(false);
-      if (window.MabiMusicFormats?.isSupported(name, file.type || "")) {
+      const projectMml = window.MabiEditorProject?.isProjectName?.(name)
+        ? savedProjectSourceMml(new Uint8Array(await file.arrayBuffer()), name)
+        : null;
+      if (projectMml) {
+        openSavedProjectMml(projectMml, name, midiLoadBtn, i18nText("st.loaded"));
+      } else if (window.MabiMusicFormats?.isSupported(name, file.type || "")) {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const importData = await buildPluginMidiImport(bytes, name, file.type || "");
         openMidiConvertDialog(importData);
@@ -15121,24 +15143,24 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       showToast([i18nText("err.save"), i18nText("mml.optimize_error_detail", [shortError(err)])].filter(Boolean).join(": "), "error");
       return;
     }
-    const { text } = exportData;
-    if (!text.trim()) {
+    if (!exportData.text.trim()) {
       showToast([i18nText("err.save"), i18nText("mml.empty")].filter(Boolean).join(": "), "error");
       return;
     }
 
-    const defaultName = defaultLocalSaveFileName();
-    const blob = new Blob([text + "\n"], { type: "text/plain;charset=utf-8" });
+    const defaultName = normalizeProjectSaveFileName(defaultLocalSaveFileName());
+    const makeBlob = name => new Blob([buildEditorProjectText(exportData, name)], { type: "application/json;charset=utf-8" });
 
     if (window.showSaveFilePicker) {
       try {
         const handle = await window.showSaveFilePicker({
           suggestedName: defaultName,
           types: [{
-            description: i18nText("mml.text_file"),
-            accept: { "text/plain": [".txt"] }
+            description: i18nText("file.editor_project"),
+            accept: { "application/json": [".json"] }
           }]
         });
+        const blob = makeBlob(handle.name || defaultName);
         const writable = await handle.createWritable();
         await writable.write(blob);
         await writable.close();
@@ -15157,9 +15179,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       { title: i18nText("ui.save"), confirmText: i18nText("ui.save") }
     );
     if (entered == null) return;
-    let fileName = entered.trim() || defaultName;
-    if (!/\.txt$/i.test(fileName)) fileName += ".txt";
-    downloadBlob(blob, fileName);
+    const fileName = normalizeProjectSaveFileName(entered.trim() || defaultName);
+    downloadBlob(makeBlob(fileName), fileName);
     flashButton(saveBtn, i18nText("st.save_done"));
   }
 
@@ -15167,10 +15188,55 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     // 병렬 악보: 악보 A · B를 두 줄(MML@...; 두 개)로 저장한다. 다시 불러오면 병렬 악보로 열린다.
     if (partSlots() > 6 && typeof window.MobibardScoreMml === "function") {
       const scores = [0, 1].map(index => normalizeMmlForCopy(optimizeMml(window.MobibardScoreMml(mainMml?.value || "", index)).mml));
-      return { text: scores[1] !== "MML@;" ? scores.join("\n") : scores[0] };
+      const kept = scores[1] !== "MML@;" ? scores : [scores[0]];
+      return { text: kept.join("\n"), scores: kept };
     }
     const text = normalizeMmlForCopy(optimizeMml(mainMml?.value || "").mml);
-    return { text };
+    return { text, scores: [text] };
+  }
+
+  // 로컬 · 구글 저장: 지금 MML을 Editor 프로젝트로 만든다. 채널 이름은 파트 이름, 악기는 채널별 재생 소리다.
+  function buildEditorProjectText(exportData, fileName) {
+    const api = window.MabiEditorProject;
+    if (!api?.fromMml) throw new Error("Editor project module is unavailable");
+    const keys = normalizePresetKeyArray(partPresetKeys);
+    const channels = exportData.scores.map((_, scoreIndex) => Array.from({ length: 6 }, (_, part) => {
+      const slot = scoreIndex * 6 + part;
+      const [bankText, programText] = sanitizePresetKey(keys[slot]).replace(/@.*$/, "").split(":");
+      const bank = Number(bankText) || 0;
+      const program = Number(programText) || 0;
+      // 사운드폰트를 아직 안 불러왔으면 기본 악기표(MobiBard 프리셋 0~14)의 이름을 쓴다.
+      const target = bank === 0 ? (window.MobibardDefaultInstrumentMap?.targets || []).find(item => Number(item.preset) === program) : null;
+      const instrument = findPresetByKey(keys[slot])?.name || target?.name || "";
+      return { name: PART_LABELS[slot], bank, program, instrument };
+    }));
+    const name = String(fileName || "").replace(/\.mmlproj(\.json)?$/i, "");
+    return api.toJson(api.fromMml({ scores: exportData.scores, name, channels }));
+  }
+
+  function openSavedProjectMml(text, name, button, label) {
+    const loaded = readMmlTextFile(text);
+    try {
+      setMainMml(normalizeImportedFullMml(loaded).mml);
+    } catch (optErr) {
+      setMainMml(loaded);
+      showToast([i18nText("mml.opt_skip"), i18nText("mml.opt_skip_file", [shortError(optErr)])].filter(Boolean).join(": "), "info");
+    }
+    notifyPlayerUiSourceBaseline(mainMml.value, { name, sourceType: "txt", sourceLabel: "MML", newSource: true });
+    rememberSuggestedMmlSaveFileName(name);
+    showLoadedChannelCount(button, label, mainMml.value);
+  }
+
+  // 저장해 둔 Editor 프로젝트에 MML 원문(sourceMml)이 있으면 그 MML로 다시 연다. 없으면(Editor에서 다시 저장 등) null.
+  function savedProjectSourceMml(bytes, name) {
+    if (!window.MabiEditorProject?.isProjectName?.(name)) return null;
+    try {
+      const project = window.MabiEditorProject.decode(bytes);
+      const mml = String(project?.sourceMml || "").trim();
+      return mml || null;
+    } catch (_) {
+      return null;
+    }
   }
 
   function downloadBlob(blob, fileName) {

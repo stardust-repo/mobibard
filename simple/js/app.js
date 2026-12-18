@@ -491,6 +491,13 @@
       if (selectToken !== fileSelectionSerial) return;
       const buffer = await file.arrayBuffer();
       const sourceBytes = new Uint8Array(buffer);
+      // 여기서 저장한 Editor 프로젝트(MML 원문 sourceMml이 있음)는 MIDI로 다시 정리하지 않고 그 MML로 연다.
+      const projectMml = savedProjectSourceMml(sourceBytes, file.name);
+      if (projectMml) {
+        if (selectToken !== fileSelectionSerial) return;
+        loadPastedMml(projectMml, file.name, { quiet: true });
+        return;
+      }
       const midiBytes = await normalizeSourceToMidiBytes(file, sourceBytes);
       if (selectToken !== fileSelectionSerial) return;
       selectedFile = file;
@@ -1187,7 +1194,17 @@
     return text;
   }
 
-  function loadPastedMml(value, name = "") {
+  function savedProjectSourceMml(bytes, name) {
+    const api = window.MabiEditorProject;
+    if (!api?.isProjectName?.(name)) return null;
+    try {
+      return String(api.decode(bytes)?.sourceMml || "").trim() || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function loadPastedMml(value, name = "", { quiet = false } = {}) {
     const normalized = normalizePastedMml(value);
     conversionSerial += 1;
     fileSelectionSerial += 1;
@@ -1201,7 +1218,7 @@
     els.fileName.hidden = false;
     rebuildPlayback(normalized);
     renderResults(resultPages);
-    showToast(t("pasteLoaded"), "success");
+    if (!quiet) showToast(t("pasteLoaded"), "success");
     return normalized;
   }
 

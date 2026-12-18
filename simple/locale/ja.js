@@ -85,7 +85,7 @@ window.__MOBIBARD_SIMPLE_LOCALES__["ja"] = {
     "googleLoginFailed": "Googleログインに失敗しました。",
     "googleLoadFailed": "Googleファイルを読み込めませんでした。",
     "googleSaveFailed": "Google Driveに保存できませんでした。",
-    "savedLocal": "MMLファイルを保存しました。",
+    "savedLocal": "エディター プロジェクト ファイルを保存しました。",
     "savedGoogle": "Google Driveに保存しました。",
     "noMml": "先にMMLを生成してください。",
     "pasteEmpty": "貼り付けるMMLを入力してください。",

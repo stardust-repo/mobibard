@@ -97,6 +97,7 @@ window.__MOBIBARD_LOCALES__["ko"] = {
     "file.label": "파일",
     "file.load": "파일에서 불러오기",
     "file.load_fail": "파일 불러오기 실패",
+    "file.editor_project": "모비바드 에디터 프로젝트",
     "file.mmi": "MMI 파일",
     "file.name": "파일 이름",
     "file.save_name_prompt": "저장할 파일 이름을 입력해 주세요.",

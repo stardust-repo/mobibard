@@ -85,7 +85,7 @@ window.__MOBIBARD_SIMPLE_LOCALES__["ko"] = {
     "googleLoginFailed": "Google 로그인에 실패했습니다.",
     "googleLoadFailed": "Google 파일을 불러오지 못했습니다.",
     "googleSaveFailed": "Google 저장에 실패했습니다.",
-    "savedLocal": "MML 파일을 저장했습니다.",
+    "savedLocal": "에디터 프로젝트 파일을 저장했습니다.",
     "savedGoogle": "Google Drive에 저장했습니다.",
     "noMml": "먼저 MML을 생성해 주세요.",
     "pasteEmpty": "붙여넣을 MML을 입력해 주세요.",
