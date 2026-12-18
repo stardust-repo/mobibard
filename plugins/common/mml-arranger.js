@@ -699,6 +699,36 @@ function arrangeSource(src0, opt) {
       if (k === 1) { const rk = sweepRank(ns, 1, () => true); return [trace(ns, ns.map((n, i) => (rk[i] === 0 ? 1 : rk[i] === 1 ? .2 : -.4) + .8 * sal(n)), PMp)]; }
       return voices2(ns, k, div, { cut: 0, drop: 0, dropped: [] }, () => []);
     };
+    // 메인 주자의 빈 마디: 맡은 파트가 쉬는 마디는 그 마디에서 가장 선율다운 파트(맨 윗 성부 비율 · 선율다움)의 음으로 채운다.
+    // 예: 바이올린이 25마디부터 나오면 그 앞은 피아노 오른손 선율을 메인이 맡는다.
+    const fillMelodyGaps = own => {
+      const covered = new Set(own.map(n => barOf(n.s)));
+      const ownIds = new Set(own.map(n => n.id));
+      const byBar = new Map();
+      for (const n of all) {
+        if (taken.has(n.id) || ownIds.has(n.id) || chF[n.ch].bass >= 1) continue;
+        const b = barOf(n.s);
+        if (covered.has(b)) continue;
+        const k = presetFromProgram(progs[n.ch]);
+        if (!byBar.has(b)) byBar.set(b, new Map());
+        const m = byBar.get(b);
+        if (!m.has(k)) m.set(k, { score: 0, notes: [] });
+        const e = m.get(k);
+        e.score += sal(n) * (topIds.has(n.id) ? 1 : .15) * (.5 + chF[n.ch].lead);
+        e.notes.push(n);
+      }
+      const extra = [], parts = new Set();
+      for (const m of byBar.values()) {
+        let best = null;
+        for (const [k, e] of m) if (!best || e.score > best[1].score) best = [k, e];
+        if (best && best[1].score > 0) { extra.push(...best[1].notes); parts.add(best[0]); }
+      }
+      return { extra, parts };
+    };
+    const fillNotice = (who, base, parts) => {
+      const names = [...parts].filter(k => !base.includes(k)).map(k => INST_BY_ID[k]?.name || k);
+      if (names.length) notices.push(`${who}: 맡은 파트가 쉬는 마디는 그 마디의 선율(${names.join(' · ')} 파트)로 채웠습니다.`);
+    };
     // 다른 주자가 이미 맡은 파트: 자동 악기 주자는 아직 아무도 맡지 않은 파트를 먼저 고른다(같은 반주 파트에 몰리지 않게).
     const claimedParts = new Set();
     for (const pl of melPlayers) {
@@ -708,10 +738,19 @@ function arrangeSource(src0, opt) {
       const voicesOut = [];   // [{ line, part }]
       let inst = fixed;
       if (fixed) {
-        const { own, usedParts: parts } = gatherParts(pickParts(fixed, pl.mode === 'part' ? .5 : .2));
+        let { own, usedParts: parts } = gatherParts(pickParts(fixed, pl.mode === 'part' ? .5 : .2));
+        const baseParts = parts.slice();
+        if (pl.main && own.length) {
+          const f = fillMelodyGaps(own);
+          if (f.extra.length) {
+            fillNotice(who, parts, f.parts);
+            own = own.concat(f.extra).sort((a, b) => a.s - b.s || b.p - a.p);
+            parts = parts.concat([...f.parts].filter(k => !parts.includes(k)));
+          }
+        }
         if (own.length) for (const v of split(own, pl.channels)) voicesOut.push({ line: v, parts: new Set(parts) });
-        const subs = parts.filter(k => k !== fixed.id).map(k => INST_BY_ID[k]?.name || k);
-        if (own.length && subs.length) notices.push(parts.includes(fixed.id)
+        const subs = baseParts.filter(k => k !== fixed.id).map(k => INST_BY_ID[k]?.name || k);
+        if (own.length && subs.length) notices.push(baseParts.includes(fixed.id)
           ? `${who}: ${fixed.name} 파트가 쉬는 마디는 비슷한 ${subs.join(' · ')} 파트로 채웠습니다.`
           : `${who}: 원본에 ${fixed.name} 파트가 없어 비슷한 ${subs.join(' · ')} 파트를 맡았습니다.`);
       } else {
@@ -724,9 +763,18 @@ function arrangeSource(src0, opt) {
           const fresh = k => (claimedParts.has(k) ? .35 : 1);
           keys.sort((a, b) => pl.main ? leadOf(b) - leadOf(a) : sizeOf(b) * fresh(b) - sizeOf(a) * fresh(a));
           const k0 = keys[0]; used.add(k0);
-          const own = partNotes.get(k0).filter(n => !taken.has(n.id));
+          let own = partNotes.get(k0).filter(n => !taken.has(n.id));
+          const partSet = new Set([k0]);
+          if (pl.main && !voicesOut.length) {
+            const f = fillMelodyGaps(own);
+            if (f.extra.length) {
+              fillNotice(who, [k0], f.parts);
+              own = own.concat(f.extra).sort((a, b) => a.s - b.s || b.p - a.p);
+              for (const k of f.parts) partSet.add(k);
+            }
+          }
           const k = Math.max(1, Math.min(left, polyOf(own)));
-          for (const v of split(own, k)) { voicesOut.push({ line: v, parts: new Set([k0]) }); for (const n of v) taken.add(n.id); }
+          for (const v of split(own, k)) { voicesOut.push({ line: v, parts: new Set(partSet) }); for (const n of v) taken.add(n.id); }
           left -= k;
           if (!inst) inst = INST_BY_ID[k0] || INST_BY_ID.piano;
         }
