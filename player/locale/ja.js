@@ -354,6 +354,7 @@ window.__MOBIBARD_LOCALES__["ja"] = {
     "sf2.err_sections": "SF2に必要なsdta/pdta領域がありません。",
     "sf2.err_table": "SF2の{0}バイトテーブルが見つかりません。",
     "snd.auto": "自動音色",
+    "snd.auto_channel": "自動 ({0})",
     "snd.ch_settings": "チャンネル音色設定",
     "snd.choose_previewing": "プレーヤーでプレビューするときに使用する音を選ぶ設定です。",
     "snd.configure_playback": "チャンネル別の再生音色を設定",

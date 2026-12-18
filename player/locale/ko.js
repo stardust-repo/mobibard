@@ -354,6 +354,7 @@ window.__MOBIBARD_LOCALES__["ko"] = {
     "sf2.err_sections": "SF2에 필요한 sdta/pdta 영역이 없습니다.",
     "sf2.err_table": "SF2 {0}바이트 테이블을 찾지 못했습니다.",
     "snd.auto": "자동 소리",
+    "snd.auto_channel": "자동 ({0})",
     "snd.ch_settings": "채널 소리 설정",
     "snd.choose_previewing": "재생기에서 미리 들을 때 사용할 소리를 고르는 설정입니다.",
     "snd.configure_playback": "채널별 재생 소리 설정",

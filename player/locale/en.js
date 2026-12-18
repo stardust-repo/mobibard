@@ -354,6 +354,7 @@ window.__MOBIBARD_LOCALES__["en"] = {
     "sf2.err_sections": "Required SF2 sdta/pdta sections are missing.",
     "sf2.err_table": "SF2 {0}-byte table was not found.",
     "snd.auto": "Automatic sounds",
+    "snd.auto_channel": "Auto ({0})",
     "snd.ch_settings": "Channel sound settings",
     "snd.choose_previewing": "Choose the sounds used when previewing in the player.",
     "snd.configure_playback": "Configure playback sounds by channel",

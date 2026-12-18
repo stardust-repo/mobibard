@@ -354,6 +354,7 @@ window.__MOBIBARD_LOCALES__["zh-CN"] = {
     "sf2.err_sections": "缺少 SF2 所需的 sdta/pdta 区域。",
     "sf2.err_table": "找不到 SF2 的 {0} 字节表。",
     "snd.auto": "自动音色",
+    "snd.auto_channel": "自动 ({0})",
     "snd.ch_settings": "声道音色设置",
     "snd.choose_previewing": "选择在播放器中试听时使用的音色。",
     "snd.configure_playback": "按声道设置播放音色",

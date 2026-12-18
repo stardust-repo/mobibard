@@ -6352,6 +6352,10 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   // 악기 탭 draft를 미리 재생할 때만 쓰는 채널 음색(적용하거나 취소하면 비운다).
   let previewPartPresetKeys = null;
   let draftPartPresetKeys = null;
+  // 채널별 "자동": 켜진 채널은 불러온 파일에 맞춘 자동 소리를 따르고, 끈 채널은 직접 고른 소리를 지킨다.
+  const PART_PRESET_AUTO_VALUE = "auto";
+  let partPresetAuto = Array.from({ length: PART_SLOT_MAX }, () => true);
+  let draftPartPresetAuto = null;
   let draftSoundPresetBaseId = "";
   let midiPartPresetKeys = null;
   let midiPartPresetName = defaultMidiSoundPresetLabel();
@@ -6645,6 +6649,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     loadPianoRollPrefs();
     loadPartSoundPrefs();
     loadMidiPartSoundPresetPrefs();
+    loadPartPresetAutoPrefs();
     loadUserSoundPresetPrefs();
     loadPartMutePrefs();
     loadGoogleDriveFolderPrefs();
@@ -7112,6 +7117,43 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function normalizePresetKeyArray(input, fallback = DEFAULT_PART_PRESET_KEY) {
     const source = Array.isArray(input) ? input : [];
     return Array.from({ length: PART_SLOT_MAX }, (_, i) => sanitizePresetKey(source[i] || fallback));
+  }
+
+  function normalizePresetAutoArray(input, fallback = true) {
+    const source = Array.isArray(input) ? input : [];
+    return Array.from({ length: PART_SLOT_MAX }, (_, i) => (typeof source[i] === "boolean" ? source[i] : fallback));
+  }
+
+  // 자동인 채널의 소리를 지금의 자동 소리로 바꿔 넣는다.
+  function resolveAutoPresetKeys(keys, autoFlags) {
+    const out = normalizePresetKeyArray(keys);
+    const flags = normalizePresetAutoArray(autoFlags);
+    const auto = getAutoPartPresetKeys();
+    return out.map((key, i) => (flags[i] ? auto[i] : key));
+  }
+
+  function loadPartPresetAutoPrefs() {
+    const saved = readPref("partPresetAuto");
+    let flags = null;
+    if (saved) {
+      try {
+        const arr = JSON.parse(saved);
+        if (Array.isArray(arr)) flags = normalizePresetAutoArray(arr);
+      } catch (_) {}
+    }
+    // 이전 버전: 채널 전체가 자동 소리와 같으면 모두 자동, 아니면 모두 직접 고름으로 옮긴다.
+    if (!flags) flags = normalizePresetAutoArray([], samePresetKeys(partPresetKeys, getAutoPartPresetKeys()));
+    partPresetAuto = flags;
+    const resolved = resolveAutoPresetKeys(partPresetKeys, partPresetAuto);
+    if (!samePresetKeys(resolved, partPresetKeys)) {
+      partPresetKeys = resolved;
+      notifyPartInstrumentsChanged();
+    }
+  }
+
+  function savePartPresetAutoPrefs() {
+    partPresetAuto = normalizePresetAutoArray(partPresetAuto);
+    writePref("partPresetAuto", JSON.stringify(partPresetAuto));
   }
 
   function samePresetKeys(a, b) {
@@ -8933,6 +8975,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function reloadPreferencesFromStorage() {
     partPresetKeys = defaultPartPresetKeys(); notifyPartInstrumentsChanged();
+    partPresetAuto = normalizePresetAutoArray([]);
     midiPartPresetKeys = null;
     midiPartPresetName = defaultMidiSoundPresetLabel();
     userSoundPresets = [];
@@ -8942,6 +8985,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     loadPianoRollPrefs();
     loadPartSoundPrefs();
     loadMidiPartSoundPresetPrefs();
+    loadPartPresetAutoPrefs();
     loadUserSoundPresetPrefs();
     loadPartMutePrefs();
     loadGoogleDriveFolderPrefs();
@@ -9612,16 +9656,16 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return matched?.id || "";
   }
 
-  function soundPresetMatch(keys) {
+  function soundPresetMatch(keys, autoFlags = null) {
     const normalized = normalizePresetKeyArray(keys);
-    if (samePresetKeys(normalized, getAutoPartPresetKeys())) return "auto";
+    if (autoFlags ? normalizePresetAutoArray(autoFlags).every(Boolean) : samePresetKeys(normalized, getAutoPartPresetKeys())) return "auto";
     const matched = userSoundPresets.find(p => samePresetKeys(normalized, p.keys));
     return matched ? userSoundPresetValue(matched.id) : "current";
   }
 
-  function renderSoundPresetSelect(select, keys, preferredValue = null) {
+  function renderSoundPresetSelect(select, keys, preferredValue = null, autoFlags = null) {
     if (!select) return;
-    const match = soundPresetMatch(keys);
+    const match = soundPresetMatch(keys, autoFlags);
     const currentValue = preferredValue || match;
     select.innerHTML = "";
 
@@ -9650,7 +9694,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   function updateSoundPresetControls(preferredDialogValue = null) {
-    renderSoundPresetSelect(partSoundPresetSelect, draftPartPresetKeys || partPresetKeys, preferredDialogValue);
+    renderSoundPresetSelect(partSoundPresetSelect, draftPartPresetKeys || partPresetKeys, preferredDialogValue, draftPartPresetAuto || partPresetAuto);
     updatePartSoundPresetDeleteState();
   }
 
@@ -9679,6 +9723,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     }
     draftSoundPresetBaseId = userSoundPresetIdFromValue(mode);
     draftPartPresetKeys = normalizePresetKeyArray(keys);
+    draftPartPresetAuto = normalizePresetAutoArray([], mode === "auto");
     renderPartSoundRows();
     updateSoundPresetControls(mode);
     livePreviewDraftPartSounds();
@@ -12756,14 +12801,13 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
 
   function rememberMidiPartSoundPreset(keys) {
-    const selectedQuickMode = soundPresetMatch(partPresetKeys);
-    const shouldApplyToCurrentSound = selectedQuickMode === "auto";
     midiPartPresetKeys = normalizePresetKeyArray(keys);
     midiPartPresetName = defaultMidiSoundPresetLabel();
     saveMidiPartSoundPresetPrefs();
 
-    if (shouldApplyToCurrentSound) {
-      partPresetKeys = normalizePresetKeyArray(midiPartPresetKeys);
+    // 자동인 채널만 새 자동 소리로 바꾸고, 직접 고른 채널은 그대로 둔다.
+    if (partPresetAuto.some(Boolean)) {
+      partPresetKeys = resolveAutoPresetKeys(partPresetKeys, partPresetAuto);
       savePartSoundPrefs();
       updateSoundPresetControls();
       return true;
@@ -13090,6 +13134,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     }
 
     draftPartPresetKeys = normalizePresetKeyArray(partPresetKeys);
+    draftPartPresetAuto = normalizePresetAutoArray(partPresetAuto);
     draftSoundPresetBaseId = findUserSoundPresetIdByKeys(draftPartPresetKeys);
     renderPartSoundRows();
     updateSoundPresetControls();
@@ -13208,6 +13253,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const next = normalizePresetKeyArray(draftPartPresetKeys);
     const alreadyLive = next.join("|") === normalizePresetKeyArray(partPresetKeys).join("|");
     partPresetKeys = next; notifyPartInstrumentsChanged();
+    partPresetAuto = normalizePresetAutoArray(draftPartPresetAuto || partPresetAuto);
+    savePartPresetAutoPrefs();
     partSoundCommitted = true;
     partSoundOriginalKeys = null;
     savePartSoundPrefs();
@@ -13245,12 +13292,21 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       const availableKeys = new Set(presets.map(p => p.key));
       const selectedKey = availableKeys.has(current) ? current : (availableKeys.has(DEFAULT_PART_PRESET_KEY) ? DEFAULT_PART_PRESET_KEY : presets[0].key);
       if (draftPartPresetKeys) draftPartPresetKeys[i] = selectedKey;
+      const isAuto = Boolean((draftPartPresetAuto || partPresetAuto)[i]);
+      // 맨 위 "자동 (지금 자동 소리)": 고르면 이 채널은 파일에 맞춘 자동 소리를 따른다.
+      const autoKey = getAutoPartPresetKeys()[i];
+      const autoPreset = presets.find(p => p.key === autoKey);
+      const autoOption = document.createElement("option");
+      autoOption.value = PART_PRESET_AUTO_VALUE;
+      autoOption.textContent = i18nText("snd.auto_channel", [autoPreset ? autoPreset.label : autoKey]);
+      autoOption.selected = isAuto;
+      select.appendChild(autoOption);
       const optionGroups = new Map();
       for (const preset of presets) {
         const option = document.createElement("option");
         option.value = preset.key;
         option.textContent = preset.label;
-        option.selected = preset.key === selectedKey;
+        option.selected = !isAuto && preset.key === selectedKey;
         let parent = select;
         if (preset.group) {
           if (!optionGroups.has(preset.group)) {
@@ -13270,15 +13326,18 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       previewButton.setAttribute("aria-label", i18nText("aria.preview_selected_sound", [PART_LABELS[i]]));
       previewButton.addEventListener("click", (ev) => {
         ev.preventDefault();
-        void previewPartPreset(select.value, i, previewButton);
+        void previewPartPreset(selectedPartKey(), i, previewButton);
       });
+      const selectedPartKey = () => (select.value === PART_PRESET_AUTO_VALUE ? getAutoPartPresetKeys()[i] : sanitizePresetKey(select.value));
 
       select.addEventListener("change", () => {
         if (!draftPartPresetKeys) draftPartPresetKeys = normalizePresetKeyArray(partPresetKeys);
-        draftPartPresetKeys[i] = sanitizePresetKey(select.value);
+        if (!draftPartPresetAuto) draftPartPresetAuto = normalizePresetAutoArray(partPresetAuto);
+        draftPartPresetAuto[i] = select.value === PART_PRESET_AUTO_VALUE;
+        draftPartPresetKeys[i] = selectedPartKey();
         updateSoundPresetControls();
         // Playing: switch the song's sound right away. Stopped: play the short sample phrase.
-        if (!livePreviewDraftPartSounds()) void previewPartPreset(select.value, i, previewButton);
+        if (!livePreviewDraftPartSounds()) void previewPartPreset(selectedPartKey(), i, previewButton);
       });
 
       const control = document.createElement("div");
