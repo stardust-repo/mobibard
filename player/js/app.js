@@ -6614,8 +6614,16 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     if (pendingMidiImport && pendingMidiSettings) {
       try { renderMidiRoleList(); } catch (_) {}
       try { renderActiveMidiInstrumentList(); } catch (_) {}
-      // MML에서 만든 악기 탭 원본(fromMml)은 다시 정리하지 않는다. 악보 B는 원래 MML 그대로 둔다.
-      if (reason === "user" && !pendingMidiImport.fromMml) requestMidiConvert({ force: true });
+      // 사용자가 12채널을 켜고 끄면 늘 다시 정리한다(MML에서 만든 원본도 A · B로 나눈다. 예전에는 MML 원본이면 B가 템포만 남고 비었다).
+      if (reason === "user") {
+        // 메뉴얼(직접 배정): 악보 B 채널(7~12)에 배정된 악기가 하나도 없으면 B가 비므로, 추천 선택을 A · B 12채널 기준으로 다시 한다.
+        const manual = normalizeArrangeSettings(pendingMidiSettings.arrange).manual;
+        const bEmpty = partSlots() > 6 && (pendingMidiSettings.channels || []).slice(6, 12)
+          .every(channel => !(channel?.selectedInstrumentGroups?.size));
+        if (manual && bEmpty && pendingMidiImport.bytes) applyMidiRecommendation();
+        // 추천은 배정만 바꾸고 "적용"을 기다리므로, 12채널 켬/끔에서는 바로 변환까지 한다.
+        requestMidiConvert({ force: true });
+      }
     }
   });
   window.addEventListener("mobibard:set-midi-quantize", event => {
@@ -11307,6 +11315,13 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     pendingMidiImport = cloneMidiImportData(snapshot.pendingMidiImport);
     pendingMidiSettings = cloneMidiPendingSettings(snapshot.pendingMidiSettings);
     pendingMidiStartsNewSource = false;
+    // 연주 효과(벤드 · 리버브 · 코러스) 기록을 효과 메뉴에 다시 알린다. 처음 열 때만 알려서, 복원하면 기록이 없는 것처럼 꺼져 있었다.
+    // 저장된 세션에 기록이 없으면(예전 세션) 파일에서 다시 읽는다.
+    let restoredFeatures = pendingMidiImport?.overview?.features || null;
+    if (!restoredFeatures && pendingMidiImport?.bytes && window.MabiMidi?.analyzeMidi) {
+      try { restoredFeatures = window.MabiMidi.analyzeMidi(pendingMidiImport.bytes, pendingMidiImport.name || "MIDI")?.features || null; } catch (_) {}
+    }
+    window.MobibardSetMidiFeatures?.(restoredFeatures);
     midiAppliedSettingsSnapshot = cloneMidiPendingSettings(snapshot.appliedSettings || snapshot.pendingMidiSettings);
     midiLastAppliedSignature = String(snapshot.lastAppliedSignature || "");
     midiInstrumentSectionOpenState.clear();
