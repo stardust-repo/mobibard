@@ -1398,6 +1398,38 @@
     } else if (kept.length) {
       skipped += kept.length;
     }
+    // 남는 채널: 악기 그룹이 채널보다 적으면 채널이 비므로(병렬 악보면 악보 B 전체가 빔), 동시에 나는 음이 그 악기를 맡은 채널 수보다
+    // 많은 악기를 한 번 더 넣는다(같은 악기를 맡은 채널끼리 성부를 나눠 가진다). 그런 악기가 없으면 비워 둔다.
+    {
+      const holders = new Map();
+      channels.forEach(list => list.forEach(id => holders.set(id, (holders.get(id) || 0) + 1)));
+      // 동시음 수: 소리가 나는 시간 기준 90% 지점(잠깐 겹치는 꾸밈음 때문에 채널을 늘리지 않게).
+      const polyP90 = list => {
+        const ev = [];
+        for (const n of list) ev.push([n.startTick, 1], [Math.max(n.startTick + 1, n.endTick), -1]);
+        ev.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+        const time = new Map();
+        let depth = 0, last = 0;
+        for (const [t, d] of ev) { if (depth > 0) time.set(depth, (time.get(depth) || 0) + (t - last)); depth += d; last = t; }
+        const total = [...time.values()].reduce((x, y) => x + y, 0);
+        let acc = 0;
+        for (const k of [...time.keys()].sort((x, y) => x - y)) { acc += time.get(k); if (acc >= total * 0.9) return k; }
+        return 1;
+      };
+      const polyOf = new Map(pitched.map(st => [st.id, polyP90(st.notes)]));
+      for (const ch of pool) {
+        if (channels[ch].length) continue;
+        let best = null, bestGap = 0;
+        for (const st of pitched) {
+          if (!polyOf.has(st.id)) continue;
+          const gap = polyOf.get(st.id) - (holders.get(st.id) || 0);
+          if (gap > bestGap || (gap === bestGap && gap > 0 && best && st.notes.length > best.notes.length)) { bestGap = gap; best = st; }
+        }
+        if (!best || bestGap <= 0) break;
+        channels[ch].push(best.id);
+        holders.set(best.id, (holders.get(best.id) || 0) + 1);
+      }
+    }
     return {
       channels, mainId, mainCount, drumChannel, cymbalChannel, skipped,
       hasCymbal: cymbalGroups.length > 0, hasDrum: drumGroups.length > 0,
