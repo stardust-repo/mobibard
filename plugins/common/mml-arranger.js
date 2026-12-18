@@ -663,19 +663,34 @@ function arrangeSource(src0, opt) {
       if (!ns.length) return 0;
       return rangeFit(ns, inst) * (inst.sus && polyOf(ns) >= 3 ? .75 : 1);
     };
-    // 악기를 정한 주자가 맡을 파트: 같은 악기 파트가 있으면 그 파트 전부, 없으면 대체 점수(같은 종류 > 비슷한 소리)가 가장 높은 파트 하나.
-    // 기준이 '악기'면 비슷한 소리(.5)까지, '균형'이면 그 밖(.2)까지 대신 맡는다. 그래도 없으면 문맥으로 정리한다.
+    // 악기를 정한 주자가 맡을 파트(점수 높은 순): 같은 악기 파트가 있으면 그 파트 전부가 먼저, 없으면 대체 점수
+    // (같은 종류 > 비슷한 소리)가 가장 높은 파트가 먼저. 그 뒤 파트들은 앞 파트가 쉬는 마디를 채우는 데만 쓴다.
+    // 기준이 '악기'면 비슷한 소리(.5)까지, '균형'이면 그 밖(.2)까지 대신 맡는다. 하나도 없으면 문맥으로 정리한다.
     const pickParts = (inst, minSim) => {
       // 다른 주자가 대부분 가져간 파트(남은 음이 4분의 1 미만이거나 16음 미만)는 대신 맡지 않는다.
       const leftCount = k => partNotes.get(k).reduce((a, n) => a + (taken.has(n.id) ? 0 : 1), 0);
       const roomy = k => { const c = leftCount(k); return c > 0 && (k === inst.id || (c >= 16 && c >= partNotes.get(k).length / 4)); };
-      const cands = partKeys.filter(roomy).map(k => ({ k, sim: instSim(k, inst.id) })).filter(c => c.sim >= minSim);
-      if (!cands.length) return [];
-      const best = Math.max(...cands.map(c => c.sim));
-      const tier = cands.filter(c => c.sim >= best - 1e-9);
-      if (best >= 1) return tier.map(c => c.k);
-      tier.sort((a, b) => structFit(b.k, inst) * Math.log1p(sizeOf(b.k)) - structFit(a.k, inst) * Math.log1p(sizeOf(a.k)));
-      return [tier[0].k];
+      const cands = partKeys.filter(roomy).map(k => ({ k, sim: instSim(k, inst.id), fit: structFit(k, inst) * Math.log1p(sizeOf(k)) })).filter(c => c.sim >= minSim);
+      cands.sort((a, b) => b.sim - a.sim || b.fit - a.fit);
+      const exact = cands.filter(c => c.sim >= 1).map(c => c.k);
+      // 쉬는 마디는 같은 종류(.75)까지만 채운다. 같은 종류도 없으면 가장 좋은 대체 단계의 파트끼리만.
+      const subBest = Math.max(0, ...cands.filter(c => c.sim < 1).map(c => c.sim));
+      const fillMin = exact.length ? .75 : Math.min(.75, subBest);
+      const rest = cands.filter(c => c.sim < 1 && c.sim >= fillMin - 1e-9).map(c => c.k);
+      return exact.length ? [exact, ...rest.map(k => [k])] : rest.map(k => [k]);
+    };
+    // 파트 묶음을 차례로 담는다: 첫 묶음은 전부, 다음 묶음부터는 아직 아무 음도 없는 마디의 음만.
+    const gatherParts = groups => {
+      const own = [], usedParts = [], covered = new Set();
+      groups.forEach((group, gi) => {
+        const ns = group.flatMap(k => partNotes.get(k)).filter(n => !taken.has(n.id));
+        const add = gi === 0 ? ns : ns.filter(n => !covered.has(barOf(n.s)));
+        if (!add.length) return;
+        own.push(...add);
+        usedParts.push(...group);
+        for (const n of add) covered.add(barOf(n.s));
+      });
+      return { own: own.sort((a, b) => a.s - b.s || b.p - a.p), usedParts };
     };
     const mainCtx = melPlayers[0].mode === 'context';
     const topLead = partKeys.slice().sort((a, b) => leadOf(b) - leadOf(a))[0];
@@ -693,10 +708,12 @@ function arrangeSource(src0, opt) {
       const voicesOut = [];   // [{ line, part }]
       let inst = fixed;
       if (fixed) {
-        const parts = pickParts(fixed, pl.mode === 'part' ? .5 : .2);
-        const own = parts.flatMap(k => partNotes.get(k)).filter(n => !taken.has(n.id)).sort((a, b) => a.s - b.s || b.p - a.p);
+        const { own, usedParts: parts } = gatherParts(pickParts(fixed, pl.mode === 'part' ? .5 : .2));
         if (own.length) for (const v of split(own, pl.channels)) voicesOut.push({ line: v, parts: new Set(parts) });
-        if (own.length && parts.length && parts[0] !== fixed.id) notices.push(`${who}: 원본에 ${fixed.name} 파트가 없어 비슷한 ${INST_BY_ID[parts[0]]?.name || parts[0]} 파트를 맡았습니다.`);
+        const subs = parts.filter(k => k !== fixed.id).map(k => INST_BY_ID[k]?.name || k);
+        if (own.length && subs.length) notices.push(parts.includes(fixed.id)
+          ? `${who}: ${fixed.name} 파트가 쉬는 마디는 비슷한 ${subs.join(' · ')} 파트로 채웠습니다.`
+          : `${who}: 원본에 ${fixed.name} 파트가 없어 비슷한 ${subs.join(' · ')} 파트를 맡았습니다.`);
       } else {
         // 악기가 자동이면: 메인은 가장 선율다운 파트부터, 나머지는 남은 것 중 큰 파트부터. 메인이 문맥이면 주선율 파트는 메인 몫으로 남긴다.
         let left = pl.channels;
