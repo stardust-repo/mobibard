@@ -5,8 +5,8 @@
     "mml.err_brackets_parts": "마비노기 MML에서는 [] 표기를 사용할 수 없습니다. 채널은 쉼표로 나눠 입력해 주세요.",
     "mml.err_empty": "MML이 비어 있습니다.",
     "mml.err_max_parts": "이 샘플은 최대 6채널까지만 재생합니다.",
-    "mml.err_part_l_range": "{0}채널: L은 1,2,4,8,16,32,64 중 하나를 사용해 주세요.",
-    "mml.err_part_length": "{0}채널: 길이 {1}은 지원하지 않습니다. 1,2,4,8,16,32,64를 사용해 주세요.",
+    "mml.err_part_l_range": "{0}채널: L은 1,2,4,8,16,32,64 또는 셋잇단 3,6,12,24,48 중 하나를 사용해 주세요.",
+    "mml.err_part_length": "{0}채널: 길이 {1}은 지원하지 않습니다. 1,2,4,8,16,32,64 또는 셋잇단 3,6,12,24,48을 사용해 주세요.",
     "mml.err_part_n_required": "{0}채널: N 뒤에 음 번호가 필요합니다.",
     "mml.err_part_o_range": "{0}채널: O{1}은 지원 범위를 벗어났습니다.",
     "mml.err_part_o_required": "{0}채널: O 뒤에 숫자가 필요합니다.",
@@ -33,10 +33,12 @@
   };
   const { clampInt, formatTime, composeMml, nCodeToMidi } = window.MabiUtils;
   const NOTE_BASE = { c:0, d:2, e:4, f:5, g:7, a:9, b:11 };
-  const VALID_LENGTHS = [1, 2, 4, 8, 16, 32, 64];
+  const MabiTime = window.MabiTime;
+  if (!MabiTime) throw new Error("mml-time.js must be loaded before mml-parser.js");
+  const VALID_LENGTHS = MabiTime.VALID_LENGTHS;
   const VALID_LENGTH_SET = new Set(VALID_LENGTHS);
-  const APPROX_WHOLE_UNITS = 1024;
-  const APPROX_MAX_DOTS = 1;
+  // 근사 계산 단위 = 공용 칸(온음표 192칸, 셋잇단까지 정수)
+  const APPROX_WHOLE_UNITS = MabiTime.CELLS_PER_WHOLE;
   const approxDurationPlanCache = new Map();
   const EPS = 1e-9;
 
@@ -551,22 +553,21 @@ function rewriteIrregularMmlLengths(text, options = {}) {
   };
 }
 
+// 길이 단위는 공용 MabiTime의 칸(온음표 192칸)이다. 셋잇단(3 · 6 · 12 · 24 · 48)도 정식 길이다.
 function makeApproxDuration(denominator, dots = 0) {
   const base = APPROX_WHOLE_UNITS / denominator;
   return {
     units: applyApproxDots(base, dots),
-    // 2의 거듭제곱이 아닌 길이(c38 …)뿐 아니라, 64분음표 칸(16 단위)에 맞지 않는 점 길이(64. 32.. …)도
+    // 목록 밖 길이(c38 …)뿐 아니라 칸에 맞지 않거나 스펙에 없는 점 길이(64. · 12. · 32.. …)도
     // 지원하지 않으므로 비표준으로 보고 누적 보정으로 바꾼다.
-    irregular: !isValidLength(denominator) || !isOnApproxGrid(applyApproxDots(base, dots)),
+    irregular: !Number.isFinite(MabiTime.lengthCells(denominator, dots)),
     denominator,
     dots
   };
 }
 
-const APPROX_GRID_UNITS = APPROX_WHOLE_UNITS / 64;   // 64분음표
 function isOnApproxGrid(units) {
-  const q = (Number(units) || 0) / APPROX_GRID_UNITS;
-  return Math.abs(q - Math.round(q)) <= 1e-9;
+  return MabiTime.isWritableCells(units) && Math.abs(Number(units) - Math.round(Number(units))) <= 1e-9;
 }
 
 function applyApproxDots(base, dots = 0) {
@@ -579,97 +580,27 @@ function applyApproxDots(base, dots = 0) {
   return total;
 }
 
-function getApproxDurationCandidates() {
-  if (getApproxDurationCandidates.cache) return getApproxDurationCandidates.cache;
-  const map = new Map();
-  for (const denominator of VALID_LENGTHS) {
-    for (let dots = 0; dots <= APPROX_MAX_DOTS; dots++) {
-      const units = applyApproxDots(APPROX_WHOLE_UNITS / denominator, dots);
-      if (!Number.isFinite(units) || Math.abs(units - Math.round(units)) > EPS) continue;
-      if (!isOnApproxGrid(units)) continue;   // 64. 같은 64분음표 칸 밖 길이는 만들지 않는다
-      const rounded = Math.round(units);
-      const suffix = `${denominator}${".".repeat(dots)}`;
-      const old = map.get(rounded);
-      if (!old || suffix.length < old.suffix.length || (suffix.length === old.suffix.length && suffix < old.suffix)) {
-        map.set(rounded, { units: rounded, denominator, dots, suffix });
-      }
-    }
-  }
-  getApproxDurationCandidates.cache = Array.from(map.values())
-    .sort((a, b) => a.units - b.units || a.suffix.length - b.suffix.length || a.suffix.localeCompare(b.suffix));
-  return getApproxDurationCandidates.cache;
-}
-
-function chooseApproxDurationPlan(targetUnits, tokenCost = 2) {
+// 목표 칸에 가장 가까운 쓸 수 있는 길이(음은 64분음표 이상)와 그 토큰.
+function chooseApproxDurationPlan(targetUnits, isRest = false) {
   const target = Math.max(0, Number(targetUnits) || 0);
-  const cacheKey = `${Math.round(target * 1e6)}|${tokenCost}`;
+  const cacheKey = `${Math.round(target * 1e6)}|${isRest ? 1 : 0}`;
   if (approxDurationPlanCache.has(cacheKey)) return approxDurationPlanCache.get(cacheKey);
-  const candidates = getApproxDurationCandidates();
-  const minUnit = Math.min(...candidates.map(item => item.units));
-  const maxSearch = Math.max(minUnit, Math.ceil(target) + 96);
-  const dp = Array(maxSearch + 1).fill(null);
-  dp[0] = { cost: 0, pieces: [] };
-
-  for (let units = 1; units <= maxSearch; units++) {
-    let best = null;
-    for (const candidate of candidates) {
-      if (candidate.units > units) break;
-      const prev = dp[units - candidate.units];
-      if (!prev) continue;
-      const state = {
-        cost: prev.cost + candidate.suffix.length + tokenCost,
-        pieces: [...prev.pieces, candidate]
-      };
-      if (!best || state.cost < best.cost ||
-          (state.cost === best.cost && state.pieces.length < best.pieces.length) ||
-          (state.cost === best.cost && state.pieces.length === best.pieces.length && approxPieceKey(state.pieces) < approxPieceKey(best.pieces))) {
-        best = state;
-      }
-    }
-    dp[units] = best;
-  }
-
-  let chosen = null;
-  for (let units = minUnit; units <= maxSearch; units++) {
-    const state = dp[units];
-    if (!state) continue;
-    const error = Math.abs(units - target);
-    if (!chosen || error < chosen.error - EPS ||
-        (Math.abs(error - chosen.error) <= EPS && state.cost < chosen.state.cost) ||
-        (Math.abs(error - chosen.error) <= EPS && state.cost === chosen.state.cost && state.pieces.length < chosen.state.pieces.length) ||
-        (Math.abs(error - chosen.error) <= EPS && state.cost === chosen.state.cost && state.pieces.length === chosen.state.pieces.length && units < chosen.units)) {
-      chosen = { units, error, state };
-    }
-  }
-
-  if (chosen?.state?.pieces?.length) {
-    const plan = { pieces: chosen.state.pieces, units: chosen.units, error: chosen.error };
-    approxDurationPlanCache.set(cacheKey, plan);
-    return plan;
-  }
-  const fallback = { units: 16, denominator: 64, dots: 0, suffix: "64" };
-  const plan = { pieces: [fallback], units: fallback.units, error: Math.abs(fallback.units - target) };
+  const units = MabiTime.nearestWritableCells(target, { minimum: MabiTime.MIN_NOTE_CELLS });
+  const plan = { suffixes: MabiTime.lengthTokens(units) || ["64"], units, error: Math.abs(units - target) };
   approxDurationPlanCache.set(cacheKey, plan);
   return plan;
 }
 
-function approxPieceKey(pieces) {
-  return pieces.map(item => item.suffix).join("|");
-}
-
 function renderApproxOrdinaryToken(core, targetUnits, isRest) {
-  const plan = chooseApproxDurationPlan(targetUnits, isRest ? 1 : Math.max(2, String(core || "c").length + 1));
-  const rendered = plan.pieces.map(piece => `${core}${piece.suffix}`);
+  const plan = chooseApproxDurationPlan(targetUnits, isRest);
+  const rendered = plan.suffixes.map(suffix => `${core}${suffix}`);
   return { text: isRest ? rendered.join("") : rendered.join("&"), units: plan.units };
 }
 
 function renderApproxNumericToken(core, targetUnits, isRest) {
-  if (isRest) {
-    const plan = chooseApproxDurationPlan(targetUnits, 1);
-    return { text: plan.pieces.map(piece => `r${piece.suffix}`).join(""), units: plan.units };
-  }
-  const plan = chooseApproxDurationPlan(targetUnits, Math.max(4, String(core || "n60").length + 3));
-  return { text: plan.pieces.map(piece => `L${piece.suffix}${core}`).join("&"), units: plan.units };
+  const plan = chooseApproxDurationPlan(targetUnits, isRest);
+  if (isRest) return { text: plan.suffixes.map(suffix => `r${suffix}`).join(""), units: plan.units };
+  return { text: plan.suffixes.map(suffix => `L${suffix}${core}`).join("&"), units: plan.units };
 }
 
 
@@ -677,7 +608,7 @@ function renderApproxNumericToken(core, targetUnits, isRest) {
 // `text` already carries the new tempo. The span [startBeat, next tempo) is rescaled by
 // toBpm / fromBpm so the notes keep (about) the same real length; everything after the span
 // moves with it because each part is sequential. Only the length tokens inside the span are
-// rewritten (in place, the rest of the text is untouched). Positions are rounded to 1/16 beat
+// rewritten (in place, the rest of the text is untouched). Positions are rounded to one cell (1/48 beat)
 // relative to the span start; leftover rendering error is carried to the next token of the part.
 function rescaleMmlTempoSegment(text, options = {}) {
   const source = String(text || "");
@@ -687,7 +618,7 @@ function rescaleMmlTempoSegment(text, options = {}) {
   const result = { mml: source, changed: false, changedNotes: 0, delta: 0, endBeat: Infinity, maxErrorMs: null };
   if (!(fromBpm > 0) || !(toBpm > 0) || Math.abs(fromBpm - toBpm) < EPS || !source.trim()) return result;
 
-  const unit = 1 / 16;
+  const unit = MabiTime.CELL_BEAT;   // 공용 칸(1/48박): 셋잇단 위치도 그대로 살린다
   const ratio = toBpm / fromBpm;
   const before = parseMabinogiMml(source);
   const next = before.tempos.find(tempo => tempo.beat > start + 1e-7);

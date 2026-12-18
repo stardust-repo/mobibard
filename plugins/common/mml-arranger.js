@@ -4,7 +4,11 @@
  *
  * MobiBard 확장(원본 동작은 기본값에서 그대로):
  *   - arrangeSource(src, opt): 이미 읽은 MIDI({ div, notes:[{s,e,p,v,ch}], tempos:[[tick,us]], tsigs:[[tick,n,d]], progs:{ch:prog} })로 정리
- *   - opt.gridPerBeat: 정리 격자(4분음표당 칸 수). 4=16분음표(기본), 8=32분음표, 16=64분음표
+ *   - opt.gridPerBeat: 분포를 들여다보는 창(4분음표당 칸 수). 4=16분음표(기본), 8=32분음표, 16=64분음표
+ *   - opt.windowMap: 가변 창 [[시작 칸(4분음표 = 48칸), 4분음표당 창 수], ...]. 주면 gridPerBeat 대신 구간마다 그 창으로 음을 묶어 본다
+ *     (계산 격자는 가장 촘촘한 창, 같은 순간인지 판단하는 묶음은 구간의 창).
+ *   - 들여다보는 창과 노트 위치를 나눈다: 입력 노트에 정확한 위치 cs · ce · cfe(공용 칸, 4분음표 = 48칸, 셋잇단 포함)를 주면
+ *     채널 나누기 판단은 창 단위로 하고, 결과 노트에는 원래의 정확한 위치를 xs · xe(칸)로 돌려준다.
  *   - 주자별 기준(선택): players[i].mode 또는 간편형 mainMode·rowModes[] = 'part'(악기) | 'blend'(균형) | 'context'(문맥)
  *       악기: 원본에서 그 악기 파트를 그대로 맡는다(쉬는 곳은 비움)
  *       균형: 그 악기 파트를 맡고, 쉬는 곳은 음역이 맞는 다른 악기 음으로 잇는다
@@ -150,7 +154,8 @@ function guessRole(ch, s, prog) {
   if (prog == null && s.mono > 0.8 && s.mean >= 64) return 'lead';
   return 'harmony';
 }
-const copy = (n, o) => Object.assign({ s: n.s, e: n.e, p: n.p, v: n.v, ch: n.ch, oe: n.oe }, o || {});
+// cs · ce · coe · qe: 정확한 위치(칸)와 창 단위 원래 끝. 판단 중에 복사해도 따라가야 결과에서 정확한 위치로 되돌릴 수 있다.
+const copy = (n, o) => Object.assign({ s: n.s, e: n.e, p: n.p, v: n.v, ch: n.ch, oe: n.oe, cs: n.cs, ce: n.ce, coe: n.coe, qe: n.qe }, o || {});
 function dedupe(ns) {
   const m = new Map();
   for (const n of ns) {
@@ -449,8 +454,9 @@ function drumLine(drumNotes, typeMap, outPitch, density, G, div, metric, barOf) 
     const o = hits.get(n.s);
     // src: 이 자리에서 친 원본 타악기 [GM 키, 세기] 목록(볼륨을 종류별로 정할 때 쓴다)
     const src = o ? o.src.concat([[n.p, n.v, n.len]]) : [[n.p, n.v, n.len]];
-    if (!o || sc > o.sc) hits.set(n.s, { t: n.s, v: Math.max(n.v, o ? o.v : 0), sc, src });
-    else o.src = src;
+    const cs = o && o.cs != null && (n.cs == null || o.cs < n.cs) ? o.cs : n.cs;
+    if (!o || sc > o.sc) hits.set(n.s, { t: n.s, v: Math.max(n.v, o ? o.v : 0), sc, src, cs });
+    else { o.src = src; o.cs = cs; }
   }
   let arr = [...hits.values()].sort((a, b) => a.t - b.t); const total = arr.length;
   if (density !== 'max') {
@@ -473,7 +479,7 @@ function drumLine(drumNotes, typeMap, outPitch, density, G, div, metric, barOf) 
       if (l && h.t - l.t < gap) { if (h.sc > l.sc) arr[arr.length - 1] = h; } else arr.push(h);
     }
   }
-  return { line: arr.map(h => ({ s: h.t, e: h.t + G, p: outPitch, v: h.v, ch: 9, src: h.src })), total };
+  return { line: arr.map(h => ({ s: h.t, e: h.t + G, p: outPitch, v: h.v, ch: 9, src: h.src, cs: h.cs })), total };
 }
 
 const ROLE_WEIGHT = { melody: 10, bass: 6, counter: 3.5 };
@@ -490,7 +496,10 @@ function arrange(buf, opt) {
 
 function arrangeSource(src0, opt) {
   opt = opt || {};
-  const GPB = [4, 8, 16].includes(Number(opt.gridPerBeat)) ? Number(opt.gridPerBeat) : 4;
+  const winMap = Array.isArray(opt.windowMap) && opt.windowMap.length
+    ? opt.windowMap.map(([c, g]) => [Math.max(0, Number(c) || 0), [4, 8, 16].includes(Number(g)) ? Number(g) : 4]).sort((a, b) => a[0] - b[0])
+    : null;
+  const GPB = winMap ? Math.max(...winMap.map(w => w[1])) : [4, 8, 16].includes(Number(opt.gridPerBeat)) ? Number(opt.gridPerBeat) : 4;
   let src = src0;
   // 격자 한 칸이 정수 틱이 되도록 필요하면 시간 단위를 늘립니다(음 사이 비율은 그대로).
   if (src.div % GPB) {
@@ -526,19 +535,30 @@ function arrangeSource(src0, opt) {
     let err = 0; for (const n of src.notes) { const r = ((n.s - o) % G + G) % G; err += Math.min(r, G - r); }
     if (err < bestErr) { bestErr = err; OFF = o; }
   }
-  const q = t => Math.max(0, Math.round((t - OFF) / G) * G);
+  // 가변 창: 그 시각이 속한 구간의 창으로 묶는다(구간 창은 가장 촘촘한 창 G의 배수라 계산 격자와 어긋나지 않는다).
+  const winStart = winMap ? winMap.map(([c]) => c * div / 48) : null;
+  const localG = t => {
+    if (!winMap) return G;
+    let lo = 0, hi = winMap.length - 1, k = 0;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (winStart[m] <= t) { k = m; lo = m + 1; } else hi = m - 1; }
+    return div / winMap[k][1];
+  };
+  const q = t => { const g = localG(t); return Math.max(0, Math.round((t - OFF) / g) * g); };
   const barOrigin = q(tsOrigin) % barLen;
   const barPos = t => (((t - barOrigin) % barLen) + barLen) % barLen;
   const barOf = t => Math.floor((t - barOrigin) / barLen);
   const metric = t => { const p = barPos(t); return p === 0 ? 1 : p % div === 0 ? .7 : p % (div / 2) === 0 ? .45 : .2; };
 
+  // 정확한 위치(칸)가 함께 왔는가: 왔으면 결과 노트에 원래 위치(xs · xe)를 돌려준다.
+  const exactIn = src.notes.some(n => n.cs != null);
   const qn = [];
   for (const n of src.notes) {
     if (n.ch !== 9 && n.v < 30 && n.e - n.s <= div / 8) continue;    // 잡음성 음 (32분음표 이하로 짧고 약한 음)
     let a = q(n.s), b = q(n.e); if (b <= a) b = a + G;
     // n.fe: 판단용으로 줄이기 전의 원래 끝(MABI_MAX_SUSTAIN). 마지막 단계에서 다음 음 시작 전까지 이 길이로 되살린다.
     const ob = n.fe != null ? Math.max(b, q(n.fe)) : b;
-    qn.push({ s: a, e: b, p: n.p, v: n.v, ch: n.ch, oe: ob, dup: 1, len: n.len });
+    const exact = exactIn && n.cs != null ? { cs: n.cs, ce: n.ce, coe: n.cfe != null ? n.cfe : n.ce, qe: b } : null;
+    qn.push(Object.assign({ s: a, e: b, p: n.p, v: n.v, ch: n.ch, oe: ob, dup: 1, len: n.len }, exact));
   }
   const drumNotes = qn.filter(n => n.ch === 9), pitched = qn.filter(n => n.ch !== 9);
 
@@ -560,6 +580,10 @@ function arrangeSource(src0, opt) {
     const pref = x => n.p < 55 ? chF[x.ch].bass : chF[x.ch].lead;
     if (pref(n) > pref(o)) o.ch = n.ch;
     o.e = Math.max(o.e, n.e); o.oe = Math.max(o.oe || 0, n.oe || 0, o.e); o.v = Math.max(o.v, n.v); o.dup++;
+    if (exactIn && n.cs != null) {
+      if (o.cs == null || n.cs < o.cs) o.cs = n.cs;
+      o.ce = Math.max(o.ce || 0, n.ce || 0); o.coe = Math.max(o.coe || 0, n.coe || 0, o.ce); o.qe = o.e;
+    }
   }
   const all = [...mm.values()].sort((a, b) => a.s - b.s || b.p - a.p);
   all.forEach((n, i) => { n.id = i; });
@@ -832,6 +856,28 @@ function arrangeSource(src0, opt) {
   });
   out.forEach((c, i) => { c.mml = i + 1; });
   for (const c of out) for (let i = 1; i < c.notes.length; i++) if (c.notes[i - 1].e > c.notes[i].s) throw new Error('내부 오류: 채널 ' + c.mml + ' 노트 겹침');
+  // 판단은 창 단위로 했으니, 결과 노트를 원래의 정확한 위치(xs · xe, 칸)로 되돌린다.
+  //   시작: 그 음의 원래 시작. 끝: 원래 끝 그대로면 원래 끝, 다음 음에 맞춰 잘렸으면 다음 음의 원래 시작.
+  //   창 순서는 원래 순서를 지키므로(반올림은 순서를 뒤집지 않는다) 같은 채널에서 겹치지 않는다.
+  if (exactIn) {
+    const CELLS_PER_BEAT = 48;
+    const cellOf = t => t * CELLS_PER_BEAT / div;
+    for (const c of out) {
+      const ns = c.notes;
+      for (const n of ns) n.xs = n.cs != null ? n.cs : cellOf(n.s);
+      for (let i = 0; i < ns.length; i++) {
+        const n = ns[i], next = ns[i + 1];
+        let xe;
+        if (n.ce != null && n.qe != null && n.e === n.qe) xe = n.ce;
+        else if (n.coe != null && n.oe != null && n.e === n.oe) xe = n.coe;
+        else if (next && n.e >= next.s) xe = next.xs;
+        else xe = n.xs + (cellOf(n.e) - cellOf(n.s));
+        if (next && xe > next.xs) xe = next.xs;
+        if (xe <= n.xs) xe = next ? Math.min(next.xs, n.xs + 3) : n.xs + 3;
+        n.xe = xe;
+      }
+    }
+  }
 
   // 보존율: 원본(중복 제거) 음 가운데 같은 시점·같은 음이름이 결과에 남은 비율
   const keep = new Set(); for (const c of out) if (!c.drum) for (const n of c.notes) keep.add(n.s * 12 + n.p % 12);

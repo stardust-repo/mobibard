@@ -423,7 +423,7 @@
       if (seen !== undefined && seen > note.start + 1e-4) next.set(kind, seen);
       later.set(kind, note.start);
       const limit = next.get(kind) ?? Infinity;
-      const gridTicks = ppq / 16; // 64분음표 한 칸
+      const gridTicks = ppq / (window.MabiTime?.CELLS_PER_BEAT || 48); // 공용 칸(1/48박) 한 칸: hit.len의 단위
       const end = toSec(tick + hit.len * gridTicks);
       note.mabiPlay = [{ offset: 0, durationSec: Math.min(end, limit) - note.start, volume: hit.volume }];
       if (hit.echo && end < limit - 1e-4) {

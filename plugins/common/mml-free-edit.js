@@ -6,21 +6,9 @@
   // 원본의 n번째 노트 = 결과의 n번째 노트로 짝을 짓고, 노트마다 "결과 - 원본" 차이(음높이·길이·볼륨·앞 간격)를 그대로 되돌린다.
   // 히스토리는 없다. 입력은 (현재 원본, 수정 전 결과, 수정한 결과) 세 개뿐이고, 출력은 새 원본이다.
   const VERSION = "1.2.0";
-  const TPB = 192; // 1박 = 192틱 (64분음표·셋잇단까지 정수)
+  // 시간 단위는 공용 칸(MabiTime): 1박 = 48칸(64분음표 3칸, 셋잇단 32분 4칸까지 정수)
+  const TPB = window.MabiTime?.CELLS_PER_BEAT || 48;
   const NOTE_NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
-  const LENGTHS = (() => {
-    const list = [];
-    for (const n of [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]) {
-      let ticks = (4 / n) * TPB;
-      let add = ticks / 2;
-      for (let dots = 0; dots <= 2; dots++) {
-        if (Number.isInteger(ticks)) list.push({ ticks, text: `${n}${".".repeat(dots)}` });
-        ticks += add;
-        add /= 2;
-      }
-    }
-    return list.sort((a, b) => b.ticks - a.ticks);
-  })();
 
   const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
   const toTicks = beats => Math.max(0, Math.round((Number(beats) || 0) * TPB));
@@ -94,13 +82,10 @@
     return ops;
   }
 
-  function lengthTokens(ticks) {
-    const out = [];
-    let left = Math.round(ticks);
-    for (const item of LENGTHS) {
-      while (left >= item.ticks) { out.push(item.text); left -= item.ticks; }
-    }
-    return out;
+  // 길이(칸) → 길이 기호. 쓸 수 없는 칸 수(1 · 2 · 5칸)는 writer가 가장 가까운 길이로 쓰고 차이를 다음 길이로 넘긴다.
+  function lengthTokens(ticks, writer = null, note = false) {
+    if (writer) return writer.take(ticks, { note }).tokens;
+    return window.MabiTime.lengthTokens(window.MabiTime.nearestWritableCells(Math.round(ticks), { minimum: note ? 3 : 0 })) || [];
   }
 
   // 새 원본 채널을 MML로 쓴다(간격은 쉼표, 길이는 붙임줄, 템포는 원래 붙어 있던 노트 앞에).
@@ -109,9 +94,10 @@
     let octave = null;
     let volume = null;
     const writeTempos = list => { for (const bpm of list || []) text += `t${bpm}`; };
+    const writer = window.MabiTime.createLengthWriter();
     seq.forEach((item, index) => {
       writeTempos(temposBefore.get(index));
-      if (item.gap > 0) text += lengthTokens(item.gap).map(len => `r${len}`).join("");
+      if (item.gap > 0) text += lengthTokens(item.gap, writer, false).map(len => `r${len}`).join("");
       // 슬러(음높이가 다른 음을 & 로 이음): 앞 음에 바로 붙어 있을 때만 남긴다.
       else if (item.slur && index > 0 && seq[index - 1].midi !== item.midi) text += "&";
       if (item.vol !== volume) { text += `v${item.vol}`; volume = item.vol; }
@@ -119,7 +105,7 @@
       const noteOctave = Math.floor(midi / 12) - 1;
       if (noteOctave !== octave) { text += `o${noteOctave}`; octave = noteOctave; }
       const name = NOTE_NAMES[midi % 12];
-      const tokens = lengthTokens(item.dur);
+      const tokens = lengthTokens(item.dur, writer, true);
       text += (tokens.length ? tokens : ["64"]).map(len => `${name}${len}`).join("&");
     });
     writeTempos(trailingTempos);

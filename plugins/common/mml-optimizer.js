@@ -13,16 +13,22 @@
 
   const NOTE_BASE = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
   const NOTE_NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
-  const VALID_LENGTHS = [1, 2, 4, 8, 16, 32, 64];
+  const MabiTime = window.MabiTime;
+  if (!MabiTime) throw new Error("mml-time.js must be loaded before mml-optimizer.js");
+  // 일반 길이 1~64와 셋잇단 3 · 6 · 12 · 24 · 48(공용 MabiTime)
+  const VALID_LENGTHS = MabiTime.VALID_LENGTHS;
+  const STRAIGHT_LENGTHS = MabiTime.STRAIGHT_LENGTHS;
   const DEFAULT_TEMPO = 120;
   const DEFAULT_VOLUME = 8;
   const DEFAULT_OCTAVE = 4;
   const DEFAULT_LENGTH = 4;
-  // whole note = 1024 units. This keeps common dotted 64th-note values integer.
-  const WHOLE_UNITS = 1024;
+  // whole note = 3072 units = 192 cells x 16. Triplet lengths (L3 · 6 · 12 · 24 · 48) are integer too.
+  const WHOLE_UNITS = MabiTime.CELLS_PER_WHOLE * 16;
+  const CELL_UNITS = WHOLE_UNITS / MabiTime.CELLS_PER_WHOLE;
   const EPS = 1e-9;
 
-  const L_STATES = VALID_LENGTHS.map(denom => ({ label: String(denom), units: durationUnits(denom, 0) }));
+  const L_STATES = VALID_LENGTHS.map(denom => ({ label: String(denom), units: durationUnits(denom, 0), triplet: MabiTime.isTripletLength(denom) }));
+  const STRAIGHT_L_STATES = L_STATES.filter(state => !state.triplet);
   const durationCandidateCache = new Map();
   const noteDurationCache = new Map();
   const restDurationCache = new Map();
@@ -33,10 +39,30 @@
   // quantized here so editing tools remain usable even when their exact rhythm cannot be preserved.
   const quantizeInputDurationUnits = value => {
     const raw = Number(value) || 0;
-    // 64분음표(16)와 점64분음표(24)의 조합으로 표현 가능한 최소 격자는 8 units.
-    // 비정규 길이는 가장 가까운 이 격자로 맞춰 후속 렌더러가 반드시 표준 길이로 출력할 수 있게 한다.
-    return Math.max(16, Math.round(raw / 8) * 8);
+    // 비정규 길이는 가장 가까운 "쓸 수 있는 칸 수"(64분음표 3칸 이상, 1 · 2 · 5칸 제외)로 맞춰
+    // 후속 렌더러가 반드시 표준 길이로 출력할 수 있게 한다.
+    return MabiTime.nearestWritableCells(raw / CELL_UNITS, { minimum: MabiTime.MIN_NOTE_CELLS }) * CELL_UNITS;
   };
+  // 자르기 · 앞 공백 · 쪽 나누기 등으로 생긴 쓸 수 없는 길이(1 · 2 · 5칸)를 가장 가까운 길이로 바꾸고,
+  // 차이는 다음 음 · 쉼표로 넘긴다(공용 MabiTime 길이 쓰기 규칙). 원래 목록은 건드리지 않는다.
+  function ensureWritableDurations(events) {
+    const list = events || [];
+    const ok = ev => !(ev.type === "note" || ev.type === "rest") || (ev.type === "note"
+      ? MabiTime.isWritableNoteCells(ev.duration / CELL_UNITS)
+      : MabiTime.isWritableCells(ev.duration / CELL_UNITS));
+    if (list.every(ok)) return list;
+    const writer = MabiTime.createLengthWriter();
+    return list.map(ev => {
+      if (ev.type !== "note" && ev.type !== "rest") return ev;
+      const taken = writer.take(Math.round(ev.duration / CELL_UNITS), { note: ev.type === "note" });
+      return taken.cells * CELL_UNITS === ev.duration ? ev : { ...ev, duration: taken.cells * CELL_UNITS };
+    }).filter(ev => !(ev.type === "rest" && !(ev.duration > 0)));
+  }
+  // 첫 L 후보: 셋잇단 길이가 있는 채널만 셋잇단 L도 따져 본다(계산을 줄인다).
+  function initialLStatesFor(events) {
+    const hasTriplet = (events || []).some(ev => (ev.type === "note" || ev.type === "rest") && Math.round(ev.duration / CELL_UNITS) % 3 !== 0);
+    return hasTriplet ? L_STATES : STRAIGHT_L_STATES;
+  }
 
   function optimizeMml(text, options = {}) {
     const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
@@ -1384,8 +1410,8 @@
     const tempoMap = normalizeTempoEvents(parsedParts.flatMap(part => part.tempos));
     const hasAnyContent = parsedParts.some(part => part.events.length || part.tempos.length || String(part.raw || "").trim());
     const index = buildTempoSecondIndex(tempoMap);
-    // 자르는 지점은 64분음표(16단위) 격자에 맞춘다. 임의 위치에서 자르면 남은 음 길이를 MML 길이 기호로 쓸 수 없다.
-    const TRIM_GRID = WHOLE_UNITS / 64;
+    // 자르는 지점은 공용 칸(1/48박)에 맞춘다. 남은 길이가 쓸 수 없는 칸 수(1 · 2 · 5칸)이면 렌더러가 가장 가까운 길이로 고친다.
+    const TRIM_GRID = CELL_UNITS;
     const snap = units => Math.max(0, Math.round(units / TRIM_GRID) * TRIM_GRID);
     const startUnits = snap(unitsAtSeconds(index, startSeconds));
     const endUnits = hasEnd ? Math.max(startUnits + TRIM_GRID, snap(unitsAtSeconds(index, endValue))) : Infinity;
@@ -2659,6 +2685,7 @@
 
 
   function renderPartFast(events, options) {
+    events = ensureWritableDurations(events);
     const musicalEvents = events.filter(ev => ev.type === "note" || ev.type === "rest");
     const firstNote = musicalEvents.find(ev => ev.type === "note");
     const initVolume = firstNote ? clamp(firstNote.volume, 0, 15) : DEFAULT_VOLUME;
@@ -2766,6 +2793,7 @@
   }
 
   function renderPart(events, options) {
+    events = ensureWritableDurations(events);
     const musicalEvents = events.filter(ev => ev.type === "note" || ev.type === "rest");
     const firstNote = musicalEvents.find(ev => ev.type === "note");
     const initVolume = firstNote ? clamp(firstNote.volume, 0, 15) : DEFAULT_VOLUME;
@@ -2774,7 +2802,7 @@
     if (!hasAnything) return "";
 
     let best = null;
-    for (const initialL of L_STATES) {
+    for (const initialL of initialLStatesFor(events)) {
       const rendered = renderPartWithInitialState(events, {
         ...options,
         initVolume,
@@ -3155,10 +3183,12 @@
       if (old == null || suffix.length < old.length || (suffix.length === old.length && suffix < old)) map.set(units, suffix);
     };
     add(defaultUnits, "");
-    add(durationUnitsFromBase(defaultUnits, 1), ".");
+    // 점은 일반 길이(64분음표 제외)에만: 64. 은 칸에 맞지 않고, 셋잇단의 점은 일반 길이와 같아 쓰지 않는다.
+    const dottedOk = units => Number.isFinite(units) && units > 0 && units % (3 * CELL_UNITS) === 0 && units >= 6 * CELL_UNITS;
+    if (dottedOk(defaultUnits)) add(durationUnitsFromBase(defaultUnits, 1), ".");
     for (const denom of VALID_LENGTHS) {
       add(durationUnits(denom, 0), String(denom));
-      add(durationUnits(denom, 1), `${denom}.`);
+      if (STRAIGHT_LENGTHS.includes(denom) && denom < 64) add(durationUnits(denom, 1), `${denom}.`);
     }
     const candidates = Array.from(map, ([units, suffix]) => ({ units, suffix }))
       .sort((a, b) => b.units - a.units || a.suffix.length - b.suffix.length || a.suffix.localeCompare(b.suffix));

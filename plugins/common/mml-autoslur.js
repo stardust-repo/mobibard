@@ -19,9 +19,11 @@
   "use strict";
 
   const TYPES = ["phrase", "bow", "run", "resolve", "ornament", "arpeggio", "motif"];
-  const GRID_PER_BEAT = 16;
-  const GRID_PER_BAR = 64;
-  const GAP_FILL_MAX = 2;      // 이 이하의 틈은 앞 음을 늘려 메운다(32분음표)
+  // 격자는 공용 칸(4분음표 = 48칸, 64분음표 = 3칸). 아래 길이 기준(dur)은 읽기 쉽게 64분음표 개수로 센다.
+  const GRID_PER_BEAT = 48;
+  const GRID_PER_BAR = GRID_PER_BEAT * 4;
+  const GRID_64 = GRID_PER_BEAT / 16;
+  const GAP_FILL_MAX = 2 * GRID_64;      // 이 이하의 틈은 앞 음을 늘려 메운다(32분음표)
   const MAX_VEL_DIFF = 3;
   const MAX_INTERVAL = 12;
   const MAX_CHAIN_GRID = GRID_PER_BAR * 2;
@@ -40,7 +42,7 @@
     const len = seq.length;
     if (len < 2) return stats;
 
-    const dur = i => seq[i].endGrid - seq[i].startGrid;
+    const dur = i => (seq[i].endGrid - seq[i].startGrid) / GRID_64;   // 64분음표 개수(셋잇단은 소수)
     const gap = i => seq[i + 1].startGrid - seq[i].endGrid;
     const cont = i => i + 1 < len && gap(i) >= 0 && gap(i) <= GAP_FILL_MAX;
     const iv = i => seq[i + 1].midi - seq[i].midi;
