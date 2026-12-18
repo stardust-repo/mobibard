@@ -736,50 +736,53 @@ function arrangeSource(src0, opt) {
       const fixed = pl.inst && pl.inst !== 'auto' ? INST_BY_ID[pl.inst] : null;
       const who = pl.main ? "메인 주자" : `주자 ${melPlayers.indexOf(pl) + 1}`;
       const voicesOut = [];   // [{ line, part }]
+      // 악기를 정하는 방법만 다르고(직접 고름 / 자동), 정한 뒤에는 똑같이 처리한다. 자동으로 샬루모가 정해진 것과
+      // 샬루모를 직접 고른 것은 같은 결과가 나와야 한다.
+      // 자동: 메인은 가장 선율다운 파트, 나머지는 아직 아무도 맡지 않은 큰 파트의 악기. 메인이 문맥이면 주선율 파트는 메인 몫으로 남긴다.
+      const fresh = k => (claimedParts.has(k) ? .35 : 1);
+      const nextKeys = used => {
+        const keys = partKeys.filter(k => !used.has(k) && sizeOf(k) > 0 && !(mainCtx && k === topLead && partKeys.length > 1));
+        keys.sort((a, b) => pl.main ? leadOf(b) - leadOf(a) : sizeOf(b) * fresh(b) - sizeOf(a) * fresh(a));
+        return keys;
+      };
       let inst = fixed;
-      if (fixed) {
-        let { own, usedParts: parts } = gatherParts(pickParts(fixed, pl.mode === 'part' ? .5 : .2));
-        const baseParts = parts.slice();
-        if (pl.main && own.length) {
-          const f = fillMelodyGaps(own);
-          if (f.extra.length) {
-            fillNotice(who, parts, f.parts);
-            own = own.concat(f.extra).sort((a, b) => a.s - b.s || b.p - a.p);
-            parts = parts.concat([...f.parts].filter(k => !parts.includes(k)));
-          }
-        }
-        if (own.length) for (const v of split(own, pl.channels)) voicesOut.push({ line: v, parts: new Set(parts) });
-        const subs = baseParts.filter(k => k !== fixed.id).map(k => INST_BY_ID[k]?.name || k);
-        if (own.length && subs.length) notices.push(baseParts.includes(fixed.id)
-          ? `${who}: ${fixed.name} 파트가 쉬는 마디는 비슷한 ${subs.join(' · ')} 파트로 채웠습니다.`
-          : `${who}: 원본에 ${fixed.name} 파트가 없어 비슷한 ${subs.join(' · ')} 파트를 맡았습니다.`);
-      } else {
-        // 악기가 자동이면: 메인은 가장 선율다운 파트부터, 나머지는 남은 것 중 큰 파트부터. 메인이 문맥이면 주선율 파트는 메인 몫으로 남긴다.
-        let left = pl.channels;
-        const used = new Set();
-        while (left > 0) {
-          const keys = partKeys.filter(k => !used.has(k) && sizeOf(k) > 0 && !(mainCtx && k === topLead && partKeys.length > 1));
-          if (!keys.length) break;
-          const fresh = k => (claimedParts.has(k) ? .35 : 1);
-          keys.sort((a, b) => pl.main ? leadOf(b) - leadOf(a) : sizeOf(b) * fresh(b) - sizeOf(a) * fresh(a));
-          const k0 = keys[0]; used.add(k0);
-          let own = partNotes.get(k0).filter(n => !taken.has(n.id));
-          const partSet = new Set([k0]);
-          if (pl.main && !voicesOut.length) {
-            const f = fillMelodyGaps(own);
-            if (f.extra.length) {
-              fillNotice(who, [k0], f.parts);
-              own = own.concat(f.extra).sort((a, b) => a.s - b.s || b.p - a.p);
-              for (const k of f.parts) partSet.add(k);
-            }
-          }
-          const k = Math.max(1, Math.min(left, polyOf(own)));
-          for (const v of split(own, k)) { voicesOut.push({ line: v, parts: new Set(partSet) }); for (const n of v) taken.add(n.id); }
-          left -= k;
-          if (!inst) inst = INST_BY_ID[k0] || INST_BY_ID.piano;
-        }
-        for (const vo of voicesOut) for (const n of vo.line) taken.delete(n.id);   // 아래에서 정리 후 다시 표시
+      if (!inst) {
+        const k0 = nextKeys(new Set())[0];
+        inst = (k0 && INST_BY_ID[k0]) || INST_BY_ID.piano;
       }
+      // 1) 그 악기 파트(없거나 쉬는 마디는 대체 점수 순으로 비슷한 파트) → 2) 메인이면 남은 빈 마디를 그 마디의 선율로
+      let { own, usedParts: parts } = gatherParts(pickParts(inst, pl.mode === 'part' ? .5 : .2));
+      const baseParts = parts.slice();
+      if (pl.main && own.length) {
+        const f = fillMelodyGaps(own);
+        if (f.extra.length) {
+          fillNotice(who, parts, f.parts);
+          own = own.concat(f.extra).sort((a, b) => a.s - b.s || b.p - a.p);
+          parts = parts.concat([...f.parts].filter(k => !parts.includes(k)));
+        }
+      }
+      const subs = baseParts.filter(k => k !== inst.id).map(k => INST_BY_ID[k]?.name || k);
+      if (own.length && subs.length) notices.push(baseParts.includes(inst.id)
+        ? `${who}: ${inst.name} 파트가 쉬는 마디는 비슷한 ${subs.join(' · ')} 파트로 채웠습니다.`
+        : `${who}: 원본에 ${inst.name} 파트가 없어 비슷한 ${subs.join(' · ')} 파트를 맡았습니다.`);
+      // 3) 채널은 그 줄의 동시음 수만큼만 쓰고, 남은 채널은 다음 파트(메인: 선율다운 순, 나머지: 큰 순)로 채운다.
+      let left = pl.channels;
+      const usedKeys = new Set(parts);
+      if (own.length) {
+        const k = Math.max(1, Math.min(left, polyOf(own)));
+        for (const v of split(own, k)) { voicesOut.push({ line: v, parts: new Set(parts) }); for (const n of v) taken.add(n.id); }
+        left -= k;
+      }
+      while (left > 0) {
+        const k0 = nextKeys(usedKeys)[0];
+        if (!k0) break;
+        usedKeys.add(k0);
+        const more = partNotes.get(k0).filter(n => !taken.has(n.id));
+        const k = Math.max(1, Math.min(left, polyOf(more)));
+        for (const v of split(more, k)) { voicesOut.push({ line: v, parts: new Set([k0]) }); for (const n of v) taken.add(n.id); }
+        left -= k;
+      }
+      for (const vo of voicesOut) for (const n of vo.line) taken.delete(n.id);   // 아래에서 정리 후 다시 표시
       if (!voicesOut.some(v => v.line.length)) { notices.push(`${who}: 맡을 원본 악기 파트${fixed ? `(${fixed.name})` : ''}가 없어 문맥으로 정리했습니다.`); pl.mode = 'context'; continue; }
       for (const { line: v, parts } of voicesOut) {
         let line = v.map(n => cp(n));
