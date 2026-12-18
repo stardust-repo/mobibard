@@ -2432,6 +2432,7 @@
       // len: 겹침 정리 전의 원본 길이(드럼을 파일 그대로 옮길 때 쓴다).
       notes.push({ s: n.startTick, e: n.endTick, p: asDrum ? beatDrumKey(n) : clampInt(n.midi, 0, 127), v: Math.max(1, playbackVelocity(n)), ch: asDrum ? 9 : ch, len: n.endTick - n.startTick,
         trackIndex: n.trackIndex, sourceChannel: ch,
+        ...(ch !== 9 && !asDrum ? { prog: normalizeProgram(n.program) } : {}),
         link: ch !== 9 && Boolean(n.bendLink || (n.legato && window.MobibardImportSlur !== false)),
         ...(ch !== 9 && n.reverb > 0 ? { reverb: n.reverb } : {}),
         ...(ch !== 9 && n.chorus > 0 ? { chorus: n.chorus } : {}),
