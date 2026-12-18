@@ -1696,7 +1696,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     if (state.options.drumSimplify && window.MabiUtils?.simplifyDrumMml) out = window.MabiUtils.simplifyDrumMml(out, getDrumSimplifyMask()).mml;
     const leadingBeats = Math.max(0, Math.round((Number(state.options.leading.beats) || 0) * 2) / 2);
     if (leadingBeats > 0 && optimizer.addLeadingSilenceMml) {
-      out = resultMml(optimizer.addLeadingSilenceMml(out, { partCount: partSlots(), beats: leadingBeats }), out);
+      out = resultMml(optimizer.addLeadingSilenceMml(out, leadingSilenceOptions(leadingBeats)), out);
     }
     if (state.options.tempo.simplify && optimizer.simplifyTemposMml) {
       out = resultMml(optimizer.simplifyTemposMml(out, {
@@ -1918,10 +1918,11 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       previousKey = stage.key;
 
       const leadingBeats = Math.max(0, Math.round((Number(state.options.leading.beats) || 0) * 2) / 2);
-      stage = pipelineStage(stageIndex++, previousKey, "leading", leadingBeats, out, input => {
+      const leadingOptions = leadingSilenceOptions(leadingBeats);
+      stage = pipelineStage(stageIndex++, previousKey, "leading", [leadingBeats, leadingOptions.trimBeats ?? null], out, input => {
         if (leadingBeats <= 0 || !optimizer.addLeadingSilenceMml) return input;
         transformCalls.leading += 1;
-        return resultMml(optimizer.addLeadingSilenceMml(input, { partCount: partSlots(), beats: leadingBeats }), input);
+        return resultMml(optimizer.addLeadingSilenceMml(input, leadingOptions), input);
       }, diagnostics);
       out = stage.output;
       previousKey = stage.key;
@@ -5740,6 +5741,16 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     scheduleSessionPersist();
   }
 
+  // 맨앞 무음 설정에 넘길 옵션: MIDI 원곡이면 원곡 첫 음 위치까지만 걷고(배정 안 된 악기 앞을 자르지 않음),
+  // MML 원본이거나 트랙 설정에서 앞을 잘랐으면 지금처럼 첫 음 앞 무음을 모두 걷는다.
+  function leadingSilenceOptions(beats) {
+    const opts = { partCount: partSlots(), beats };
+    const lead = state.sourceMeta?.leadBeats == null ? NaN : Number(state.sourceMeta.leadBeats);
+    const trim = normalizeTrimOption(state.options.trim);
+    if (Number.isFinite(lead) && lead >= 0 && !(trim.startSeconds > 0)) opts.trimBeats = lead;
+    return opts;
+  }
+
   function receiveSourceBaseline(detail = {}) {
     const nextSource = String(detail.mml || "");
     const startsNewSource = detail.newSource === true;
@@ -5767,7 +5778,9 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     state.sourceMeta = {
       name: detail.name || "",
       sourceType: detail.sourceType || "",
-      sourceLabel: detail.sourceLabel || ""
+      sourceLabel: detail.sourceLabel || "",
+      // MIDI 변환: 원곡에서 가장 먼저 나는 음(배정 안 된 악기 포함)의 박 위치. 맨앞 무음은 여기까지만 걷는다.
+      leadBeats: Number.isFinite(detail.leadBeats) ? detail.leadBeats : null
     };
     if (detail.name) setSourceName(detail.name);
     state.manualEdited = false;
@@ -5919,13 +5932,18 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return normalizeChannelQuantizeList(list).includes(64) ? 64 : 32;
   }
   const MIDI_INSTRUMENT_CATEGORY_ORDER = ["keyboard", "strings", "winds", "vocal", "other", "drums"];
+  // 악기 목록 묶음: 드럼은 북(Skin) · 심벌즈(Metal) · 기타(Other) 세 묶음으로 따로 보여 준다.
+  const MIDI_INSTRUMENT_SECTION_ORDER = ["keyboard", "strings", "winds", "vocal", "other", "drums-skin", "drums-metal", "drums-other"];
   const MIDI_INSTRUMENT_CATEGORY_LABEL_KEYS = {
     keyboard: "ui.keyboards",
     strings: "ui.strings",
     winds: "ui.winds",
     vocal: "midi.vocal_instruments",
     other: "midi.other_instruments",
-    drums: "midi.drums"
+    drums: "midi.drums",
+    "drums-skin": "midi.drums_skin",
+    "drums-metal": "midi.drums_metal",
+    "drums-other": "midi.drums_other"
   };
   const GOOGLE_CONFIG = window.MOBIBARD_GOOGLE_CONFIG || {};
   const GOOGLE_DRIVE_SCOPE = [
@@ -6449,7 +6467,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
           sourceType: String(meta?.sourceType || ""),
           sourceLabel: String(meta?.sourceLabel || ""),
           newSource: meta?.newSource === true,
-          fromMidiConvert: meta?.fromMidiConvert === true
+          fromMidiConvert: meta?.fromMidiConvert === true,
+          leadBeats: meta?.leadBeats != null && Number.isFinite(Number(meta.leadBeats)) ? Number(meta.leadBeats) : null
         }
       }));
     } catch (_) {}
@@ -10268,13 +10287,14 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   // 불러온 원본은 첫 음 앞의 공통 무음만 걷어 내고, 무음을 새로 넣지 않는다.
   // 시작 공백은 자르기 뒤의 후처리 단계("leading")에서만 넣는다. 예전에는 여기서 2초를 미리 넣어
   // 자르기(원본 기준)의 시간 축이 시작 공백만큼 밀려 있었다.
-  function normalizeImportedFullMml(text) {
+  function normalizeImportedFullMml(text, { trimBeats = null } = {}) {
     const display = normalizeMmlForDisplay(text);
     // 악보 B(채널 7~12)에 내용이 있으면 12채널 그대로 정리한다(병렬 악보는 작업대가 켠다).
     const count = splitMmlParts(display).length > 6 ? PART_SLOT_MAX : partSlots();
     return addLeadingSilenceMml(display, {
       partCount: count,
-      beats: 0
+      beats: 0,
+      ...(Number.isFinite(trimBeats) ? { trimBeats } : {})
     });
   }
 
@@ -12041,12 +12061,12 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       if (drumParts) { row.append(drumParts); row.classList.add("has-drum-parts"); }
       return row;
     };
-    const grouped = new Map(MIDI_INSTRUMENT_CATEGORY_ORDER.map(key => [key, []]));
+    const grouped = new Map(MIDI_INSTRUMENT_SECTION_ORDER.map(key => [key, []]));
     for (const group of groups) {
-      const key = getMidiInstrumentCategory(group);
+      const key = getMidiInstrumentSectionKey(group);
       grouped.get(grouped.has(key) ? key : "other").push(group);
     }
-    for (const key of MIDI_INSTRUMENT_CATEGORY_ORDER) {
+    for (const key of MIDI_INSTRUMENT_SECTION_ORDER) {
       const items = grouped.get(key) || [];
       if (!items.length) continue;
       const label = i18nText(MIDI_INSTRUMENT_CATEGORY_LABEL_KEYS[key] || "midi.other_instruments");
@@ -12203,12 +12223,12 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       return row;
     };
 
-    const grouped = new Map(MIDI_INSTRUMENT_CATEGORY_ORDER.map(key => [key, []]));
+    const grouped = new Map(MIDI_INSTRUMENT_SECTION_ORDER.map(key => [key, []]));
     for (const group of groups) {
-      const key = getMidiInstrumentCategory(group);
+      const key = getMidiInstrumentSectionKey(group);
       grouped.get(grouped.has(key) ? key : "other").push(group);
     }
-    for (const key of MIDI_INSTRUMENT_CATEGORY_ORDER) {
+    for (const key of MIDI_INSTRUMENT_SECTION_ORDER) {
       const items = grouped.get(key) || [];
       if (!items.length) continue;
       const label = i18nText(MIDI_INSTRUMENT_CATEGORY_LABEL_KEYS[key] || "midi.other_instruments");
@@ -12452,6 +12472,16 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     if (/(bassoon|trumpet|trombone|tuba|horn|brass|sax|oboe|clarinet|piccolo|flute|recorder|pipe|whistle|ocarina|harmonica|shanai|bagpipe|bag pipe)/i.test(name)) return "winds";
     if (/(guitar|\bbass\b|violin|viola|cello|contrabass|string|harp|sitar|banjo|shamisen|koto|fiddle)/i.test(name)) return "strings";
     return "other";
+  }
+
+  function getMidiInstrumentSectionKey(group) {
+    const category = getMidiInstrumentCategory(group);
+    if (category !== "drums") return category;
+    const kind = String(window.MabiMidi?.drumGroupOf?.(group.drumMidi) || "");
+    if (kind === "skin" || kind === "metal") return `drums-${kind}`;
+    if (group.drumMidi === 36) return "drums-skin";
+    if (group.drumMidi === 49) return "drums-metal";
+    return "drums-other";
   }
 
   function sortMidiInstrumentGroups(groups) {
@@ -12912,8 +12942,10 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       stopPlayback(false);
       const { result, presetKeys: midiSoundPresetKeys } = runMidiArrangeConvert(options);
       previewPartPresetKeys = null;
-      const normalized = normalizeImportedFullMml(result.mml);
+      // 첫 음 앞 무음은 원곡 첫 음(배정 안 된 악기 포함)까지만 걷는다. 그 뒤로는 원곡 첫 음이 0박이다.
+      const normalized = normalizeImportedFullMml(result.mml, { trimBeats: result.leadBeats });
       notifyPlayerUiSourceBaseline(normalized.mml, {
+        leadBeats: Number.isFinite(result.leadBeats) ? 0 : null,
         name: pendingMidiImport.name,
         sourceType,
         sourceLabel,
@@ -16537,7 +16569,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       await waitForBrowserPaint();
       const { result, presetKeys } = runMidiArrangeConvert(options);
       previewPartPresetKeys = presetKeys;
-      return normalizeImportedFullMml(result.mml).mml;
+      return normalizeImportedFullMml(result.mml, { trimBeats: result.leadBeats }).mml;
     },
     cancelPending() {
       if (!pendingMidiSettings || !midiAppliedSettingsSnapshot) return false;

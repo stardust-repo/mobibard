@@ -1243,6 +1243,7 @@
       fmt(skipped)
     ]);
     return { mml, parts, message, warnings, selectedInstrumentGroups: Array.from(selectedSet), partCount: exportChannels.length, roles, exportChannels, skipped, unsupportedPitchCount, mergedCount, placed, overlapMerged, quantizeDivision,
+      leadBeats: sourceLeadBeatsOf(midi),
       slurStats, effects, autoTargets: smartAuto ? exportChannels.map(ch => ch.autoTarget || null) : null,
       analysisWindow: smartAuto?.analysisWindow || null };
   }
@@ -2358,6 +2359,15 @@
     return { players, total, melodic };
   }
 
+  // 원곡에서 가장 먼저 나는 음의 박 위치(채널 배정 · 악기 선택과 관계없이 파일의 모든 음 기준).
+  // 맨앞 무음을 걷을 때 이 위치까지만 걷어, 배정하지 않은 악기가 먼저 시작해도 곡의 시작점을 원곡에 맞춘다.
+  function sourceLeadBeatsOf(midi) {
+    const ppq = Number(midi?.ppq) || 0;
+    let first = Infinity;
+    for (const n of midi?.notes || []) if (n.endTick > n.startTick && n.startTick < first) first = n.startTick;
+    return ppq > 0 && Number.isFinite(first) ? Math.max(0, first / ppq) : null;
+  }
+
   function arrangeMidiToMml(bytes, _fileName = "MIDI", options = {}) {
     const arranger = window.MabiArranger;
     if (!arranger?.arrangeSource) throw new Error("MML arranger is unavailable");
@@ -2582,6 +2592,7 @@
     const mml = `MML@${parts.join(",")};`;
     return {
       mml, parts, partCount: parts.length, scoreLayout, warnings: warnings.concat(result.warnings || []), notices: result.notices || [],
+      leadBeats: sourceLeadBeatsOf(midi),
       quantizeDivision, analysisWindow, preserved: result.preserved, slurStats, effects,
       instIds: voiceInstIds, // MML 채널 순서대로 모비바드 악기 id (재생용)
       channels: result.channels.map(c => ({ mml: c.mml, player: c.player, main: c.main, role: c.role, roleKey: c.roleKey, inst: c.inst, noteCount: c.notes.length, shift: c.shift })),

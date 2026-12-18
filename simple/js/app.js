@@ -615,7 +615,8 @@
     return window.MabiOptimizer.trimShortRestsMml(mml, options).mml;
   }
 
-  function alignGeneratedMmlStart(mml) {
+  // leadBeats: 원곡 첫 음(선택하지 않은 악기 포함)의 박 위치. 앞 무음은 그 위치까지만 걷는다.
+  function alignGeneratedMmlStart(mml, leadBeats = null) {
     if (!window.MabiOptimizer?.addLeadingSilenceMml) {
       throw new Error("MML leading-silence optimizer is unavailable");
     }
@@ -623,7 +624,8 @@
     // 쉼표 제거를 먼저 실행해야 사용자가 선택한 제거 옵션이 최종 2초 공백을 지우지 않는다.
     return window.MabiOptimizer.addLeadingSilenceMml(mml, {
       partCount: currentPartCount,
-      beats: GENERATED_MML_LEADING_SILENCE_SECONDS * 2
+      beats: GENERATED_MML_LEADING_SILENCE_SECONDS * 2,
+      ...(Number.isFinite(leadBeats) ? { trimBeats: leadBeats } : {})
     }).mml;
   }
 
@@ -722,7 +724,7 @@
       // 템포 정리는 원본 템포 흐름을 기준으로 먼저 적용한 뒤 나머지 후처리를 수행한다.
       const simplifiedMml = applyTempoSimplification(converted.mml);
       const cleanedMml = applyRestRemoval(simplifiedMml);
-      const alignedMml = alignGeneratedMmlStart(cleanedMml);
+      const alignedMml = alignGeneratedMmlStart(cleanedMml, converted.leadBeats);
       const fixedVolumeMml = applyFixedVolume(alignedMml);
       const fadedMml = applySimpleFade(applyVolumeSimplification(fixedVolumeMml));
       if (token !== conversionSerial) return;

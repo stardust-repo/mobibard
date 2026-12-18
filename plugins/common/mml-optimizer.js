@@ -1234,7 +1234,15 @@
     const tempoMap = normalizeTempoEvents(parsedParts.flatMap(p => p.tempos));
     const leadingUnits = findFirstNoteStart(parsedParts);
     // keepLeading: 지금 있는 앞 무음을 걷어 내지 않고 그 앞에 더한다(여러 악보를 같은 시각에 맞춰야 할 때).
-    const removeUnits = !options.keepLeading && leadingUnits > EPS ? Math.round(leadingUnits) : 0;
+    let removeUnits = !options.keepLeading && leadingUnits > EPS ? Math.round(leadingUnits) : 0;
+    // trimBeats: 걷을 수 있는 앞 무음의 한도(원곡 첫 음 위치). 배정되지 않은 악기가 먼저 시작해도 곡의 시작점은 원곡 기준.
+    // 양자화(격자 위상 보정 포함)로 첫 음이 64분음표 하나 안쪽으로 밀린 정도는 그대로 걷는다.
+    const trimBeats = options.trimBeats == null ? NaN : Number(options.trimBeats);
+    if (removeUnits > 0 && Number.isFinite(trimBeats) && trimBeats >= 0) {
+      const beatUnits = durationUnits(4, 0);
+      const limit = Math.round(trimBeats * beatUnits);
+      if (leadingUnits - limit > beatUnits / 16 + EPS) removeUnits = Math.max(0, limit);
+    }
 
     // "맨앞 무음 설정"은 누적 추가가 아니라 현재 첫 음 앞의 공통 무음을 먼저 제거한 뒤
     // 사용자가 지정한 길이만큼 T120 기준 무음을 새로 넣는 기능이다.
