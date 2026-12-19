@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>마비노기 MML AI 키트 - 모비바드</title>
+  <meta name="description" content="AI에게 건네면 마비노기 MML과 연주 파일을 요청대로 점검·수정·변환하게 해 주는 문서·스크립트 묶음입니다.">
+  <link rel="canonical" href="https://stardust-repo.github.io/mobibard/agent/">
+  <link rel="alternate" type="text/markdown" href="AI_GUIDE.md" title="Mabinogi MML AI guide">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="MobiBard">
+  <meta property="og:title" content="마비노기 MML AI 키트">
+  <meta property="og:description" content="AI에게 건네면 마비노기 MML과 연주 파일을 요청대로 점검·수정·변환하게 해 주는 문서·스크립트 묶음입니다.">
+  <meta property="og:url" content="https://stardust-repo.github.io/mobibard/agent/">
+  <meta property="og:image" content="https://stardust-repo.github.io/mobibard/assets/icons/mobibard-mark-64.png">
+  <link rel="icon" href="../assets/favicon.ico">
+  <link rel="stylesheet" href="../home.css?v=6.0.0&amp;rev=20261220-kit1">
+  <link rel="stylesheet" href="../plugins/common/site-navigation.css?v=20261220-kit1">
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem('mobibard.player.theme');
+        const theme = saved === 'light' || saved === 'dark'
+          ? saved
+          : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.dataset.theme = theme;
+      } catch (_) {}
+    })();
+  </script>
+  <style>
+    :root { --line: var(--border); --surface: var(--panel); --hover: var(--panel-hover); }
+    .kit-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 26px; }
+    .kit-top .brand-site-map .brand-mark { display: inline-block; }
+    .kit-top select { height: 36px; border: 1px solid var(--border); border-radius: 9px; padding: 0 10px; background: var(--panel); color: var(--text); }
+    .kit-hero { padding: 26px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); box-shadow: var(--shadow); }
+    .kit-kicker { margin: 0 0 8px; color: var(--accent); font-size: 13px; font-weight: 700; }
+    .kit-hero h1 { margin: 0 0 10px; font-size: clamp(24px, 3.4vw, 34px); line-height: 1.2; }
+    .kit-lead { margin: 0; color: var(--muted); line-height: 1.65; max-width: 760px; }
+    .kit-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+    .kit-button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; font-weight: 700; font-size: 14px; text-decoration: none; background: var(--panel); }
+    .kit-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .kit-button:hover { border-color: var(--accent); }
+    .kit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+    .kit-card { padding: 22px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); }
+    .kit-card h2 { margin: 0 0 12px; font-size: 17px; }
+    .kit-card ol, .kit-card ul { margin: 0; padding-left: 20px; line-height: 1.7; color: var(--text); }
+    .kit-card li + li { margin-top: 4px; }
+    .kit-card p { margin: 0 0 10px; color: var(--muted); line-height: 1.6; }
+    .kit-card code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+    .kit-prompt { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; }
+    .kit-prompt span { flex: 1; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); line-height: 1.5; font-size: 14px; }
+    .kit-prompt button { flex: 0 0 auto; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel); color: var(--text); cursor: pointer; font-size: 12px; font-weight: 700; }
+    .kit-files a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    .kit-files a:hover { text-decoration: underline; }
+    .kit-note { margin-top: 14px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    @media (max-width: 760px) { .kit-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main class="home-shell" data-current-site="aikit">
+    <div class="kit-top">
+      <details class="brand-site-map" data-current-site="aikit"><summary class="brand-site-map-trigger brand">
+        <span aria-hidden="true" class="brand-mark"></span>
+        <span class="brand-site-map-name" id="brandName">모비바드</span>
+        <svg aria-hidden="true" class="brand-site-map-chevron" viewBox="0 0 16 16"><path d="M3.5 6 8 10.5 12.5 6"></path></svg></summary><nav aria-label="사이트 맵" class="brand-site-map-popover site-map-popover" data-common-site-map=""></nav></details>
+      <select id="languageSelect" aria-label="언어">
+        <option value="ko">한국어</option><option value="ja">日本語</option><option value="en">English</option><option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option>
+      </select>
+    </div>
+
+    <section class="kit-hero">
+      <p class="kit-kicker" id="kicker"></p>
+      <h1 id="title"></h1>
+      <p class="kit-lead" id="lead"></p>
+      <div class="kit-actions">
+        <a class="kit-button primary" id="download" href="mabinogi-mml-ai-kit.zip" download="mabinogi-mml-ai-kit.zip"></a>
+        <a class="kit-button" id="guide" href="AI_GUIDE.md" target="_blank" rel="noopener"></a>
+        <a class="kit-button" id="github" href="https://github.com/stardust-repo/mobibard/tree/main/agent" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </section>
+
+    <div class="kit-grid">
+      <section class="kit-card">
+        <h2 id="howTitle"></h2>
+        <ol id="howList"></ol>
+      </section>
+      <section class="kit-card">
+        <h2 id="promptTitle"></h2>
+        <div id="prompts"></div>
+      </section>
+      <section class="kit-card">
+        <h2 id="canTitle"></h2>
+        <ul id="canList"></ul>
+      </section>
+      <section class="kit-card kit-files">
+        <h2 id="filesTitle"></h2>
+        <ul id="filesList"></ul>
+        <p class="kit-note" id="filesNote"></p>
+      </section>
+    </div>
+
+    <footer class="home-footer">
+      <span>© MobiBard</span>
+      <span id="footerText"></span>
+    </footer>
+  </main>
+
+  <script>
+  (() => {
+    'use strict';
+    const LANGUAGE_KEY = 'mobibard.player.language';
+    const supported = ['ko', 'ja', 'en', 'zh-CN', 'zh-TW'];
+    const normalize = value => {
+      const raw = String(value || '').trim();
+      if (/^zh[-_](cn|hans)/i.test(raw)) return 'zh-CN';
+      if (/^zh[-_](tw|hant)/i.test(raw)) return 'zh-TW';
+      if (/^ja/i.test(raw)) return 'ja';
+      if (/^en/i.test(raw)) return 'en';
+      return 'ko';
+    };
+    const files = [
+      ['AI_GUIDE.md', 'guide'], ['docs/01-mml-spec.md', 'spec'], ['docs/02-writing-and-editing.md', 'write'],
+      ['docs/03-files-and-conversion.md', 'convert'], ['docs/04-mobibard-products.md', 'products'], ['scripts/mabimml.py', 'script']
+    ];
+    const copy = {
+      ko: {
+        brand: '모비바드', kicker: 'AI 키트', title: '마비노기 MML AI 키트',
+        lead: 'ChatGPT · Claude · Gemini 같은 AI에게 건네면, 그 AI가 마비노기 모바일 연주용 MML과 연주 파일을 요청대로 점검 · 수정 · 변환할 수 있게 해 주는 문서와 스크립트 묶음입니다. 모비바드에 쌓인 MML 규칙과 변환 노하우를 AI가 읽을 수 있는 문서로 정리했습니다.',
+        download: 'ZIP 받기', guide: 'AI 가이드 보기',
+        howTitle: '사용법',
+        how: ['ZIP을 받아 AI 대화에 첨부합니다. 압축을 풀어 파일을 올려도 됩니다.', '"AI_GUIDE.md부터 읽어 줘"라고 한 뒤 하고 싶은 일을 요청합니다.', '코드를 실행할 수 있는 AI는 함께 든 스크립트로 직접 점검 · 변환해 결과 파일까지 돌려줍니다.'],
+        promptTitle: '요청 예시', copyLabel: '복사', copied: '복사됨',
+        prompts: ['첨부한 AI_GUIDE.md부터 읽고, 이 MML이 게임에 안 들어가는 이유를 찾아 고쳐 줘.', '이 MML을 2키 올리고, 채널마다 2,400자가 넘으면 페이지로 나눠 줘.', '이 MIDI를 6채널 MML로 바꾸고 채널마다 어울리는 악기를 추천해 줘.'],
+        canTitle: 'AI가 할 수 있는 일',
+        can: ['MML 문법 · 게임 규칙 점검(2,400자, 6채널, & 해석, 음역, 3초 제한)', '조 옮기기 · 볼륨 · 템포 · 구간 자르기 · 채널 정리', '긴 곡을 2,400자 페이지로 나누기, 글자 수 줄이기', 'MIDI · MabiIcco · 3MLE · 에디터 프로젝트 변환', '오디오 변환이나 미리듣기처럼 AI가 못 하는 일은 알맞은 모비바드 도구를 링크와 함께 안내'],
+        filesTitle: '들어 있는 파일',
+        fileNames: { guide: '작업 지침(AI가 먼저 읽는 문서)', spec: '마비노기 MML 스펙', write: '쓰기 · 편집 · 문제 해결', convert: '연주 파일 변환 규칙', products: '모비바드 도구 안내', script: 'Python 스크립트(3.8+, 설치 불필요)' },
+        filesNote: '문서는 한국어로 쓰였지만, AI는 사용자의 언어로 답합니다.',
+        footer: '모든 도구는 브라우저에서 실행됩니다.'
+      },
+      ja: {
+        brand: 'モビバード', kicker: 'AIキット', title: 'マビノギ MML AIキット',
+        lead: 'ChatGPT・Claude・GeminiなどのAIに渡すと、そのAIがマビノギモバイル演奏用のMMLや演奏ファイルを依頼どおりにチェック・修正・変換できるようになる資料とスクリプトのセットです。MobiBardに蓄積したMMLのルールと変換ノウハウを、AIが読める文書にまとめました。',
+        download: 'ZIPをダウンロード', guide: 'AIガイドを見る',
+        howTitle: '使い方',
+        how: ['ZIPをダウンロードしてAIとの会話に添付します。展開したファイルをアップロードしても構いません。', '「AI_GUIDE.mdから読んで」と伝えてから、やりたいことを依頼します。', 'コードを実行できるAIは、同梱のスクリプトで直接チェック・変換し、結果ファイルまで返します。'],
+        promptTitle: '依頼の例', copyLabel: 'コピー', copied: 'コピーしました',
+        prompts: ['添付したAI_GUIDE.mdから読んで、このMMLがゲームに入らない原因を見つけて直して。', 'このMMLを2キー上げて、チャンネルが2,400文字を超えたらページに分けて。', 'このMIDIを6チャンネルのMMLに変換して、チャンネルごとに合う楽器を提案して。'],
+        canTitle: 'AIができること',
+        can: ['MMLの文法・ゲームルールのチェック(2,400文字、6チャンネル、&の解釈、音域、3秒制限)', '移調・音量・テンポ・区間の切り出し・チャンネル整理', '長い曲を2,400文字のページに分割、文字数の削減', 'MIDI・MabiIcco・3MLE・エディタープロジェクトの変換', '音声変換や試聴などAIにできない作業は、適したMobiBardツールをリンク付きで案内'],
+        filesTitle: '同梱ファイル',
+        fileNames: { guide: '作業ガイド(AIが最初に読む文書)', spec: 'マビノギ MML 仕様', write: '書き方・編集・トラブル対応', convert: '演奏ファイル変換ルール', products: 'MobiBardツール案内', script: 'Pythonスクリプト(3.8以上、インストール不要)' },
+        filesNote: '文書は韓国語で書かれていますが、AIはユーザーの言語で回答します。',
+        footer: 'すべてのツールはブラウザー上で動作します。'
+      },
+      en: {
+        brand: 'MobiBard', kicker: 'AI Kit', title: 'Mabinogi MML AI Kit',
+        lead: 'A set of documents and a script you hand to an AI such as ChatGPT, Claude, or Gemini so it can check, edit, and convert Mabinogi Mobile MML and music files as you ask. It packs the MML rules and conversion know-how built into MobiBard into documents an AI can read.',
+        download: 'Download ZIP', guide: 'Read the AI guide',
+        howTitle: 'How to use',
+        how: ['Download the ZIP and attach it to your AI chat. You can also unzip it and upload the files.', 'Say "Read AI_GUIDE.md first", then ask for what you want.', 'An AI that can run code uses the included script to check and convert files directly and returns the result files.'],
+        promptTitle: 'Example requests', copyLabel: 'Copy', copied: 'Copied',
+        prompts: ['Read the attached AI_GUIDE.md first, then find out why this MML will not go into the game and fix it.', 'Raise this MML by 2 semitones, and split it into pages if any channel goes over 2,400 characters.', 'Convert this MIDI into 6-channel MML and suggest an instrument for each channel.'],
+        canTitle: 'What the AI can do',
+        can: ['Check MML syntax and game rules (2,400 characters, 6 channels, how & works, pitch range, 3-second limit)', 'Transpose, change volume or tempo, cut sections, rearrange channels', 'Split long songs into 2,400-character pages and shorten MML', 'Convert MIDI, MabiIcco, 3MLE, and Editor projects', 'For things an AI cannot do, such as audio conversion or listening, point you to the right MobiBard tool with a link'],
+        filesTitle: 'Files in the kit',
+        fileNames: { guide: 'Work guide (the AI reads this first)', spec: 'Mabinogi MML specification', write: 'Writing, editing, troubleshooting', convert: 'Music file conversion rules', products: 'MobiBard tool guide', script: 'Python script (3.8+, no install)' },
+        filesNote: 'The documents are written in Korean, but the AI answers in your language.',
+        footer: 'All tools run in your browser.'
+      },
+      'zh-CN': {
+        brand: 'MobiBard', kicker: 'AI 工具包', title: '洛奇 MML AI 工具包',
+        lead: '把它交给 ChatGPT、Claude、Gemini 等 AI，AI 即可按你的要求检查、修改和转换洛奇手游演奏用 MML 与演奏文件。这是一套文档与脚本，把 MobiBard 积累的 MML 规则与转换经验整理成了 AI 可读的文档。',
+        download: '下载 ZIP', guide: '查看 AI 指南',
+        howTitle: '使用方法',
+        how: ['下载 ZIP 并附加到与 AI 的对话中，也可以解压后上传文件。', '先说"请先阅读 AI_GUIDE.md"，再提出你的需求。', '能够运行代码的 AI 会用附带的脚本直接检查、转换，并返回结果文件。'],
+        promptTitle: '请求示例', copyLabel: '复制', copied: '已复制',
+        prompts: ['请先阅读附件中的 AI_GUIDE.md，找出这段 MML 无法放进游戏的原因并修正。', '把这段 MML 升高 2 个半音，如果某个声道超过 2,400 字就分页。', '把这个 MIDI 转换为 6 声道 MML，并为每个声道推荐合适的乐器。'],
+        canTitle: 'AI 能做的事',
+        can: ['检查 MML 语法与游戏规则（2,400 字、6 声道、& 的解释、音域、3 秒限制）', '移调、调整音量与速度、截取片段、整理声道', '把长曲分成 2,400 字的页面，缩短字数', '转换 MIDI、MabiIcco、3MLE、编辑器项目', '音频转换、试听等 AI 做不到的事，会附上链接介绍合适的 MobiBard 工具'],
+        filesTitle: '包含的文件',
+        fileNames: { guide: '工作指南（AI 最先阅读）', spec: '洛奇 MML 规范', write: '编写、编辑与问题排查', convert: '演奏文件转换规则', products: 'MobiBard 工具介绍', script: 'Python 脚本（3.8+，无需安装）' },
+        filesNote: '文档以韩语编写，但 AI 会用你的语言回答。',
+        footer: '所有工具都在浏览器中运行。'
+      },
+      'zh-TW': {
+        brand: 'MobiBard', kicker: 'AI 工具包', title: '瑪奇 MML AI 工具包',
+        lead: '把它交給 ChatGPT、Claude、Gemini 等 AI，AI 即可依你的需求檢查、修改並轉換瑪奇手遊演奏用 MML 與演奏檔。這是一套文件與腳本，把 MobiBard 累積的 MML 規則與轉換經驗整理成 AI 可讀的文件。',
+        download: '下載 ZIP', guide: '查看 AI 指南',
+        howTitle: '使用方法',
+        how: ['下載 ZIP 並附加到與 AI 的對話中，也可以解壓縮後上傳檔案。', '先說「請先閱讀 AI_GUIDE.md」，再提出你的需求。', '能執行程式碼的 AI 會用附帶的腳本直接檢查、轉換，並回傳結果檔。'],
+        promptTitle: '請求範例', copyLabel: '複製', copied: '已複製',
+        prompts: ['請先閱讀附件中的 AI_GUIDE.md，找出這段 MML 無法放進遊戲的原因並修正。', '把這段 MML 升高 2 個半音，如果某個頻道超過 2,400 字就分頁。', '把這個 MIDI 轉換為 6 頻道 MML，並為每個頻道推薦合適的樂器。'],
+        canTitle: 'AI 能做的事',
+        can: ['檢查 MML 語法與遊戲規則（2,400 字、6 頻道、& 的解釋、音域、3 秒限制）', '移調、調整音量與速度、擷取片段、整理頻道', '把長曲分成 2,400 字的頁面，縮短字數', '轉換 MIDI、MabiIcco、3MLE、編輯器專案', '音訊轉換、試聽等 AI 做不到的事，會附上連結介紹合適的 MobiBard 工具'],
+        filesTitle: '包含的檔案',
+        fileNames: { guide: '工作指南（AI 最先閱讀）', spec: '瑪奇 MML 規格', write: '撰寫、編輯與問題排除', convert: '演奏檔轉換規則', products: 'MobiBard 工具介紹', script: 'Python 腳本（3.8+，免安裝）' },
+        filesNote: '文件以韓語撰寫，但 AI 會用你的語言回答。',
+        footer: '所有工具都在瀏覽器中執行。'
+      }
+    };
+    const $ = id => document.getElementById(id);
+    const select = $('languageSelect');
+    function initialLanguage() {
+      const params = new URLSearchParams(location.search);
+      if (params.has('lang')) return normalize(params.get('lang'));
+      try { const saved = localStorage.getItem(LANGUAGE_KEY); if (saved) return normalize(saved); } catch (_) {}
+      return normalize(navigator.language);
+    }
+    function list(node, items) { node.replaceChildren(...items.map(text => { const li = document.createElement('li'); li.textContent = text; return li; })); }
+    function render(lang) {
+      const t = copy[supported.includes(lang) ? lang : 'ko'];
+      document.documentElement.lang = lang;
+      document.title = `${t.title} - ${t.brand}`;
+      select.value = lang;
+      $('brandName').textContent = t.brand;
+      $('kicker').textContent = t.kicker;
+      $('title').textContent = t.title;
+      $('lead').textContent = t.lead;
+      $('download').textContent = t.download;
+      $('guide').textContent = t.guide;
+      $('howTitle').textContent = t.howTitle;
+      list($('howList'), t.how);
+      $('promptTitle').textContent = t.promptTitle;
+      $('prompts').replaceChildren(...t.prompts.map(text => {
+        const row = document.createElement('div'); row.className = 'kit-prompt';
+        const span = document.createElement('span'); span.textContent = text;
+        const button = document.createElement('button'); button.type = 'button'; button.textContent = t.copyLabel;
+        button.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(text); button.textContent = t.copied; setTimeout(() => { button.textContent = t.copyLabel; }, 1400); } catch (_) {}
+        });
+        row.append(span, button); return row;
+      }));
+      $('canTitle').textContent = t.canTitle;
+      list($('canList'), t.can);
+      $('filesTitle').textContent = t.filesTitle;
+      $('filesList').replaceChildren(...files.map(([path, key]) => {
+        const li = document.createElement('li');
+        const a = document.createElement('a'); a.href = path; a.target = '_blank'; a.rel = 'noopener'; a.textContent = path;
+        li.append(a, document.createTextNode(` · ${t.fileNames[key]}`)); return li;
+      }));
+      $('filesNote').textContent = t.filesNote;
+      $('footerText').textContent = t.footer;
+    }
+    select.addEventListener('change', () => {
+      const next = normalize(select.value);
+      try { localStorage.setItem(LANGUAGE_KEY, next); } catch (_) {}
+      const url = new URL(location.href); url.searchParams.set('lang', next); history.replaceState(null, '', url);
+      render(next);
+    });
+    render(initialLanguage());
+  })();
+  </script>
+  <script src="../plugins/common/site-navigation.js?v=20261220-kit1"></script>
+</body>
+</html>

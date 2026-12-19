@@ -12,6 +12,7 @@
 | Simple (MML 간편 생성기) | `simple/` | 연주 파일을 복잡한 설정 없이 1~6채널 MML로 자동 변환 |
 | Player (MML 생성기) | `player/` | 채널 배정·세부 옵션·피아노롤·미리듣기를 갖춘 상세 생성기. 병렬 악보로 최대 12채널 |
 | Editor (MML 편집기) | `editor/` | MML·MIDI를 피아노롤에서 편집하고 채널·템포·참조 오디오를 프로젝트로 관리 |
+| AI 키트 | `agent/` | AI에게 건네면 마비노기 MML과 연주 파일을 요청대로 점검·수정·변환하게 해 주는 문서·스크립트 묶음 |
 | MobiTheater (모비시어터) | `mobitheater/` | MML·MIDI 노트를 건반·3D 무대로 연주하듯 보여 주고 MP4 영상으로 만듦 |
 | MobiBeats (모비비트) | `mobibeats/` | MML 또는 MIDI에서 4·5·6키 리듬 차트를 만들고 바로 플레이 |
 | RollScriptor | `rollscriptor/` | 피아노 롤 영상의 건반 색 변화를 분석해 MIDI로 복원 |
@@ -100,4 +101,4 @@ plugins/
 - 제품 버전과 저장소 공통 사실은 이 루트 문서에서만 관리합니다.
 - 각 제품 폴더의 README는 마지막 갱신 시점의 구현 스펙 스냅샷입니다. 누적 변경 이력이나 제품 버전 번호를 남기지 않습니다.
 - 매 수정마다 버전을 올리지 않으므로 각 README의 마지막 갱신 날짜로 수정 전후를 구분합니다.
-- `agent/`는 코드를 실행할 수 있는 AI가 변환 기능을 쓰는 꾸러미(Node CLI)입니다. 안내는 `agent/README.md`·`llms.txt`에 있고, 제품 README를 대신하지 않습니다.
+- `agent/`는 마비노기 MML AI 키트입니다. 모비바드를 모르는 AI도 MML을 규칙대로 점검·수정·변환할 수 있게 만든 독립 문서(`docs/`)와 Python 스크립트(`scripts/mabimml.py`)이며, 사이트의 `agent/` 안내 페이지와 첫 화면의 `AI 키트` 카드로 내려받습니다. 공용 MML·MIDI 규칙이 바뀌면 키트 문서와 스크립트도 함께 고칩니다(`agent/README.md`). 제품 README를 대신하지 않습니다.

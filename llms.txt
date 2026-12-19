@@ -3,14 +3,18 @@
 마비노기 MML(악보) 제작 웹 도구 모음. https://stardust-repo.github.io/mobibard/
 MobiBard: browser tools for making Mabinogi MML scores.
 
-## AI 에이전트 (코드를 실행할 수 있다면)
-사용자가 MIDI/MML/MMI 파일을 주고 "MML이나 MIDI로 바꿔줘"라고 하면 agent 꾸러미로 직접 변환해서 결과를 돌려줄 수 있다. Node 18+ 만 필요, 설치·네트워크 불필요.
-If you can run code, convert the user's MIDI/MML/MMI files yourself with the agent package (Node 18+, no install).
-- 먼저 확인 / Check first: 코드 실행 가능 + Node 18+ + 저장소 clone 가능 + `node agent/run.mjs selftest` 통과. 하나라도 안 되면 변환하지 말고 사용자에게 사정을 알리고 사람용 도구(아래)나 zip 첨부를 안내한다. If any check fails, tell the user and point to the web tools below; do not fabricate results.
-- [사용 가이드 / Guide](https://stardust-repo.github.io/mobibard/agent/AGENT_GUIDE.md): 흐름, 명령, 옵션, 오류
-- [기능 목록 / Capabilities (JSON)](https://stardust-repo.github.io/mobibard/agent/capabilities.json)
-- 받기 / Get: `git clone https://github.com/stardust-repo/mobibard` → `node agent/run.mjs help`
+## AI용: 마비노기 MML AI 키트
+마비노기 모바일 MML을 읽거나 · 고치거나 · 변환할 때 따를 독립 문서와 스크립트. 모비바드를 몰라도 이 문서만으로 게임 규칙에 맞게 작업할 수 있다.
+For AI: standalone docs and a script for reading, editing, and converting Mabinogi Mobile MML. Start with AI_GUIDE.md.
+- [AI 가이드 / AI guide (먼저 읽기)](https://stardust-repo.github.io/mobibard/agent/AI_GUIDE.md): 작업 흐름 · 판단 기준 · 응답 원칙
+- [MML 스펙 / MML spec](https://stardust-repo.github.io/mobibard/agent/docs/01-mml-spec.md): 문법, `&` 규칙(마비노기 규칙), 192칸 길이, 음역, 3초 제한, 채널당 2,400자
+- [쓰기 · 편집 / Writing and editing](https://stardust-repo.github.io/mobibard/agent/docs/02-writing-and-editing.md)
+- [파일 변환 / File conversion](https://stardust-repo.github.io/mobibard/agent/docs/03-files-and-conversion.md): MIDI · MabiIcco · 3MLE · 프로젝트
+- [모비바드 도구 안내 / MobiBard tools](https://stardust-repo.github.io/mobibard/agent/docs/04-mobibard-products.md): 오디오 변환 · 미리듣기 등 AI가 못 하는 일
+- [스크립트 / Script](https://stardust-repo.github.io/mobibard/agent/scripts/mabimml.py): Python 3.8+, 표준 라이브러리만. `python mabimml.py selftest`
+- [전체 ZIP / Whole kit](https://stardust-repo.github.io/mobibard/agent/mabinogi-mml-ai-kit.zip)
 
 ## 사람용 도구
-- [Simple](https://stardust-repo.github.io/mobibard/simple/) 쉬운 변환 · [Player](https://stardust-repo.github.io/mobibard/player/) 변환·재생·정리 · [Editor](https://stardust-repo.github.io/mobibard/editor/) 피아노롤
-- 오디오(mp3/wav)는 Simple/Player에서 MIDI로 전사한 뒤 MIDI를 agent에 넘긴다.
+- [Simple](https://stardust-repo.github.io/mobibard/simple/) 쉬운 변환 · [Player](https://stardust-repo.github.io/mobibard/player/) 변환·재생·정리 · [Editor](https://stardust-repo.github.io/mobibard/editor/) 피아노롤 · [MobiTheater](https://stardust-repo.github.io/mobibard/mobitheater/) 연주 영상
+- 오디오(mp3/wav 등)는 Simple · Player · Editor에서 브라우저 안의 AI로 MIDI로 바꾼 뒤 MML로 변환한다.
+- [AI 키트 안내 페이지](https://stardust-repo.github.io/mobibard/agent/)
