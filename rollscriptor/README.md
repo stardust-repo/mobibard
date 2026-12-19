@@ -1,5 +1,8 @@
 # RollScriptor
 
+마지막 갱신: 2026-12-19 KST  
+출시 기준: 이 README와 현재 배포 소스
+
 모비바드의 피아노 롤 영상 → MIDI 변환 제품입니다.
 
 ## 흐름
@@ -24,20 +27,20 @@
 Mediabunny 1.55.3은 `plugins/vendor/mediabunny/1.55.3/`에 동봉된 고정 버전만 로드하며 실행 중 외부 CDN을 사용하지 않습니다. 영상 파일 자체도 별도 분석 서버로 업로드하지 않고 브라우저 안에서 처리합니다. 라이선스와 소스 출처는 루트 `THIRD-PARTY-NOTICES.md` 및 vendor 폴더에 보존합니다.
 
 
-## Settings menu
+## 설정 메뉴
 
-The RollScriptor settings panel is initialized independently from the video/WebCodecs application. Language and theme controls therefore remain available even if media initialization fails. Language changes are applied immediately through the locale modules and persisted with the shared Mobibard language key; theme changes use the shared Mobibard theme key.
+설정 패널은 영상·WebCodecs 앱과 따로 초기화되므로, 미디어 초기화가 실패해도 언어·테마 설정은 쓸 수 있습니다. 언어는 바로 적용되고 모비바드 공용 언어 키로, 테마는 공용 테마 키로 저장됩니다.
 ## 분석 최적화
 
 분석 프레임 전체를 CPU로 읽지 않고 흰/검 건반 검출선 주변의 얇은 두 영역만 읽으며, 디코딩 즉시 Note On/Off를 생성합니다. 2026-08-30 조정에서는 건반 검출 시점의 각 건반 3개 샘플 색상을 고정 기준으로 저장하고, 이후 모든 프레임의 같은 샘플을 OKLab 색 벡터로 변환해 기준색과의 유클리드 거리를 비교합니다. Hue/무채색/밝기 규칙은 별도로 사용하지 않습니다. 검정↔흰색에 가까운 OKLab 전체 거리를 100%로 환산하고, 흰 건반과 검은 건반의 변화 임계값은 UI에서 각각 설정하며 기본값은 흰 건반 20%, 검은 건반 30%입니다. 3개 샘플 중 하나라도 해당 건반 타입의 임계값 이상 변하면 건반 상태가 바뀐 것으로 판정합니다. 프레임 건너뛰기나 자동 시간축 보정은 사용하지 않습니다. 영상 분석 결과에는 확장 전 원본 노트 구간과 각 노트 앞뒤의 인접 프레임 시간을 보관합니다. 3번 `MIDI 다운로드`의 노트 길이 확장은 0 / 0.25 / 0.5 / 1 프레임 중 하나를 선택하며, 저장된 원본 노트 구간에서 MIDI를 다시 계산해 같은 건반의 실제 검출 구간 앞뒤 미검출 시간만 선택한 양만큼 확장합니다. 확장끼리 겹치면 후행 노트의 선행 확장을 우선하고, 원래 분리 검출된 두 노트는 절대 하나로 합치지 않습니다.
 
 
 
-## UI additions (2026-08-29)
-- Localized product name (KO/JA; English name retained for EN/ZH).
-- Recommended video requirements shown at upload: 720p+, 30fps+, 88 keys, minimal key-covering effects/noise.
-- Warning for videos below 720p or nominal 30fps.
-- Four-page tutorial dialog with Previous/Next navigation and page indicators.
+## 화면 안내
+
+- 제품 이름은 한국어·일본어에서 현지어로, 영어·중국어에서는 영문 이름으로 표시합니다.
+- 영상을 올리는 곳에 권장 조건(720p 이상, 30fps 이상, 88건반, 건반을 가리는 효과·잡음 최소)을 보여 주고, 720p나 30fps 미만이면 경고합니다.
+- 이전·다음 이동과 쪽 표시가 있는 4쪽 튜토리얼을 제공합니다.
 
 ## 마지막 작업 복원
 
@@ -52,7 +55,7 @@ The RollScriptor settings panel is initialized independently from the video/WebC
 - **2선 모드(기본)**: 흰 건반과 검은 건반에 각각 별도 검출선을 둡니다.
 - **1선 모드**: 흰/검 건반이 같은 평면의 스트립으로 그려진 영상용입니다. 선택한 시작~끝 음계의 건반 수만큼 연속 검출하고 같은 선에서 모든 건반의 색상을 샘플링합니다.
 
-- In 1-line mode, if key boundaries cannot be found reliably, the selected guide span is divided into the number of keys in the configured start/end pitch range and the UI marks the result as estimated. Vertical orientation now starts with the guide spanning the full video height.
+- 1선 모드에서 건반 경계를 안정적으로 찾지 못하면, 검출선 구간을 설정한 시작~끝 건반 수로 균등하게 나누고 결과를 `추정`으로 표시합니다. 수직 방향은 검출선이 영상 전체 높이에 걸친 상태로 시작합니다.
 
 
 ## 노트 길이 확장
@@ -96,7 +99,8 @@ The RollScriptor settings panel is initialized independently from the video/WebC
 복원 기능이 아닌 일반 파일 선택으로 새 영상을 열면 이전 영상의 설정을 가져가지 않습니다. 검출 모드/방향, 흰·검 건반 변화량, 분석 시간, 노트 길이 확장, BPM, Velocity, 오디오 볼륨 반영, 검출 결과와 MIDI 결과를 새 영상 기준 기본값으로 초기화합니다. 마지막 작업 `복원`을 선택한 경우에만 저장된 설정을 되살립니다.
 
 
-### 2026-08-30 auto range refinement
+## 분석 시간 자동 탐색 보정
+
 - 재생 중 현재 검출 표시가 중간 placeholder로 되돌아가며 깜빡이던 현상을 제거했습니다.
 - 분석 시간 자동 탐색은 설정한 건반 범위의 존재 여부뿐 아니라 건반 검출 기준 프레임과의 OKLab 외형 유사도를 함께 사용하며, 페이드 인/아웃 구간에서는 더 안정적인 내부 지점으로 보정합니다.
 
@@ -107,13 +111,7 @@ The RollScriptor settings panel is initialized independently from the video/WebC
 - `자동 탐색`은 고정 88건반을 찾는 것이 아니라 현재 지정된 건반 범위가 안정적으로 보이는 구간을 찾습니다.
 - 1선 모드의 균등 영역 수도 지정한 시작~끝 건반 수에 맞춰집니다.
 
-## 2026-10-24 점검
+## 소리
 
-- 기본 SoundFont는 MIDI 미리듣기를 처음 재생할 때 공용 `soundbank.js`가 불러옵니다(첫 화면 다운로드 약 6.8 MB → 1.3 MB).
-- 프레임 표시 실패 토스트와 건반 인식선 범례 aria-label을 로케일 키로 바꿨습니다.
-- 모듈 import 버전을 통일했습니다(`vision.js`가 두 버전 URL로 두 번 로드되던 문제 포함).
-
-### 기본 음원 다운로드 안내
-
-- 처음 재생할 때 기본 음원(약 5 MB)을 내려받는 동안 "내려받는 중" 토스트를, 끝나면 "준비 완료" 토스트를 보여 줍니다. 실패하면 네트워크 확인 안내가 나옵니다.
-- 미사용 함수·export 8개(`cropImageData`, `createKeyMap`, `createAnalysisProbes`, `suggestLeftmostMidi`, `nextWhiteMidi`, `nearestWhiteMidiWithPitchClass`, `nextWhitePitchClassIndex`, `updatePostProcessingProgress`)를 제거했습니다.
+- MIDI 미리듣기는 공용 SoundBank 계층과 사운드폰트 목록(`soundbank-stack.js`)을 씁니다. 사용자 사운드폰트를 여러 개 쌓아 둔 경우 위에 있는 것부터 피아노 음색을 찾고, 없으면 내장 MobiBard 음원을 씁니다. 목록이 바뀌면 바로 따라갑니다.
+- 기본 음원은 MIDI 미리듣기를 처음 재생할 때 내려받으며, 오래 걸리면 "내려받는 중" → "준비 완료" 토스트를 띄웁니다. 실패하면 네트워크 확인 안내가 나옵니다.
