@@ -76,7 +76,7 @@
 
   const fallback = {
     ko: {
-      recommended: "추천 사이트", mobibeats: "모비비트", account: "계정", guest: "게스트",
+      recommended: "추천 사이트", mobibeats: "모비비츠", account: "계정", guest: "게스트",
       login: "로그인", logout: "로그아웃", googleFile: "구글 파일", paste: "붙여넣기",
       pasteTitle: "MML 붙여넣기", pasteHint: "MML 코드를 붙여넣으면 바로 불러옵니다.",
       cancel: "취소", load: "불러오기", audioSave: "오디오 저장", localSave: "로컬 저장", googleSave: "구글 저장", saveMenu: "저장", midiSave: "MIDI 저장", savedMidi: "MIDI 파일을 저장했습니다.", midiSaveFailed: "MIDI 저장에 실패했습니다.", partMelody: "멜로디", partHarmony1: "화음1", partHarmony2: "화음2",
@@ -87,10 +87,10 @@
       googleSaveFailed: "Google 저장에 실패했습니다.", savedLocal: "에디터 프로젝트 파일을 저장했습니다.",
       savedGoogle: "Google Drive에 저장했습니다.", noMml: "먼저 MML을 생성해 주세요.",
       pasteEmpty: "붙여넣을 MML을 입력해 주세요.", pasteLoaded: "붙여넣은 MML을 불러왔습니다.",
-      pastedName: "붙여넣은 MML", mobibeatsPreparing: "준비 중", mobibeatsLoading: "모비비트를 불러오는 중입니다.",
-      mobibeatsReady: "준비되었습니다.", mobibeatsWaitReady: "모비비트의 준비 신호를 기다리고 있습니다.",
-      mobibeatsSending: "현재 MML을 전달하는 중입니다.", mobibeatsLoadFail: "모비비트를 불러오지 못했습니다.",
-      mobibeatsSendFail: "모비비트에 MML을 전달하지 못했습니다.", mobibeatsReturn: "생성기로 돌아가기",
+      pastedName: "붙여넣은 MML", mobibeatsPreparing: "준비 중", mobibeatsLoading: "모비비츠를 불러오는 중입니다.",
+      mobibeatsReady: "준비되었습니다.", mobibeatsWaitReady: "모비비츠의 준비 신호를 기다리고 있습니다.",
+      mobibeatsSending: "현재 MML을 전달하는 중입니다.", mobibeatsLoadFail: "모비비츠를 불러오지 못했습니다.",
+      mobibeatsSendFail: "모비비츠에 MML을 전달하지 못했습니다.", mobibeatsReturn: "생성기로 돌아가기",
       theater: "모비시어터", theaterTitle: "모비시어터에서 열기", popupBlocked: "새 창이 차단되었습니다. 팝업을 허용해 주세요."
     },
     en: {

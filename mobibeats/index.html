@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090b20">
   <meta name="color-scheme" content="dark">
-  <title>모비비트 | MobiBeats - MML 리듬게임</title>
+  <title>모비비츠 | MobiBeats - MML 리듬게임</title>
 <script src="../plugins/common/seo-title.js" data-suffix=" - MML 리듬게임"></script>
-<meta name="description" content="MML 또는 MIDI에서 4·5·6키 리듬 차트를 만들고 바로 플레이하는 MML 리듬게임입니다.">
+<meta name="description" content="MML · MIDI · 악보 파일에서 4·5·6키 리듬 차트를 만들고 바로 플레이하는 MML 리듬게임입니다.">
 <link rel="canonical" href="https://stardust-repo.github.io/mobibard/mobibeats/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MobiBard">
@@ -20,16 +20,21 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "모비비츠 MML 리듬게임", "url": "https://stardust-repo.github.io/mobibard/mobibeats/", "description": "MML 또는 MIDI에서 4·5·6키 리듬 차트를 만들고 바로 플레이하는 MML 리듬게임입니다.", "applicationCategory": "MultimediaApplication", "operatingSystem": "Any", "browserRequirements": "Requires JavaScript", "inLanguage": ["ko", "ja", "en", "zh-CN", "zh-TW"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "KRW"}}</script>
 
   <link rel="icon" href="../assets/favicon.ico">
-  <link rel="stylesheet" href="styles.css?v=5.1.0&rev=20260831-header-medium1">
+  <link rel="stylesheet" href="../plugins/common/site-navigation.css?v=20261220-kit1">
+  <link rel="stylesheet" href="styles.css?v=6.1.0&amp;rev=20261220-beats1">
 </head>
 <body>
   <img src="../assets/icons/mobibard-mark-64.png" alt="MobiBard" aria-hidden="true" class="mobibard-thumbnail-probe" width="64" height="64" fetchpriority="high" decoding="async" style="position:fixed;width:64px;height:64px;left:-10000px;top:0;pointer-events:none;" />
 <div class="mobibard-seo-text" style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0;"><p>모비비츠 MML 리듬게임: MML 또는 MIDI에서 4·5·6키 리듬 차트를 만들고 바로 플레이하는 MML 리듬게임입니다.</p></div>
-  <main id="app" class="app-shell" aria-label="모비비트 리듬게임">
+  <main id="app" class="app-shell" aria-label="모비비츠 리듬게임">
     <header id="topHud" class="top-hud">
       <div class="hud-group hud-left">
-        <button id="scoreInfoBtn" class="hud-button" type="button" aria-haspopup="dialog">
-          <img class="hud-icon" src="../assets/icons/mobibard-mark-64.png" alt="" aria-hidden="true">
+        <details class="brand-site-map beats-site-map" data-current-site="mobibeats"><summary class="brand-site-map-trigger brand" aria-label="사이트 맵">
+          <span aria-hidden="true" class="brand-mark"></span>
+          <span class="brand-site-map-name">모비비츠</span>
+          <svg aria-hidden="true" class="brand-site-map-chevron" viewBox="0 0 16 16"><path d="M3.5 6 8 10.5 12.5 6"></path></svg></summary><nav aria-label="사이트 맵" class="brand-site-map-popover site-map-popover" data-common-site-map=""></nav></details>
+        <button id="scoreInfoBtn" class="hud-button" type="button" aria-haspopup="dialog" aria-label="연주 정보">
+          <span aria-hidden="true">♪</span>
           <span>연주 정보</span>
         </button>
         <button id="pauseBtn" class="hud-button icon-only" type="button" aria-label="일시정지" title="일시정지 (Esc)">
@@ -96,6 +101,7 @@
         <p class="eyebrow">MOBIBEATS</p>
         <h1 id="startTitle">샘플 곡</h1>
         <p id="startSubtitle" class="screen-description">MML을 분석해 자동으로 생성한 리듬 차트입니다.</p>
+        <p class="start-file-hint">MML · MIDI · MabiIcco · 3MLE · 모비바드 프로젝트 · 악보 파일을 열거나 화면에 끌어다 놓으면 바로 차트를 만듭니다.</p>
 
         <div class="chart-options" aria-label="차트 설정">
           <div class="chart-option-group">
@@ -130,6 +136,7 @@
 
         <div class="screen-actions primary-actions">
           <button id="startBtn" class="action-button primary" type="button" disabled>게임 시작</button>
+          <button id="openFileBtn" class="action-button" type="button">파일 열기</button>
           <button id="startInfoBtn" class="action-button" type="button">연주 정보</button>
           <button id="helpBtn" class="action-button" type="button">게임 방법</button>
         </div>
@@ -217,6 +224,7 @@
       </div>
 
       <div class="dialog-footer">
+        <button id="dialogOpenFileBtn" class="action-button subtle" type="button">파일 열기</button>
         <button id="loadSampleBtn" class="action-button subtle" type="button">샘플 불러오기</button>
         <span class="footer-spacer"></span>
         <button class="action-button" type="button" data-close-dialog="scoreDialog">취소</button>
@@ -307,15 +315,62 @@
     </div>
   </dialog>
 
+  <input id="songFileInput" type="file" hidden data-music-format-input>
+  <div id="dropOverlay" class="drop-overlay" aria-hidden="true"><div><strong>여기에 놓으면 곡을 불러옵니다</strong><span>MML · MIDI · MabiIcco · 3MLE · 모비바드 프로젝트 · 악보 파일</span></div></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261130-ovl2"></script><script src="../plugins/common/mml-time.js?v=1.0.0&amp;rev=20261218-tp2"></script>
+  <script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261213-so1"></script>
+  <script src="../plugins/common/note-timing.js?v=1.0.0&amp;rev=20261130-ovl2"></script>
+  <script src="../plugins/common/mml-time.js?v=1.0.0&amp;rev=20261218-tp2"></script>
   <script src="../plugins/common/mml-parser.js?v=5.1.4&amp;rev=20261218-tp2"></script>
+  <script src="../plugins/formats/vendor/pako_inflate.min.js?v=2.1.0"></script>
   <script src="../plugins/formats/midi/midi-parser.js?v=5.3.0&amp;rev=20261216-fx1"></script>
+  <script src="../plugins/formats/notation/notation-utils.js?v=5.1.0"></script>
+  <script src="../plugins/formats/music-format-core.js?v=5.1.2&amp;rev=20261215-fx7"></script>
+  <script src="../plugins/formats/console-gm-normalizer.js?v=5.1.0&amp;rev=20260820-003400"></script>
+  <script src="../plugins/formats/xsf/xsf-container.js?v=5.1.0&amp;rev=20260819-195600"></script>
+  <script src="../plugins/formats/playstation/playstation-sequence.js?v=5.1.0&amp;rev=20260820-003400"></script>
+  <script src="../plugins/formats/playstation/akao-sequence.js?v=5.2.0&amp;rev=20261215-fx3"></script>
+  <script src="../plugins/formats/nintendo/nintendo-sequence.js?v=5.2.0&amp;rev=20261215-fx4"></script>
+  <script src="../plugins/formats/legacy-pc/legacy-pc-sequence.js?v=5.1.0&amp;rev=20260824-final44"></script>
+  <script src="../plugins/formats/tracker/tracker-sequence.js?v=5.2.0&amp;rev=20261215-fx3"></script>
+  <script src="../plugins/formats/sega/sega-saturn-sequence.js?v=5.1.0&amp;rev=20260824-final44"></script>
+  <script src="../plugins/formats/sega/sega-logged-sequence.js?v=5.1.0&amp;rev=20261129-slur4"></script>
+  <script src="../plugins/formats/xsf/format-xsf.js?v=5.1.0&amp;rev=20260820-031400"></script>
+  <script src="../plugins/formats/musicxml/musicxml-to-midi.js?v=5.2.0&amp;rev=20261215-fx3"></script>
+  <script src="../plugins/formats/finale/finale-mus-to-midi.js?v=5.1.0&amp;rev=20260823-final6"></script>
+  <script src="../plugins/formats/finale/finale-musx-to-midi.js?v=5.1.0&amp;rev=20260820-022400"></script>
+  <script src="../plugins/formats/mnx/mnx-to-midi.js?v=5.2.0&amp;rev=20261215-fx5"></script>
+  <script src="../plugins/formats/musescore/musescore-to-midi.js?v=5.2.0&amp;rev=20261215-fx3"></script>
+  <script src="../plugins/formats/guitarpro/vendor/guitarpro-parser/gp3-browser.js?v=5.1.0&amp;rev=20260820-022400"></script>
+  <script src="../plugins/formats/guitarpro/vendor/parse-gp5/index.js?v=5.2.0&amp;rev=20261215-fx3"></script>
+  <script src="../plugins/formats/guitarpro/guitarpro-local.js?v=5.2.0&amp;rev=20261215-fx3"></script>
+  <script src="../plugins/formats/vocal/vocal-format-parsers.js?v=5.2.0&amp;rev=20261215-fx5"></script>
+  <script src="../plugins/formats/midi/format-midi.js?v=5.1.0&amp;rev=20260819-194500"></script>
+  <script src="../plugins/formats/editor-project/format-editor-project.js?v=6.0.0&amp;rev=20261219-save1"></script>
+  <script src="../plugins/formats/playstation/format-playstation.js?v=5.1.0&amp;rev=20260820-003400"></script>
+  <script src="../plugins/formats/nintendo/format-nintendo.js?v=5.1.0&amp;rev=20260820-003400"></script>
+  <script src="../plugins/formats/legacy-pc/format-legacy-pc.js?v=5.1.0&amp;rev=20260824-final44"></script>
+  <script src="../plugins/formats/tracker/format-tracker.js?v=5.1.0&amp;rev=20260824-final44"></script>
+  <script src="../plugins/formats/sega/format-sega.js?v=5.1.0&amp;rev=20261129-slur4"></script>
+  <script src="../plugins/formats/musicxml/format-musicxml.js?v=5.1.0&amp;rev=20260819-194500"></script>
+  <script src="../plugins/formats/finale/format-finale.js?v=5.1.0&amp;rev=20260819-194500"></script>
+  <script src="../plugins/formats/mnx/format-mnx.js?v=5.1.0&amp;rev=20260819-194500"></script>
+  <script src="../plugins/formats/musescore/format-musescore.js?v=5.1.0&amp;rev=20260819-194500"></script>
+  <script src="../plugins/formats/guitarpro/format-guitarpro.js?v=5.1.0&amp;rev=20260819-194500"></script>
+  <script src="../plugins/formats/vocal/format-vocal.js?v=5.1.0"></script>
+  <script src="../plugins/formats/mmi/format-mmi.js?v=1.2.0&amp;rev=20261127-inst1"></script>
+  <script src="../player/js/mabinogi-instrument-map.js?v=5.1.0"></script>
+  <script src="../plugins/common/mml-arranger.js?v=2.0.0&amp;rev=20261218-tp12"></script>
+  <script src="../plugins/common/midi-to-mml.js?v=5.3.0&amp;rev=20261219-tp11"></script>
+  <script src="../plugins/common/supported-files-ui.js?v=5.1.3&amp;rev=20261112b"></script>
+  <script src="../plugins/common/default-instrument-map.js?v=1.0.0&amp;rev=20261216-pc1"></script>
   <script src="../plugins/formats/soundbank/soundbank.js?v=5.1.0&amp;rev=20261214-part12"></script>
   <script src="../plugins/common/soundbank-stack.js?v=20261127-13"></script>
   <script src="../assets/default_sf3.js?v=20261120-env9"></script>
-  <script src="js/runtime.js?v=5.1.0&rev=20261129-slur4"></script>
-  <script src="js/game.js?v=5.1.0&amp;rev=20261120m1"></script>
+  <script src="../plugins/common/site-navigation.js?v=20261220-kit1"></script>
+  <script src="js/runtime.js?v=6.1.0&amp;rev=20261220-beats1"></script>
+  <script src="js/source-loader.js?v=6.1.0&amp;rev=20261220-beats1"></script>
+  <script src="js/game.js?v=6.1.0&amp;rev=20261220-beats1"></script>
 </body>
 </html>

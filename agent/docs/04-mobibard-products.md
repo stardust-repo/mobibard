@@ -104,10 +104,14 @@ https://stardust-repo.github.io/mobibard/veloscriptor/
 
 MIDI와 같은 연주의 오디오를 비교해 음마다 세기(velocity)를 다시 계산합니다. 세기가 모두 같은 MIDI를 MML로 바꾸면 볼륨이 밋밋해지는데, 이때 먼저 쓰면 좋습니다.
 
-### 모비비트 (MobiBeats)
+### 모비비츠 (MobiBeats)
 https://stardust-repo.github.io/mobibard/mobibeats/
 
-MML · MIDI로 4 · 5 · 6키 리듬 차트를 만들어 플레이하는 리듬게임입니다. 지금은 곡을 직접 넣는 화면이 없으니, 곡을 넣어 연습하는 용도로는 권하지 않습니다.
+MML로 4 · 5 · 6키 리듬 차트를 만들어 바로 플레이하는 리듬게임입니다. 만든 MML을 게임처럼 들으며 연주 흐름을 익혀 보고 싶을 때 권합니다.
+
+1. 시작 화면의 `파일 열기`를 누르거나 파일을 화면에 끌어다 놓습니다. MML 텍스트(.txt) · 3MLE(.mml) · MabiIcco(.mmi) · 모비바드 프로젝트 · MIDI · MusicXML 같은 악보 파일을 받습니다. MML을 직접 붙여 넣으려면 `연주 정보`를 엽니다.
+2. MIDI와 악보 파일은 간편 생성기와 같은 규칙으로 마비노기 MML 6채널로 바뀝니다. 드럼이 있으면 북 · 심벌즈 채널도 만듭니다.
+3. `연주 정보`에서 채널마다 마비노기 악기를 고를 수 있습니다. 난이도(EASY · NORMAL · HARD)와 키 수를 고른 뒤 `게임 시작`을 누릅니다.
 
 ---
 

@@ -17,8 +17,9 @@
     prepareNotes,
     schedulePreparedNotes,
   } = window.MobiBeatsPlugins;
+  const Source = window.MobiBeatsSource;
 
-  const APP_VERSION = "6.0.0";
+  const APP_VERSION = "6.1.0";
   const PART_LABELS = ["멜로디", "화음1", "화음2", "화음3", "화음4", "화음5"];
   const KEY_CONFIGS = {
     4: [
@@ -72,7 +73,8 @@
   const RESUME_LEAD = 0.75;
   const AUDIO_LOOKAHEAD = 1.1;
   const AUDIO_INTERVAL_MS = 80;
-  const DEFAULT_PRESET_KEY = "0:0";
+  // 채널 악기는 기본 음원의 모비바드 악기 id다(source-loader.js · default-instrument-map.js).
+  const DEFAULT_INSTRUMENT = "piano";
   const NOTE_OFFSET_MIN_MS = -300;
   const NOTE_OFFSET_MAX_MS = 300;
   const STORAGE_KEY = "mml-rhythm-stage-score-v1";
@@ -81,7 +83,7 @@
   const SAMPLE_SCORE = Object.freeze({
     title: "별빛 산책",
     mml: "MML@t144v12o5l8cdefgab>c4<bagfedc4e8g8>c8<g8e4d4c2,t144v9o4l4c2g2a2f2c2g2c1,t144v8o3l4e2d2c2a2g2e2c1,t144v10o2l4c2c2f2g2c2g2c1;",
-    instruments: ["0:0", "0:48", "0:32", "0:11", "0:0", "0:0"]
+    instruments: ["flute", "violin", "harp", "lute", "piano", "piano"]
   });
 
   const $ = (id) => document.getElementById(id);
@@ -158,6 +160,10 @@
     soundBankState: $("soundBankState"),
     scoreParseStatus: $("scoreParseStatus"),
     loadSampleBtn: $("loadSampleBtn"),
+    openFileBtn: $("openFileBtn"),
+    dialogOpenFileBtn: $("dialogOpenFileBtn"),
+    songFileInput: $("songFileInput"),
+    dropOverlay: $("dropOverlay"),
     applyScoreBtn: $("applyScoreBtn"),
     offsetDialog: $("offsetDialog"),
     offsetForm: $("offsetForm"),
@@ -172,6 +178,8 @@
   const state = {
     title: SAMPLE_SCORE.title,
     sourceType: "mml",
+    sourceLabel: "MML",
+    sourceConverted: false,
     sourceMetadata: null,
     mml: SAMPLE_SCORE.mml,
     instruments: [...SAMPLE_SCORE.instruments],
@@ -207,7 +215,8 @@
     soundFont: null,
     soundFontPromise: null,
     soundFontError: null,
-    presetOptions: [],
+    loadingFile: false,
+    dragDepth: 0,
     preparedAudioNotes: null,
     audioGainScale: 1,
     audioMode: "loading",
@@ -295,7 +304,18 @@
       button.addEventListener("click", onOffsetQuickAction);
     });
     dom.loadSampleBtn.addEventListener("click", () => populateScoreForm(SAMPLE_SCORE, { useAsDefault: true }));
-    dom.allPianoBtn?.addEventListener("click", () => setInstrumentRowsValues(Array(6).fill(DEFAULT_PRESET_KEY)));
+    dom.allPianoBtn?.addEventListener("click", () => setInstrumentRowsValues(Array(6).fill(DEFAULT_INSTRUMENT)));
+    dom.openFileBtn?.addEventListener("click", openSongFilePicker);
+    dom.dialogOpenFileBtn?.addEventListener("click", openSongFilePicker);
+    dom.songFileInput?.addEventListener("change", () => {
+      const file = dom.songFileInput.files?.[0];
+      dom.songFileInput.value = "";
+      if (file) void loadSongFile(file);
+    });
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
     dom.defaultInstrumentsBtn?.addEventListener("click", () => setInstrumentRowsValues(state.dialogDefaultInstruments || state.instrumentBaseline));
     dom.mmlInput?.addEventListener("input", scheduleDialogMmlInspection);
 
@@ -328,9 +348,15 @@
 
   function applyScoreData(input, options = {}) {
     const normalized = normalizeScorePayload(input);
-    const score = normalized.sourceType === "midi"
-      ? buildMidiScore(normalized)
-      : buildMmlScore(normalized);
+    // MIDI는 Simple과 같은 채널 정리 엔진으로 마비노기 MML(6채널)과 채널 악기를 만든 뒤 MML과 같은 길로 간다.
+    if (normalized.sourceType === "midi") {
+      const converted = Source.midiToSource(normalized.midiBytes, normalized.title || "MIDI");
+      normalized.mml = converted.mml;
+      if (!normalized.instrumentsWereExplicit) normalized.instruments = normalizeInstrumentList(converted.instruments);
+      normalized.sourceLabel = normalized.sourceLabel || "MIDI";
+      normalized.sourceMetadata = { warnings: converted.warnings || [] };
+    }
+    const score = buildMmlScore(normalized);
     const { parsed, schedule, activeParts } = score;
 
     if (!activeParts.length) throw new Error("소리 나는 음표가 있는 연주 채널이 없습니다.");
@@ -343,8 +369,10 @@
     stopGameAudio();
     state.title = score.title || normalized.title || "제목 없는 곡";
     state.sourceType = normalized.sourceType;
-    state.sourceMetadata = score.sourceMetadata || null;
-    state.mml = normalized.sourceType === "mml" ? normalized.mml : "";
+    state.sourceLabel = normalized.sourceLabel || (normalized.sourceType === "midi" ? "MIDI" : "MML");
+    state.sourceConverted = normalized.sourceType === "midi" || normalized.converted;
+    state.sourceMetadata = normalized.sourceMetadata || null;
+    state.mml = normalized.mml;
     state.instruments = normalizeInstrumentList(score.instruments || normalized.instruments);
     if (options.updateInstrumentBaseline !== false && options.source !== "dialog") {
       state.instrumentBaseline = [...state.instruments];
@@ -369,8 +397,8 @@
     hideOverlay(dom.pauseOverlay);
     hideOverlay(dom.resultOverlay);
 
-    // MIDI 바이트를 localStorage에 중복 저장하지 않는다. MML 입력만 기존 방식으로 보존한다.
-    if (options.persist !== false && state.sourceType === "mml") saveScore();
+    // MIDI 등은 변환한 MML만 저장한다(원본 파일 바이트는 저장하지 않는다).
+    if (options.persist !== false) saveScore();
 
     if (options.source === "message") {
       postToParent("MML_RHYTHM_LOADED", {
@@ -405,114 +433,6 @@
     };
   }
 
-  function buildMidiScore(normalized) {
-    const midi = parseMidiDocument(normalized.midiBytes, { type2Policy: "all", closeOpenNotes: true });
-    if (midi.smpteDivision) throw new Error("SMPTE 시간 분할 MIDI는 리듬 게임으로 불러올 수 없습니다.");
-    if (!midi.notes?.length) throw new Error("MIDI에서 소리 나는 음표를 찾지 못했습니다.");
-
-    const ppq = Math.max(1, Number(midi.ppq) || 480);
-    const grouped = new Map();
-    for (const note of midi.notes) {
-      if (!note || note.velocity <= 0 || note.endTick <= note.startTick) continue;
-      const isDrum = Number(note.channel) === 9;
-      const bank = isDrum ? 128 : clampInt(Number(note.bank ?? 0), 0, 16383);
-      const program = isDrum ? 0 : clampInt(Number(note.program ?? 0), 0, 127);
-      const key = `${bank}:${program}`;
-      let group = grouped.get(key);
-      if (!group) {
-        group = { key, bank, program, isDrum, notes: [], firstTick: note.startTick };
-        grouped.set(key, group);
-      }
-      group.notes.push(note);
-      group.firstTick = Math.min(group.firstTick, note.startTick);
-    }
-    const groups = [...grouped.values()];
-    if (!groups.length) throw new Error("MIDI에서 재생 가능한 음표를 찾지 못했습니다.");
-
-    // MobiBeats는 최대 6파트이므로 음표 수가 많은 음색을 우선 독립 파트로 유지한다.
-    // 나머지 음색은 음표 수가 가장 적은 파트에 병합하되 MIDI 음표와 타이밍은 모두 보존한다.
-    const primaryGroups = groups
-      .slice()
-      .sort((left, right) => right.notes.length - left.notes.length || left.firstTick - right.firstTick || left.key.localeCompare(right.key))
-      .slice(0, 6);
-    const partLoads = Array(primaryGroups.length).fill(0);
-    const groupPart = new Map();
-    primaryGroups.forEach((group, part) => {
-      groupPart.set(group.key, part);
-      partLoads[part] = group.notes.length;
-    });
-    for (const group of groups) {
-      if (groupPart.has(group.key)) continue;
-      let targetPart = 0;
-      for (let part = 1; part < partLoads.length; part++) {
-        if (partLoads[part] < partLoads[targetPart]) targetPart = part;
-      }
-      groupPart.set(group.key, targetPart);
-      partLoads[targetPart] += group.notes.length;
-    }
-
-    const lengthBeats = Math.max(0, Number(midi.durationTicks) || 0) / ppq;
-    const parts = Array.from({ length: 6 }, (_, part) => ({ notes: [], rests: [], tempos: [], lengthBeats: part < primaryGroups.length ? lengthBeats : 0 }));
-    for (const group of groups) {
-      const part = groupPart.get(group.key) ?? 0;
-      for (const note of group.notes) {
-        parts[part].notes.push({
-          part,
-          beat: Math.max(0, Number(note.startTick) || 0) / ppq,
-          duration: Math.max(1, Number(note.endTick) - Number(note.startTick)) / ppq,
-          midi: clampInt(Number(note.midi ?? note.pitch), 0, 127),
-          volume: clampInt(Math.ceil((Number(note.velocity) || 1) / 127 * 15), 1, 15),
-          sourceStart: -1,
-          sourceEnd: -1,
-          globalSourceStart: -1,
-          globalSourceEnd: -1,
-          sourceRanges: []
-        });
-      }
-      parts[part].notes.sort((left, right) => left.beat - right.beat || left.midi - right.midi);
-    }
-
-    const tempoEvents = normalizeMidiTempoEvents(midi.tempoEvents);
-    const tempos = tempoEvents.map((tempo, order) => ({
-      beat: Math.max(0, Number(tempo.tick) || 0) / ppq,
-      bpm: Math.max(1, Number(tempo.bpm) || 120),
-      part: -1,
-      order,
-      explicit: true,
-      sourceStart: -1,
-      sourceEnd: -1,
-      globalSourceStart: -1,
-      globalSourceEnd: -1
-    }));
-    const parsed = { parts, tempos };
-    const schedule = buildSchedule(parsed);
-    const activeParts = parts
-      .map((part, index) => ({ index, noteCount: part.notes.length }))
-      .filter((part) => part.noteCount > 0)
-      .map((part) => part.index);
-    const inferredInstruments = Array(6).fill(DEFAULT_PRESET_KEY);
-    primaryGroups.forEach((group, part) => { inferredInstruments[part] = `${group.bank}:${group.program}`; });
-    const trackTitle = midi.trackMeta?.map((meta) => String(meta?.trackName || "").trim()).find(Boolean) || "";
-
-    return {
-      title: normalized.titleWasExplicit ? normalized.title : (trackTitle || normalized.title),
-      parsed,
-      schedule,
-      activeParts,
-      instruments: normalized.instrumentsWereExplicit ? normalized.instruments : inferredInstruments,
-      sourceMetadata: {
-        format: midi.format,
-        ppq,
-        trackCount: midi.trackCount,
-        noteCount: midi.notes.length,
-        tempoCount: tempoEvents.length,
-        warnings: [...(midi.warnings || [])],
-        macBinary: Boolean(midi.metadata?.macBinary),
-        mergedInstrumentGroupCount: Math.max(0, groups.length - primaryGroups.length)
-      }
-    };
-  }
-
   function normalizeScorePayload(input) {
     const outer = input && typeof input === "object" ? input : {};
     const source = outer.payload && typeof outer.payload === "object" ? outer.payload : outer;
@@ -532,8 +452,8 @@
       if (!mml) mml = composeMml(rawParts, { preserveEmpty: true, partCount: 6 });
       if (!instruments) {
         instruments = source.parts.slice(0, 6).map((part) => {
-          if (!part || typeof part === "string") return DEFAULT_PRESET_KEY;
-          return part.instrument ?? part.presetKey ?? part.program ?? DEFAULT_PRESET_KEY;
+          if (!part || typeof part === "string") return DEFAULT_INSTRUMENT;
+          return part.instrument ?? part.presetKey ?? part.program ?? DEFAULT_INSTRUMENT;
         });
       }
     }
@@ -547,6 +467,8 @@
 
     return {
       sourceType,
+      sourceLabel: typeof source.sourceLabel === "string" ? source.sourceLabel.slice(0, 40) : "",
+      converted: source.converted === true,
       title: String(source.title || source.name || "제목 없는 곡").trim().slice(0, 80),
       titleWasExplicit,
       mml,
@@ -625,30 +547,15 @@
     return getPublicChartInfo();
   }
 
-  function parseInstrumentKey(value) {
-    const [bankText, programText] = normalizeInstrumentKey(value).split(":");
-    return [Number(programText) || 0, Number(bankText) || 0];
-  }
-
   function normalizeInstrumentList(input) {
     const list = Array.isArray(input) ? input.slice(0, 6) : [];
-    while (list.length < 6) list.push(DEFAULT_PRESET_KEY);
+    while (list.length < 6) list.push(DEFAULT_INSTRUMENT);
     return list.map(normalizeInstrumentKey);
   }
 
+  // 예전 저장값("뱅크:프리셋", GM 번호)도 모비바드 악기 id로 맞춘다.
   function normalizeInstrumentKey(value) {
-    if (typeof value === "number") return `0:${clampInt(value, 0, 127)}`;
-    if (value && typeof value === "object") {
-      if (typeof value.key === "string") return normalizeInstrumentKey(value.key);
-      const bank = clampInt(Number(value.bank ?? 0), 0, 16383);
-      const preset = clampInt(Number(value.preset ?? value.program ?? 0), 0, 127);
-      return `${bank}:${preset}`;
-    }
-    const text = String(value ?? DEFAULT_PRESET_KEY).trim();
-    if (/^\d{1,3}$/.test(text)) return `0:${clampInt(Number(text), 0, 127)}`;
-    const match = text.match(/^(\d{1,5}):(\d{1,3})$/);
-    if (!match) return DEFAULT_PRESET_KEY;
-    return `${clampInt(Number(match[1]), 0, 16383)}:${clampInt(Number(match[2]), 0, 127)}`;
+    return Source.normalizeInstrumentId(value);
   }
 
   function buildChart(scheduleNotes, activeParts, keyCount, durationSec, difficulty = "normal") {
@@ -1022,7 +929,6 @@
           dom.soundBankState.textContent = `음원 로딩 ${percent}%`;
         }
       });
-      state.presetOptions = buildPresetOptions(state.soundFont);
       state.audioMode = "soundbank";
       state.soundFontError = null;
       dom.soundBankState.textContent = "공용 기본 음원 준비됨";
@@ -1033,7 +939,6 @@
       return state.soundFont;
     } catch (err) {
       state.soundFont = null;
-      state.presetOptions = [];
       state.audioMode = "synth";
       state.soundFontError = err;
       dom.soundBankState.textContent = "간이 음원 사용";
@@ -1043,31 +948,6 @@
       updateChartInfoUi();
       return null;
     }
-  }
-
-  function buildPresetOptions(soundFont) {
-    const seen = new Set();
-    return (soundFont?.presets || [])
-      .filter((preset) => preset && Array.isArray(preset.regions) && preset.regions.length)
-      .slice()
-      .sort((a, b) => (a.bank - b.bank) || (a.preset - b.preset) || String(a.name).localeCompare(String(b.name)))
-      .filter((preset) => {
-        const key = `${preset.bank}:${preset.preset}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .map((preset) => ({
-        key: `${preset.bank}:${preset.preset}`,
-        label: formatPresetLabel(preset),
-        preset
-      }));
-  }
-
-  function formatPresetLabel(preset) {
-    const number = String(Number(preset.preset) + 1).padStart(3, "0");
-    const name = String(preset.name || "이름 없는 악기").trim();
-    return Number(preset.bank) === 0 ? `${number} ${name}` : `Bank ${preset.bank} · ${number} ${name}`;
   }
 
   async function ensureAudioContext() {
@@ -1097,12 +977,13 @@
     for (let part = 0; part < 6; part++) {
       const partNotes = state.schedule.notes.filter((note) => note.part === part && note.volume > 0);
       if (!partNotes.length) continue;
-      const [program, bankNo] = parseInstrumentKey(state.instruments[part]);
-      const preset = findSoundBankPreset(state.soundFont, program, bankNo);
+      // 기본 음원은 GM 번호가 아니라 모비바드 악기 프리셋(0~14)이다. 사운드폰트 목록의 사용자 음원이 먼저 기회를 갖는다.
+      const target = Source.targetById(normalizeInstrumentKey(state.instruments[part])) || Source.targetById(DEFAULT_INSTRUMENT);
+      const presetNo = Number(target?.preset) || 0;
+      const stacked = window.MobibardSoundStack?.pick?.({ targetPreset: presetNo });
+      const preset = stacked?.preset || findSoundBankPreset(state.soundFont, presetNo, 0) || findSoundBankPreset(state.soundFont, 0, 0);
       if (!preset) continue;
-      // Shared SoundFont list: user fonts (top = highest priority) get the first chance for this instrument.
-      const stacked = bankNo === 0 && program <= 13 ? window.MobibardSoundStack?.pick?.({ targetPreset: program }) : null;
-      prepared.push(...prepareNotes(audioCtx, stacked?.soundBank || state.soundFont, stacked?.preset || preset, partNotes));
+      prepared.push(...prepareNotes(audioCtx, stacked?.preset ? stacked.soundBank : state.soundFont, preset, partNotes));
     }
     prepared.sort((a, b) => a.start - b.start || a.part - b.part || a.midi - b.midi);
     prepared.forEach((note, index) => { note.id = index; });
@@ -1310,14 +1191,14 @@
   function scheduleFallbackNote(note, id) {
     const audioCtx = state.audioCtx;
     if (!audioCtx) return;
-    const program = Number(normalizeInstrumentKey(state.instruments[note.part]).split(":")[1]) || 0;
+    const instrument = normalizeInstrumentKey(state.instruments[note.part]);
     const startOffset = Math.max(0, getSongTime() - note.start);
     const start = Math.max(audioCtx.currentTime + 0.012, state.songStartCtxTime + note.start);
     const remaining = Math.max(0.015, note.durationSec - startOffset);
     const end = start + remaining;
     const oscillator = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
-    oscillator.type = fallbackWaveform(program);
+    oscillator.type = fallbackWaveform(instrument);
     oscillator.frequency.value = 440 * Math.pow(2, (note.midi - 69) / 12);
     const volume = Math.pow(clamp(note.volume / 15, 0, 1), 1.5) * 0.08;
     gain.gain.setValueAtTime(0.0001, start);
@@ -1332,11 +1213,10 @@
     state.activeSources.push(item);
   }
 
-  function fallbackWaveform(program) {
-    if (program >= 32 && program <= 39) return "square";
-    if (program >= 40 && program <= 55) return "sawtooth";
-    if (program >= 72 && program <= 79) return "sine";
-    if (program >= 80 && program <= 95) return "triangle";
+  function fallbackWaveform(instrument) {
+    if (instrument === "violin" || instrument === "harmonica") return "sawtooth";
+    if (instrument === "flute" || instrument === "chalumeau" || instrument === "vocal") return "sine";
+    if (instrument === "drum" || instrument === "metal") return "square";
     return "triangle";
   }
 
@@ -2258,9 +2138,12 @@
     dom.startDuration.textContent = formatClock(duration);
     dom.startChannelCount.textContent = String(state.activeParts.length);
     dom.totalTime.textContent = formatClock(duration);
-    dom.startSubtitle.textContent = state.chartDropped > 0
+    const sourceNote = state.sourceConverted
+      ? `${state.sourceLabel} 파일을 마비노기 MML 6채널로 바꿔 만든 차트입니다. `
+      : "";
+    dom.startSubtitle.textContent = sourceNote + (state.chartDropped > 0
       ? `선택한 난이도와 키 구성에 맞춰 음표 ${state.chartDropped.toLocaleString("ko-KR")}개를 정리했습니다.`
-      : "음정 흐름과 여러 채널을 함께 분석해 만든 리듬 차트입니다.";
+      : "음정 흐름과 여러 채널을 함께 분석해 만든 리듬 차트입니다.");
     dom.startStatus.className = "start-status";
     dom.startStatus.textContent = state.audioMode === "loading"
       ? "기본 음원을 준비하고 있습니다. 준비가 끝나기 전에도 시작 버튼을 누를 수 있습니다."
@@ -2353,19 +2236,8 @@
       select.id = `instrumentSelect${part}`;
       select.dataset.instrumentPart = String(part);
       const selected = normalizeInstrumentKey(sourceValues[part]);
-      if (state.presetOptions.length) {
-        const available = new Set(state.presetOptions.map((option) => option.key));
-        for (const option of state.presetOptions) {
-          const element = new Option(option.label, option.key, false, option.key === selected);
-          select.appendChild(element);
-        }
-        if (!available.has(selected)) {
-          const fallback = new Option(`선택값 ${selected}`, selected, true, true);
-          select.insertBefore(fallback, select.firstChild);
-        }
-      } else {
-        const program = Number(selected.split(":")[1]) + 1;
-        select.appendChild(new Option(`악기 ${String(program).padStart(3, "0")}`, selected, true, true));
+      for (const option of Source.instrumentOptions()) {
+        select.appendChild(new Option(option.label, option.id, false, option.id === selected));
       }
       select.addEventListener("change", () => {
         state.dialogDraftInstruments = readInstrumentRowsValues() || state.dialogDraftInstruments;
@@ -2384,16 +2256,103 @@
   function readInstrumentRowsValues() {
     const selects = [...dom.instrumentRows.querySelectorAll("select[data-instrument-part]")];
     if (!selects.length) return null;
-    const values = Array(6).fill(DEFAULT_PRESET_KEY);
+    const values = Array(6).fill(DEFAULT_INSTRUMENT);
     for (const select of selects) values[Number(select.dataset.instrumentPart)] = normalizeInstrumentKey(select.value);
     return values;
   }
 
-  function openScoreDialog() {
-    if (state.sourceType === "midi") {
-      showToast("MIDI로 불러온 곡은 MML 편집 창에서 직접 수정할 수 없습니다.");
+  // ---- 파일 열기 · 끌어다 놓기 ----
+
+  function openSongFilePicker() {
+    if (state.loadingFile || !dom.songFileInput) return;
+    dom.songFileInput.setAttribute("accept", Source.acceptAttribute());
+    if (window.MabiSupportedFilesUi?.openFileInput) {
+      void window.MabiSupportedFilesUi.openFileInput(dom.songFileInput);
       return;
     }
+    dom.songFileInput.click();
+  }
+
+  async function loadSongFile(file) {
+    if (!file || state.loadingFile) return;
+    if (isRunning()) pauseGame(true);
+    state.loadingFile = true;
+    setFileButtonsBusy(true);
+    showToast(`${file.name} 불러오는 중…`);
+    try {
+      const source = await Source.readFile(file);
+      const info = applyScoreData({
+        title: source.title,
+        mml: source.mml,
+        instruments: source.instruments?.length ? normalizeInstrumentList(source.instruments) : undefined,
+        sourceLabel: source.sourceLabel,
+        converted: Boolean(source.converted),
+        keyCount: state.keyCount,
+        difficulty: state.difficulty,
+        noteOffsetMs: state.noteOffsetMs
+      }, { persist: true, source: "file" });
+      if (dom.scoreDialog.open) {
+        populateScoreForm({ title: state.title, mml: state.mml, instruments: state.instruments }, { defaultInstruments: state.instrumentBaseline });
+      }
+      const notes = [];
+      if (source.skippedChannels > 0) notes.push(`채널 ${source.skippedChannels}개는 6채널을 넘어 뺐습니다`);
+      showToast(`${source.sourceLabel} · ${info.channelCount}채널 · 노트 ${info.noteCount.toLocaleString("ko-KR")}개${notes.length ? ` (${notes.join(", ")})` : ""}`);
+    } catch (err) {
+      console.error("[MobiBeats] file load failed", err);
+      showToast(`불러오기 실패: ${shortError(err)}`);
+    } finally {
+      state.loadingFile = false;
+      setFileButtonsBusy(false);
+    }
+  }
+
+  function setFileButtonsBusy(busy) {
+    for (const button of [dom.openFileBtn, dom.dialogOpenFileBtn]) {
+      if (!button) continue;
+      button.disabled = busy;
+      button.textContent = busy ? "불러오는 중…" : "파일 열기";
+    }
+  }
+
+  function dragHasFiles(event) {
+    return Array.from(event.dataTransfer?.types || []).includes("Files");
+  }
+
+  function onDragEnter(event) {
+    if (!dragHasFiles(event)) return;
+    event.preventDefault();
+    state.dragDepth += 1;
+    dom.dropOverlay?.classList.add("visible");
+  }
+
+  function onDragOver(event) {
+    if (!dragHasFiles(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+  }
+
+  function onDragLeave(event) {
+    if (!dragHasFiles(event)) return;
+    state.dragDepth = Math.max(0, state.dragDepth - 1);
+    if (!state.dragDepth) dom.dropOverlay?.classList.remove("visible");
+  }
+
+  function onDrop(event) {
+    if (!dragHasFiles(event)) return;
+    event.preventDefault();
+    state.dragDepth = 0;
+    dom.dropOverlay?.classList.remove("visible");
+    const files = window.MabiUtils?.getDroppedFiles ? window.MabiUtils.getDroppedFiles(event.dataTransfer) : Array.from(event.dataTransfer?.files || []);
+    const file = files[0];
+    if (!file) return;
+    if (!Source.isSupportedFile(file)) {
+      showToast("지원하지 않는 파일입니다.");
+      return;
+    }
+    void loadSongFile(file);
+  }
+
+  function openScoreDialog() {
     state.scoreDialogApplied = false;
     state.dialogDefaultInstruments = [...state.instrumentBaseline];
     populateScoreForm(
@@ -2668,7 +2627,7 @@
   function announceReady() {
     postToParent("MML_RHYTHM_READY", {
       version: APP_VERSION,
-      accepts: ["mml", "midiBytes", "midiBuffer", "midiData", "title", "instruments", "parts", "keyCount", "difficulty", "noteOffsetMs"]
+      accepts: ["mml", "midiBytes", "midiBuffer", "midiData", "title", "instruments", "parts", "keyCount", "difficulty", "noteOffsetMs", "sourceLabel"]
     });
   }
 
@@ -2782,7 +2741,6 @@
       stopGameAudio();
       state.soundFont = bank;
       state.soundFontPromise = Promise.resolve(bank);
-      state.presetOptions = buildPresetOptions(bank);
       state.preparedAudioNotes = null;
       state.audioMode = "soundbank";
       state.soundFontError = null;

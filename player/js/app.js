@@ -7631,7 +7631,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function buildRhythmGamePayload() {
     normalizeTextareaCommands(mainMml);
-    // 병렬 악보: 모비시어터 · 모비비트는 6채널까지라 악보 A만 넘긴다.
+    // 병렬 악보: 모비시어터 · 모비비츠는 6채널까지라 악보 A만 넘긴다.
     const parallelA = partSlots() > 6 && typeof window.MobibardScoreMml === "function";
     const mml = parallelA
       ? normalizeMmlForCopy(window.MobibardScoreMml(mainMml?.value || "", 0))

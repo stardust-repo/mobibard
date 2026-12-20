@@ -1,4 +1,8 @@
 :root {
+  --surface: rgba(255, 255, 255, 0.075);
+  --hover: rgba(181, 120, 255, 0.18);
+  --control-bg: rgba(255, 255, 255, 0.075);
+  --control-hover: rgba(181, 120, 255, 0.18);
   --bg: #070817;
   --panel: rgba(16, 19, 49, 0.88);
   --line: rgba(255, 255, 255, 0.13);
@@ -1573,3 +1577,83 @@ button:disabled {
 
 /* Shared header typography: regular weight in the top HUD. */
 .top-hud :is(button,select,strong,span,output,.score-value,.time-row){font-weight:600!important}
+
+
+/* 사이트 맵(공용 site-navigation.css)을 HUD의 어두운 버튼 모양에 맞춘다. */
+.beats-site-map .brand-site-map-trigger {
+  min-height: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-weight: 750;
+}
+
+.beats-site-map .site-map-popover {
+  background: rgba(16, 19, 49, 0.97);
+  border-color: var(--line-strong);
+}
+
+.embedded .beats-site-map {
+  display: none;
+}
+
+.start-file-hint {
+  margin: 8px auto 0;
+  max-width: 600px;
+  color: var(--muted-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+/* 파일 끌어다 놓기 */
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: none;
+  place-items: center;
+  padding: 24px;
+  background: rgba(7, 8, 23, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+.drop-overlay.visible {
+  display: grid;
+}
+
+.drop-overlay > div {
+  display: grid;
+  gap: 8px;
+  padding: 34px 40px;
+  border: 2px dashed rgba(181, 120, 255, 0.8);
+  border-radius: 22px;
+  background: rgba(16, 19, 49, 0.9);
+  text-align: center;
+}
+
+.drop-overlay strong {
+  font-size: 20px;
+}
+
+.drop-overlay span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.hud-button {
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  #scoreInfoBtn span:last-child,
+  .beats-site-map .brand-site-map-name {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .beats-site-map .brand-site-map-chevron {
+    display: none;
+  }
+}

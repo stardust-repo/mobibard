@@ -438,7 +438,7 @@ window.__MOBIBARD_LOCALES__["ko"] = {
     "mml.err_v_range": "V{0}은 지원 범위를 벗어났습니다.",
     "mml.err_v_required": "V 뒤에 숫자가 필요합니다.",
     "mml.estimated_length": "예상 길이 {0}",
-    "mobibeats": "모비비트",
+    "mobibeats": "모비비츠",
     "msg.select_one_ch": "불러올 채널을 1개 이상 선택해 주세요.",
     "msg.select_one_ref": "참고할 채널을 1개 이상 선택해 주세요.",
     "pages": "{0}개 악보",

@@ -1,10 +1,10 @@
 {
   "name": "MobiBeats",
-  "display_name": "모비비트",
-  "version": "6.0.0",
+  "display_name": "모비비츠",
+  "version": "6.1.0",
   "type": "repository-integrated-static-webpage",
   "deployment_root": "repository-root",
-  "updated_utc": "2026-09-06T14:31:39Z",
+  "updated_utc": "2026-12-20T14:32:34Z",
   "entry": "index.html",
   "files": [
     {
@@ -14,35 +14,40 @@
     },
     {
       "path": "README.md",
-      "size": 2334,
-      "sha256": "e6aae595453ea117552c003f7a618afa066b48b5ad22bf1920c7c30615f1654c"
+      "size": 4893,
+      "sha256": "fb3fac8eb7100bca58c952c9edccb5d1bc9a2882af05e5f807afe30527fedd5b"
     },
     {
       "path": "index.html",
-      "size": 16015,
-      "sha256": "424e109f689cc3fc529ef064988d830f688681692ef8f00f0c7d8120d87cb275"
+      "size": 24023,
+      "sha256": "0b82f23d42a822a3ef4b407828978be593ad54d5532b1b3526287f558e8056ae"
     },
     {
       "path": "js/game.js",
-      "size": 112756,
-      "sha256": "6b73232191e09fd28bb21ea180e89a6df2aa121e41d3b26ad18c3d97c51bb82a"
+      "size": 111106,
+      "sha256": "340d4636f9adf7a7c87f187d3231d18d18f932b56cbf13d930750a34a94831de"
     },
     {
       "path": "js/runtime.js",
-      "size": 1901,
-      "sha256": "1ab39a75c688029f095fcb21f9f1ccc571eb1f89a54787d39d9f9efe52acef9c"
+      "size": 1949,
+      "sha256": "0355a8634c2e9a37b0963b8caf881f70bb83cfbc854e300b5ccc5912074520c5"
+    },
+    {
+      "path": "js/source-loader.js",
+      "size": 20816,
+      "sha256": "398ee48cd7ccc0aefe1dea8fbd77aad34725e027552a557a14b91be8590d8874"
     },
     {
       "path": "styles.css",
-      "size": 31395,
-      "sha256": "7d26a4cd34b82c535fc6881953f8f1d99c1c5608902a3cf84e23f6e89214ede9"
+      "size": 32983,
+      "sha256": "34a70b34631861e9d5b0e0188767c09735d733251a3d07b25e7e8b0a34164a28"
     }
   ],
   "shared_dependencies": [
     {
       "path": "../assets/default_sf3.js",
-      "size": 3852327,
-      "sha256": "e6be8b1758073733637263afd420a277545d8d1ad8ed524b9de3fa5fe53681ee"
+      "size": 2879710,
+      "sha256": "6324bbd766b1100d6f7607685ee5a39ae344353bf31b9a1aa06bdea3cf314869"
     },
     {
       "path": "../assets/favicon.ico",
@@ -55,29 +60,264 @@
       "sha256": "d75c2a430a097569ed84d2b87704e757e097b71186935d44f7a8403c15381c7d"
     },
     {
-      "path": "../plugins/common/utils.js",
-      "size": 21911,
-      "sha256": "9747340d0a7c97acf3d1be26e7d3649b04a6d81fd1ded0778a9d0ca8fb89fc04"
+      "path": "../player/js/mabinogi-instrument-map.js",
+      "size": 7080,
+      "sha256": "5ea08764baca24767189ad28ce25540993ca87b6801159fe301edd1d23246e2c"
+    },
+    {
+      "path": "../plugins/common/default-instrument-map.js",
+      "size": 8335,
+      "sha256": "9f2c9d039584e00a185306f50ad9be3845c814f046c706a40b8bc0777480581b"
+    },
+    {
+      "path": "../plugins/common/midi-to-mml.js",
+      "size": 144474,
+      "sha256": "1c02aa35fc61d9526303e9ed25fe40f4aa793aa7c4fdf2268fde485faaad55dc"
+    },
+    {
+      "path": "../plugins/common/mml-arranger.js",
+      "size": 64859,
+      "sha256": "8dc93086fb6d4194c7dba18a2b5b3f867ea341e60f5e45a45e836d1378e672f2"
     },
     {
       "path": "../plugins/common/mml-parser.js",
-      "size": 25494,
-      "sha256": "40b036ec05e262a0081c8e3753ad77c3605e22141266dd898037ce0b2ec441ec"
+      "size": 32510,
+      "sha256": "fc0fdd9bca699a5dcf5a8707454b7fb66c5ce72a53bf14e3401dc1e7862b8f86"
+    },
+    {
+      "path": "../plugins/common/mml-time.js",
+      "size": 19051,
+      "sha256": "8b6c3252e8b91ef7f5d8fb75b5c90861e5f706f0416c2175c697c27d5ec1a9f3"
+    },
+    {
+      "path": "../plugins/common/note-timing.js",
+      "size": 4256,
+      "sha256": "c77390a02a838b7748b5357446c35bf8bc63b7226a2e977921c49d3f7e1bfd76"
+    },
+    {
+      "path": "../plugins/common/seo-title.js",
+      "size": 891,
+      "sha256": "f2032f58dcbf94272f505e5206691cb2b171212f02dd754d100c0481e0123acd"
+    },
+    {
+      "path": "../plugins/common/site-navigation.css",
+      "size": 19235,
+      "sha256": "42d796d49a4e707cdf4711e7fb6896f8c59a58a988f255616b699d8b0d9482ad"
+    },
+    {
+      "path": "../plugins/common/site-navigation.js",
+      "size": 11522,
+      "sha256": "cd6fc0d831db7361184a61472cbd14a6d80eb59d494072bfc4f544f3eea4ff15"
+    },
+    {
+      "path": "../plugins/common/soundbank-stack.js",
+      "size": 33862,
+      "sha256": "dc91e4d9b5cc946cae869d697169c0794b8cc025348c4911a47cc37c4449784e"
+    },
+    {
+      "path": "../plugins/common/supported-files-ui.js",
+      "size": 34332,
+      "sha256": "3d4279d9529d62266dacf12f914a1ce5d769cfde6a9da9a111cd55a43e0ecd1c"
+    },
+    {
+      "path": "../plugins/common/utils.js",
+      "size": 33102,
+      "sha256": "b17295eeb8e8344fa8e2bfdc663d20d83c4373d939d73cf6e8ef370ccc96c93a"
+    },
+    {
+      "path": "../plugins/formats/console-gm-normalizer.js",
+      "size": 7746,
+      "sha256": "734a8852dad9fb718fdc934de04f0a1966eb30ab1848a2e430e77852a4aeddab"
+    },
+    {
+      "path": "../plugins/formats/editor-project/format-editor-project.js",
+      "size": 10668,
+      "sha256": "32b49f33801a302ef44befffb80e79de0c0bc86eca0b93bf87db65f583b1a419"
+    },
+    {
+      "path": "../plugins/formats/finale/finale-mus-to-midi.js",
+      "size": 30083,
+      "sha256": "f18fefab22705956d1d8330f93fcab686a1ffd1ef8b2add53a68c7b1090d6057"
+    },
+    {
+      "path": "../plugins/formats/finale/finale-musx-to-midi.js",
+      "size": 18422,
+      "sha256": "6566129999510efa2b43d3fe3deaa1e124bcaa07d460c7dd15186150c5250949"
+    },
+    {
+      "path": "../plugins/formats/finale/format-finale.js",
+      "size": 1508,
+      "sha256": "6bf04b6bc0571c4448c56fa16992c4b663087a09de397979d2da1ac32e4f9735"
+    },
+    {
+      "path": "../plugins/formats/guitarpro/format-guitarpro.js",
+      "size": 1168,
+      "sha256": "18b78c46dbe96b132a47b2eb58385338e29e52538bddc773c27d6acdaec3daf3"
+    },
+    {
+      "path": "../plugins/formats/guitarpro/guitarpro-local.js",
+      "size": 16699,
+      "sha256": "45f5fbe230f66178c5a946545bfaab57a8df036142f34a6d8e475dbbdda359de"
+    },
+    {
+      "path": "../plugins/formats/guitarpro/vendor/guitarpro-parser/gp3-browser.js",
+      "size": 12110,
+      "sha256": "bb089deecd2d220449c49a10243546fbdcd808fec78e14d79dcfebae76c3340a"
+    },
+    {
+      "path": "../plugins/formats/guitarpro/vendor/parse-gp5/index.js",
+      "size": 9299,
+      "sha256": "bde5cab37dce9da01e149dfcc9c6d1c326f4e4ed9dcf18a85606dfc207727c46"
+    },
+    {
+      "path": "../plugins/formats/legacy-pc/format-legacy-pc.js",
+      "size": 2393,
+      "sha256": "5d42f6af5450beaba02eeef01f0b3f24d275d3325525247cd0b107ac94c39747"
+    },
+    {
+      "path": "../plugins/formats/legacy-pc/legacy-pc-sequence.js",
+      "size": 15530,
+      "sha256": "2d4dc4b72fceb94c62305d6872649a85b456467bc3263575301ba75ad635e215"
+    },
+    {
+      "path": "../plugins/formats/midi/format-midi.js",
+      "size": 1426,
+      "sha256": "841e587bcdeaef4976c4f32dad7b2a122e6e9bb0c27f0b1d3f43c49bd11826b9"
     },
     {
       "path": "../plugins/formats/midi/midi-parser.js",
-      "size": 24285,
-      "sha256": "8c60cfd02f1b0227c6ca325b54a41986bb08818d7e808717b1d7686534436e12"
+      "size": 43599,
+      "sha256": "0271e8a4dc5bef026141d42df0f70c46d3a1ad3ba1e3f2c04577eb3a20120d73"
+    },
+    {
+      "path": "../plugins/formats/mmi/format-mmi.js",
+      "size": 29786,
+      "sha256": "57d2f4154b4c15059fceecd1f4d3acbbbeb32c3a6e5af1145ba4c231b86634f8"
+    },
+    {
+      "path": "../plugins/formats/mnx/format-mnx.js",
+      "size": 1064,
+      "sha256": "6febcac188d6d151098e19ffedb17fe4f0b9f50f40a150e7b03e615b34395aa0"
+    },
+    {
+      "path": "../plugins/formats/mnx/mnx-to-midi.js",
+      "size": 15431,
+      "sha256": "de4756cffc10f0902f83b8aa5bea2514c3a2710e76743e1599079b56a0509acb"
+    },
+    {
+      "path": "../plugins/formats/musescore/format-musescore.js",
+      "size": 1103,
+      "sha256": "f7a4a5756a2de2e89b0f4be28eade7899006a42f29dd4a89fc31db19edd7d82c"
+    },
+    {
+      "path": "../plugins/formats/musescore/musescore-to-midi.js",
+      "size": 21418,
+      "sha256": "b2de690e15b585e336839f4413752b18dbaace951ac0760381568c657f3a834a"
+    },
+    {
+      "path": "../plugins/formats/music-format-core.js",
+      "size": 29006,
+      "sha256": "6fce1b1a53cf0ff8c0b81442b87085e6d6bada0dde177edb3e4cc06eb9307963"
+    },
+    {
+      "path": "../plugins/formats/musicxml/format-musicxml.js",
+      "size": 871,
+      "sha256": "f6983fcf836cd8605e8aeb37ef414248f974966a5b5f0d777a428933b500b550"
+    },
+    {
+      "path": "../plugins/formats/musicxml/musicxml-to-midi.js",
+      "size": 32712,
+      "sha256": "216703303c005bf3b2c8b675518dc7f5604c167903f20ba463c92652e4a7cc35"
+    },
+    {
+      "path": "../plugins/formats/nintendo/format-nintendo.js",
+      "size": 1564,
+      "sha256": "e206d4795b40eec3f4f0772a4ae3a7c9cbd8dc4a86364f23ded0be7c78adb482"
+    },
+    {
+      "path": "../plugins/formats/nintendo/nintendo-sequence.js",
+      "size": 30389,
+      "sha256": "5cd1e8dddc37a29182a6f3d42c34860efe14fbf077db590a49d6ad4128b4c541"
+    },
+    {
+      "path": "../plugins/formats/notation/notation-utils.js",
+      "size": 9653,
+      "sha256": "d653366122a12f0c3a5eb6dd73ccc68788db795e1c00bacd96bd66d2f754d134"
+    },
+    {
+      "path": "../plugins/formats/playstation/akao-sequence.js",
+      "size": 40047,
+      "sha256": "81eafec73f122836b943205c59a50eaeb0ea608b5548565fe4e98b8491f00905"
+    },
+    {
+      "path": "../plugins/formats/playstation/format-playstation.js",
+      "size": 1967,
+      "sha256": "d720d8ae01202b3ff6967279179dafc3208382c08cd1351de5319895d1a47352"
+    },
+    {
+      "path": "../plugins/formats/playstation/playstation-sequence.js",
+      "size": 17130,
+      "sha256": "dc11f9b22dac2bf681c506bf5cf3e40bad3ed01a28d18e84f4762b72b6cd27ef"
+    },
+    {
+      "path": "../plugins/formats/sega/format-sega.js",
+      "size": 6555,
+      "sha256": "50c97fcff965ef9c6039f0f9b6096e967c049243ebaf5789dc9ec0e8c934faec"
+    },
+    {
+      "path": "../plugins/formats/sega/sega-logged-sequence.js",
+      "size": 33260,
+      "sha256": "099c2cbbd385c13536a5b3158b4b59e04db9614da97111d5a594474ffb63e3bb"
+    },
+    {
+      "path": "../plugins/formats/sega/sega-saturn-sequence.js",
+      "size": 23446,
+      "sha256": "2469e9a6e34a2337ef3a53dcc41810f159b51ccb625f18e01815e509aaa1d07b"
     },
     {
       "path": "../plugins/formats/soundbank/soundbank.js",
-      "size": 51805,
-      "sha256": "885f30ca5d11d5c77d9a7445207b5833028ed7ba88e9c185741598c4208d2b58"
+      "size": 64860,
+      "sha256": "9b875cc3e3ed268ef80494fd2dfe0ca20e914d7ca9658becf37d12930fecc663"
+    },
+    {
+      "path": "../plugins/formats/tracker/format-tracker.js",
+      "size": 1136,
+      "sha256": "c7ec1d911a0e20db8bf60ccfd35a95bfdc456362093a9b67495e64567d69f035"
+    },
+    {
+      "path": "../plugins/formats/tracker/tracker-sequence.js",
+      "size": 20414,
+      "sha256": "aef15fb84864bf11af5eeb505a1746a2bc181181f4a5fa6356a108168e9a7ca2"
+    },
+    {
+      "path": "../plugins/formats/vendor/pako_inflate.min.js",
+      "size": 22682,
+      "sha256": "2ca27e9a8dae569cdeac42752ed1aed1afeff7f19282d3cc12c0aaa54a08bc04"
+    },
+    {
+      "path": "../plugins/formats/vocal/format-vocal.js",
+      "size": 2513,
+      "sha256": "faa843cff68e8a3bc19417339c28f575b0c1ebbac90f6b030c803db6d0293f71"
+    },
+    {
+      "path": "../plugins/formats/vocal/vocal-format-parsers.js",
+      "size": 26495,
+      "sha256": "a2e7e4f01e35ad9ef0996706321460f941f254845e28ba205f26c32d5d22db53"
+    },
+    {
+      "path": "../plugins/formats/xsf/format-xsf.js",
+      "size": 9063,
+      "sha256": "ea00c5e8075ed4f4bf27092d270b782945e32f286e06a2c3c4f4127d0e1395be"
+    },
+    {
+      "path": "../plugins/formats/xsf/xsf-container.js",
+      "size": 6624,
+      "sha256": "de1c69c5fc87a39051fdf1b8ed5c0c9dfc8063bd2373508cf1c940ada69d7703"
     },
     {
       "path": "../THIRD-PARTY-NOTICES.md",
-      "size": 6480,
-      "sha256": "00900bb7df73266ab12b944f38cfc972c39bd7ea71b5ecdc311a00b627cfdf13"
+      "size": 9582,
+      "sha256": "07c28040fd2c52d759d4cb81a868002accfb91f956bfccc2da89fe5339ad102c"
     }
   ]
 }

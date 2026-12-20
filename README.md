@@ -14,7 +14,7 @@
 | Editor (MML 편집기) | `editor/` | MML·MIDI를 피아노롤에서 편집하고 채널·템포·참조 오디오를 프로젝트로 관리 |
 | AI 키트 | `agent/` | AI에게 건네면 마비노기 MML과 연주 파일을 요청대로 점검·수정·변환하게 해 주는 문서·스크립트 묶음 |
 | MobiTheater (모비시어터) | `mobitheater/` | MML·MIDI 노트를 건반·3D 무대로 연주하듯 보여 주고 MP4 영상으로 만듦 |
-| MobiBeats (모비비트) | `mobibeats/` | MML 또는 MIDI에서 4·5·6키 리듬 차트를 만들고 바로 플레이 |
+| MobiBeats (모비비츠) | `mobibeats/` | MML · MIDI · MabiIcco · 3MLE · 프로젝트 · 악보 파일에서 4·5·6키 리듬 차트를 만들고 바로 플레이 |
 | RollScriptor | `rollscriptor/` | 피아노 롤 영상의 건반 색 변화를 분석해 MIDI로 복원 |
 | VeloScriptor | `veloscriptor/` | MIDI와 같은 연주의 오디오를 비교해 Note On Velocity를 다시 계산 |
 
@@ -72,7 +72,7 @@ Simple·Player·Editor·MobiTheater·MobiBeats는 같은 공용 MML 파서(`plug
 
 ## 제품 연결
 
-- **MobiBeats**: Simple·Player에는 MobiBeats를 전체 화면 iframe으로 열어 `MML_RHYTHM_*` 메시지로 현재 MML(최대 6채널, 병렬 악보는 악보 A)과 악기 프리셋을 넘기는 연결 코드가 있지만, 지금 화면에는 이를 여는 버튼이 없습니다. MobiBeats는 사이트 맵에서 따로 엽니다.
+- **MobiBeats**: 시작 화면의 `파일 열기`나 끌어다 놓기로 곡을 직접 엽니다. MIDI와 공용 형식은 Simple과 같은 채널 정리 엔진(`MabiMidi.arrangeMidiToMml`)으로 6채널 MML이 되고, 드럼이 있으면 북 · 심벌즈 채널을 둡니다. 채널 악기는 기본 음원의 모비바드 악기(15종)입니다. Simple·Player에는 MobiBeats를 iframe으로 열어 `MML_RHYTHM_*` 메시지로 현재 MML(병렬 악보는 악보 A)과 악기를 넘기는 연결 코드가 있지만, 지금 화면에는 이를 여는 버튼이 없습니다.
 - **MobiTheater**: Simple·Player·Editor의 `모비시어터` 버튼은 공용 `plugins/common/theater-link.js`로 새 창을 열어 지금 곡을 넘깁니다. 같은 출처면 localStorage로, 그렇지 않으면 postMessage로 전달합니다.
 
 ## 공통 화면과 다국어

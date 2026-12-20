@@ -72,7 +72,7 @@
     const localeUrl = new URL(`locale/${files[language]}`, document.baseURI);
     if (localeUrl.protocol !== "file:") {
       localeUrl.searchParams.set("v", "5.2.0");
-      localeUrl.searchParams.set("rev", "20261219-tp5");
+      localeUrl.searchParams.set("rev", "20261220-beats1");
     }
     document.write(`<script src="${localeUrl.href.replace(/&/g, "&amp;")}"><\/script>`);
   })();
@@ -304,7 +304,7 @@
 <section aria-hidden="true" aria-labelledby="simpleRhythmGameLayerTitle" aria-modal="true" class="simple-rhythm-game-layer" hidden="" id="simpleRhythmGameLayer" role="dialog">
 <header class="simple-rhythm-game-layer-head">
 <div class="simple-rhythm-game-layer-title">
-<strong id="simpleRhythmGameLayerTitle">모비비트</strong>
+<strong id="simpleRhythmGameLayerTitle">모비비츠</strong>
 <span aria-live="polite" id="simpleRhythmGameStatus" role="status">준비 중</span>
 </div>
 <button class="simple-rhythm-game-layer-close" id="simpleRhythmGameClose" type="button">생성기로 돌아가기</button>
@@ -312,10 +312,10 @@
 <div class="simple-rhythm-game-frame-wrap">
 <div aria-live="polite" class="simple-rhythm-game-loading" id="simpleRhythmGameLoading" role="status">
 <span aria-hidden="true" class="simple-rhythm-game-loading-spinner"></span>
-<strong id="simpleRhythmGameLoadingText">모비비트를 불러오는 중입니다.</strong>
+<strong id="simpleRhythmGameLoadingText">모비비츠를 불러오는 중입니다.</strong>
 <small>../mobibeats/</small>
 </div>
-<iframe allow="autoplay; fullscreen" allowfullscreen="" class="simple-rhythm-game-frame" data-src="../mobibeats/" id="simpleRhythmGameFrame" src="about:blank" title="모비비트 MML 리듬게임"></iframe>
+<iframe allow="autoplay; fullscreen" allowfullscreen="" class="simple-rhythm-game-frame" data-src="../mobibeats/" id="simpleRhythmGameFrame" src="about:blank" title="모비비츠 MML 리듬게임"></iframe>
 </div>
 </section>
 <script src="../plugins/common/utils.js?v=5.1.0&amp;rev=20261213-so1"></script>
@@ -376,6 +376,6 @@
 <script src="../plugins/common/mml-midi.js?v=1.0.0&amp;rev=20261219-drum1"></script>
 <script src="../plugins/common/save-menu.js?v=1.0.1"></script>
 <script src="../plugins/common/theater-link.js?v=1.0.0&amp;rev=20261130-th1"></script>
-<script src="./enhancements.js?v=6.0.0&amp;rev=20261219-save1"></script>
+<script src="./enhancements.js?v=6.0.0&amp;rev=20261220-beats1"></script>
 </body>
 </html>
