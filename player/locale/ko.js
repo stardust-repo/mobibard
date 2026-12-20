@@ -497,6 +497,7 @@ window.__MOBIBARD_LOCALES__["ko"] = {
     "ui.return_beginning": "처음으로 되돌리기",
     "ui.return_generator": "생성기로 돌아가기",
     "ui.save": "저장",
+    "ui.go_menu": "이동",
     "ui.select_recommend": "추천 사이트 선택",
     "ui.short_example": "짧은 예시",
     "ui.strings": "현악기",

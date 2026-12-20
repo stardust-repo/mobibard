@@ -45,7 +45,7 @@
   - `MIDI 저장`: 공용 `mml-midi.js`로 표준 MIDI(480 PPQ)를 만듭니다. 채널 이름은 멜로디·화음1·화음2이고, 기본 음원 프리셋은 GM 악기 번호로 바꿉니다(북·심벌즈는 GM 드럼 채널).
   - `로컬 저장`: Editor 프로젝트(`.mmlproj.json`)로 내려받습니다. 채널 이름은 멜로디·화음1·화음2…, 채널 악기는 재생에 쓰는 기본 음원 프리셋입니다.
   - `구글 저장`: 같은 Editor 프로젝트를 Google Drive `MML_Mobibard` 폴더에 저장합니다.
-- `모비시어터`: 현재 MML과 악기 프리셋을 새 창의 MobiTheater로 넘깁니다(공용 `theater-link.js`).
+- `이동`(저장 왼쪽): `모비비츠`는 현재 MML과 악기를 새 창의 MobiBeats로(`mobibeats-link.js`), `모비시어터`는 MobiTheater로(`theater-link.js`) 넘깁니다.
 
 ## 화면과 설정
 
@@ -60,7 +60,7 @@
 simple/index.html
 simple/js/app.js          변환 · 재생 · 결과 화면
 simple/js/playback.js     재생기
-simple/enhancements.js    구글 파일 · 붙여넣기 · 저장 메뉴 · 모비시어터 · 모비비츠(새 창, mobibeats-link.js)
+simple/enhancements.js    구글 파일 · 붙여넣기 · 저장 메뉴 · 이동 메뉴(모비비츠 · 모비시어터 새 창)
 simple/locale/
 plugins/common/  plugins/formats/  plugins/google/  plugins/ai/wave2midi/
 assets/default_sf3.js

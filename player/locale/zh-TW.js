@@ -497,6 +497,7 @@ window.__MOBIBARD_LOCALES__["zh-TW"] = {
     "ui.return_beginning": "返回開頭",
     "ui.return_generator": "返回產生器",
     "ui.save": "儲存",
+    "ui.go_menu": "前往",
     "ui.select_recommend": "選擇推薦網站",
     "ui.short_example": "簡短範例",
     "ui.strings": "絃樂器",

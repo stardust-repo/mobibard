@@ -14,13 +14,13 @@
     },
     {
       "path": "README.md",
-      "size": 8643,
-      "sha256": "775143795d35373ef9f032a78ece82e71f33ba35738449f35937f06d21a0b4e1"
+      "size": 8639,
+      "sha256": "371bd27eadd26cf82f7404f520816c385c4f3a6053ee762d9f7476a7c2ae4d70"
     },
     {
       "path": "index.html",
-      "size": 29151,
-      "sha256": "66cc24827e323e7a5e2b925a8141c07e9bdc2f32e5bd7eb95bbab71a202e53f2"
+      "size": 29153,
+      "sha256": "db12c75098d5431c30949ef8f9a89497370c03e3b357117ae33f690bdd8e15d7"
     },
     {
       "path": "js/game.js",
@@ -117,7 +117,7 @@
     {
       "path": "../plugins/common/site-navigation.js",
       "size": 11522,
-      "sha256": "cd6fc0d831db7361184a61472cbd14a6d80eb59d494072bfc4f544f3eea4ff15"
+      "sha256": "4d9398c9cf8cc8fbd37a0e8f97393e8c328b40b5cffa74a65186bdeac63c4150"
     },
     {
       "path": "../plugins/common/soundbank-stack.js",

@@ -497,6 +497,7 @@ window.__MOBIBARD_LOCALES__["en"] = {
     "ui.return_beginning": "Return to the beginning",
     "ui.return_generator": "Return to generator",
     "ui.save": "Save",
+    "ui.go_menu": "Open in",
     "ui.select_recommend": "Select a recommended site",
     "ui.short_example": "Short example",
     "ui.strings": "Strings",

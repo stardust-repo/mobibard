@@ -497,6 +497,7 @@ window.__MOBIBARD_LOCALES__["ja"] = {
     "ui.return_beginning": "先頭に戻る",
     "ui.return_generator": "ジェネレーターに戻る",
     "ui.save": "保存",
+    "ui.go_menu": "移動",
     "ui.select_recommend": "おすすめサイトを選択",
     "ui.short_example": "短い例",
     "ui.strings": "弦楽器",

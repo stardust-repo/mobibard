@@ -52,7 +52,7 @@ MML 또는 MIDI 연주 정보를 받아 4키·5키·6키 리듬 차트를 자동
 
 ## 다른 제품에서 열기
 
-- Simple의 `모비비츠` 버튼, Player의 저장 · 복사 옆 `모비비츠`, Editor 파일 메뉴의 `모비비츠로 열기`가 공용 `plugins/common/mobibeats-link.js`로 새 창을 엽니다.
+- Simple · Player의 저장 왼쪽 `이동` 메뉴에 있는 `모비비츠`, Editor 파일 메뉴의 `모비비츠로 열기`가 공용 `plugins/common/mobibeats-link.js`로 새 창을 엽니다.
 - 넘기는 값: `{ title, mml, instruments, chartParts?, sourceLabel? }`. 같은 출처면 localStorage(`mobibard.mobibeats.handoff`, 10분 안 · 같은 id만)로, 아니면 `mobibeats:ready` → `mobibeats:song` 메시지로 받습니다. 주소에는 `#handoff=id`와 화면 언어(`?lang=`)가 붙습니다.
 - 받은 곡은 최근 곡에 남습니다.
 

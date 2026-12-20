@@ -482,6 +482,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
   const retained = {
     copy: $("copyBtn"),
     rhythm: $("rhythmGameBtn"),
+    theater: $("theaterBtn"),
     audio: $("audioSaveBtn"),
     midi: $("midiSaveBtn"),
     save: $("saveBtn"),
@@ -5606,10 +5607,11 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     } else {
       for (const item of menuItems) { item.className = "copy-button wb4-copy-button wb9-save-copy-button"; actions.append(item); }
     }
-    // 모비비츠: 지금 MML을 새 창의 리듬게임으로 연다(병렬 악보는 악보 A).
+    // 이동: 저장 왼쪽의 버튼 하나 + 메뉴(모비비츠 · 모비시어터). 지금 MML을 새 창으로 넘긴다(병렬 악보는 악보 A).
     const rhythmButton = retained.rhythm;
+    const theaterButton = retained.theater;
     if (rhythmButton) {
-      rhythmButton.className = "copy-button wb4-copy-button wb9-rhythm-copy-button";
+      rhythmButton.className = "";
       rhythmButton.removeAttribute("aria-controls");
       rhythmButton.removeAttribute("aria-haspopup");
       rhythmButton.removeAttribute("data-i18n-title");
@@ -5617,7 +5619,19 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       rhythmButton.replaceChildren(label);
       rhythmButton.title = appText("game.open_mobibeat", "현재 MML로 모비비츠 리듬게임 열기");
       rhythmButton.setAttribute("aria-label", rhythmButton.title);
-      actions.append(rhythmButton);
+    }
+    if (theaterButton) theaterButton.className = "";
+    const goItems = [rhythmButton, theaterButton].filter(Boolean);
+    if (!retained.goMenu && window.MabiSaveMenu && goItems.length) {
+      retained.goMenu = window.MabiSaveMenu.create({ label: appText("ui.go_menu", "이동"), buttonClassName: "copy-button wb4-copy-button wb9-save-copy-button" });
+      retained.goMenu.button.id = "goMenuButton";
+    }
+    if (retained.goMenu) {
+      retained.goMenu.addItems(goItems);
+      retained.goMenu.setLabel(appText("ui.go_menu", "이동"));
+      actions.insertBefore(retained.goMenu.wrap, actions.firstChild);
+    } else {
+      for (const item of goItems.reverse()) { item.className = "copy-button wb4-copy-button"; actions.insertBefore(item, actions.firstChild); }
     }
     if (copyButton) {
       copyButton.removeAttribute("data-i18n");
