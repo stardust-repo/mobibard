@@ -19,7 +19,7 @@
   } = window.MobiBeatsPlugins;
   const Source = window.MobiBeatsSource;
 
-  const APP_VERSION = "6.2.0";
+  const APP_VERSION = "6.3.0";
   const PART_LABELS = ["멜로디", "화음1", "화음2", "화음3", "화음4", "화음5"];
   const KEY_CONFIGS = {
     4: [
@@ -83,6 +83,15 @@
   const NOTE_OFFSET_MIN_MS = -300;
   const NOTE_OFFSET_MAX_MS = 300;
   const STORAGE_KEY = "mml-rhythm-stage-score-v1";
+  const KEY_BINDINGS_STORAGE_KEY = "mobibeats-key-bindings-v1";
+  const SETTINGS_STORAGE_KEY = "mobibeats-settings-v1";
+  const RECORDS_STORAGE_KEY = "mobibeats-records-v1";
+  const RECENT_STORAGE_KEY = "mobibeats-recent-v1";
+  const RECENT_LIMIT = 8;
+  const RECORD_SONG_LIMIT = 200;
+  // 결과 화면의 오프셋 제안: 맞힌 노트가 이만큼 이상이고, 입력이 가운데값으로 이만큼 이상 어긋났을 때만.
+  const OFFSET_SUGGEST_MIN_SAMPLES = 16;
+  const OFFSET_SUGGEST_MIN_MS = 10;
   const OFFSET_STORAGE_KEY = "mml-rhythm-stage-note-offset-v1";
   const MESSAGE_LOAD_TYPES = new Set(["LOAD_RHYTHM_SCORE", "MML_RHYTHM_LOAD", "MML_RHYTHM_SCORE", "MML_RHYTHM_OPEN"]);
   const SAMPLE_SCORE = Object.freeze({
@@ -168,6 +177,21 @@
     scoreParseStatus: $("scoreParseStatus"),
     loadSampleBtn: $("loadSampleBtn"),
     openFileBtn: $("openFileBtn"),
+    recentBtn: $("recentBtn"),
+    settingsBtn: $("settingsBtn"),
+    startBest: $("startBest"),
+    resultRecord: $("resultRecord"),
+    resultOffset: $("resultOffset"),
+    resultOffsetText: $("resultOffsetText"),
+    applyOffsetSuggestionBtn: $("applyOffsetSuggestionBtn"),
+    recentDialog: $("recentDialog"),
+    recentList: $("recentList"),
+    clearRecentBtn: $("clearRecentBtn"),
+    settingsDialog: $("settingsDialog"),
+    keyBindingRows: $("keyBindingRows"),
+    keyBindingStatus: $("keyBindingStatus"),
+    muteMissToggle: $("muteMissToggle"),
+    resetKeysBtn: $("resetKeysBtn"),
     dialogOpenFileBtn: $("dialogOpenFileBtn"),
     songFileInput: $("songFileInput"),
     dropOverlay: $("dropOverlay"),
@@ -224,6 +248,12 @@
     soundFontPromise: null,
     soundFontError: null,
     loadingFile: false,
+    keyBindings: {},
+    muteMiss: true,
+    bindingCapture: null,
+    preparedIdByKey: new Map(),
+    offsetSuggestionMs: null,
+    lastRecordResult: null,
     dragDepth: 0,
     preparedAudioNotes: null,
     audioGainScale: 1,
@@ -260,6 +290,10 @@
 
   function init() {
     if (state.embedded) document.documentElement.classList.add("embedded");
+    state.keyBindings = readKeyBindings();
+    state.keyConfig = keyConfigFor(state.keyCount);
+    state.muteMiss = readSettings().muteMiss !== false;
+    if (dom.muteMissToggle) dom.muteMissToggle.checked = state.muteMiss;
     bindEvents();
     renderInstrumentRows(state.instruments);
     setVolume(state.volume);
@@ -315,6 +349,24 @@
     dom.loadSampleBtn.addEventListener("click", () => populateScoreForm(SAMPLE_SCORE, { useAsDefault: true }));
     dom.allPianoBtn?.addEventListener("click", () => setInstrumentRowsValues(Array(6).fill(DEFAULT_INSTRUMENT)));
     dom.openFileBtn?.addEventListener("click", openSongFilePicker);
+    dom.recentBtn?.addEventListener("click", openRecentDialog);
+    dom.settingsBtn?.addEventListener("click", openSettingsDialog);
+    dom.clearRecentBtn?.addEventListener("click", () => {
+      writeRecent([]);
+      renderRecentList();
+      showToast("최근 곡 목록을 지웠습니다.");
+    });
+    dom.resetKeysBtn?.addEventListener("click", resetKeyBindings);
+    dom.muteMissToggle?.addEventListener("change", () => {
+      state.muteMiss = dom.muteMissToggle.checked;
+      writeSettings({ ...readSettings(), muteMiss: state.muteMiss });
+    });
+    dom.applyOffsetSuggestionBtn?.addEventListener("click", applyOffsetSuggestion);
+    dom.recentDialog?.addEventListener("close", () => onDialogClosed(dom.recentDialog));
+    dom.settingsDialog?.addEventListener("close", () => {
+      state.bindingCapture = null;
+      onDialogClosed(dom.settingsDialog);
+    });
     dom.dialogOpenFileBtn?.addEventListener("click", openSongFilePicker);
     dom.songFileInput?.addEventListener("change", () => {
       const file = dom.songFileInput.files?.[0];
@@ -397,7 +449,7 @@
     state.schedule = schedule;
     state.activeParts = activeParts;
     state.keyCount = keyCount;
-    state.keyConfig = KEY_CONFIGS[keyCount];
+    state.keyConfig = keyConfigFor(keyCount);
     state.difficulty = difficulty;
     if (normalized.noteOffsetMs != null) state.noteOffsetMs = normalized.noteOffsetMs;
     updateNoteOffsetUi();
@@ -415,6 +467,7 @@
 
     // MIDI 등은 변환한 MML만 저장한다(원본 파일 바이트는 저장하지 않는다).
     if (options.persist !== false) saveScore();
+    if (["file", "dialog", "message", "api", "recent"].includes(options.source)) addRecentSong();
 
     if (options.source === "message") {
       postToParent("MML_RHYTHM_LOADED", {
@@ -555,7 +608,7 @@
     if (!chart.notes.length) throw new Error("선택한 설정으로 게임 노트를 만들지 못했습니다.");
     stopGameAudio();
     applyChartResult(chart);
-    state.keyConfig = KEY_CONFIGS[state.keyCount];
+    state.keyConfig = keyConfigFor(state.keyCount);
     state.status = "ready";
     state.pauseSongTime = 0;
     resetGameStats();
@@ -1055,6 +1108,8 @@
     prepared.sort((a, b) => a.start - b.start || a.part - b.part || a.midi - b.midi);
     prepared.forEach((note, index) => { note.id = index; });
     state.preparedAudioNotes = prepared;
+    // 놓친 노트의 소리를 찾기 위한 표: 채널 · 시작 시각 · 음높이 → 준비된 음 id
+    state.preparedIdByKey = new Map(prepared.map((note) => [soundKey(note.part, note.start, note.midi), note.id]));
     state.audioGainScale = computeAutoGainScale(prepared);
     return prepared;
   }
@@ -1186,6 +1241,8 @@
     stopGameAudio();
     state.status = "result";
     clearPressedLanes();
+    state.lastRecordResult = saveResultRecord();
+    state.offsetSuggestionMs = computeOffsetSuggestion();
     updateResultUi();
     showOverlay(dom.resultOverlay);
     postToParent("MML_RHYTHM_RESULT", {
@@ -1308,6 +1365,10 @@
   }
 
   function onKeyDown(event) {
+    if (state.bindingCapture) {
+      handleBindingKey(event);
+      return;
+    }
     if (event.code === "Escape") {
       if (document.querySelector("dialog[open]")) return;
       event.preventDefault();
@@ -1440,6 +1501,7 @@
       state.combo = 0;
     }
 
+    if (judgement === "Miss" && !options.silentEffect) duckNoteSound(note);
     advanceLaneCursor(lane);
     updateScoreUi();
     updateComboUi(true);
@@ -2219,6 +2281,12 @@
         ? "기본 음원을 불러오지 못해 간이 음원으로 재생합니다."
         : "연주 정보를 확인한 뒤 게임을 시작하세요.";
     dom.startBtn.disabled = !noteCount;
+    if (dom.startBest) {
+      const best = currentBestRecord();
+      dom.startBest.textContent = best
+        ? `최고 기록 · ${best.rank} ${best.score.toLocaleString("ko-KR")}점 · ${(best.accuracy * 100).toFixed(2)}%${best.fullCombo ? " · FULL COMBO" : ""}`
+        : `${state.keyCount}키 ${DIFFICULTY_LABELS[state.difficulty] || "NORMAL"} 기록 없음`;
+    }
     renderStartKeyGuide();
     drawChartPreview();
   }
@@ -2295,6 +2363,23 @@
     dom.resultCombo.textContent = state.maxCombo.toLocaleString("ko-KR");
     dom.resultAccuracy.textContent = `${(accuracy * 100).toFixed(2)}%`;
     dom.resultMessage.textContent = resultMessage(state.score, state.counts);
+    const recordResult = state.lastRecordResult;
+    if (dom.resultRecord) {
+      dom.resultRecord.classList.toggle("new-record", Boolean(recordResult?.isNew));
+      dom.resultRecord.textContent = !recordResult
+        ? ""
+        : recordResult.isNew
+          ? (recordResult.previous ? `NEW RECORD! 이전 최고 ${recordResult.previous.score.toLocaleString("ko-KR")}점` : "NEW RECORD! 이 차트의 첫 기록입니다.")
+          : `최고 기록 ${recordResult.best.rank} · ${recordResult.best.score.toLocaleString("ko-KR")}점`;
+    }
+    if (dom.resultOffset) {
+      const suggestion = state.offsetSuggestionMs;
+      dom.resultOffset.hidden = suggestion == null;
+      if (suggestion != null) {
+        const shift = suggestion - state.noteOffsetMs;
+        dom.resultOffsetText.textContent = `입력이 가운데값으로 ${Math.abs(shift)}ms ${shift > 0 ? "늦었습니다" : "빨랐습니다"}. 노트 오프셋 ${formatNoteOffsetMs(state.noteOffsetMs)} → ${formatNoteOffsetMs(suggestion)}`;
+      }
+    }
   }
 
   function resultRank(score) {
@@ -2401,6 +2486,353 @@
     const values = Array(6).fill(true);
     for (const box of boxes) values[Number(box.dataset.chartPart)] = box.checked;
     return values;
+  }
+
+  // ---- 키 배치 ----
+
+  function keyLabel(code) {
+    const text = String(code || "");
+    if (text === "Space") return "SPACE";
+    let match = /^Key([A-Z])$/.exec(text);
+    if (match) return match[1];
+    match = /^Digit(\d)$/.exec(text);
+    if (match) return match[1];
+    match = /^Numpad(.+)$/.exec(text);
+    if (match) return `N${({ Decimal: ".", Add: "+", Subtract: "-", Multiply: "*", Divide: "/", Enter: "↵" })[match[1]] || match[1]}`;
+    const named = {
+      Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Backslash: "\\", BracketLeft: "[", BracketRight: "]",
+      Minus: "-", Equal: "=", Backquote: "`", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓",
+      ShiftLeft: "L-SHIFT", ShiftRight: "R-SHIFT", ControlLeft: "L-CTRL", ControlRight: "R-CTRL", AltLeft: "L-ALT", AltRight: "R-ALT",
+      Enter: "ENTER", Tab: "TAB", CapsLock: "CAPS", Backspace: "BKSP"
+    };
+    return named[text] || text;
+  }
+
+  function keyConfigFor(count) {
+    const defaults = KEY_CONFIGS[count] || KEY_CONFIGS[4];
+    const custom = state.keyBindings?.[count];
+    if (Array.isArray(custom) && custom.length === defaults.length && new Set(custom).size === custom.length && custom.every((code) => typeof code === "string" && code)) {
+      return custom.map((code) => ({ code, label: keyLabel(code) }));
+    }
+    return defaults;
+  }
+
+  function readKeyBindings() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(KEY_BINDINGS_STORAGE_KEY) || "{}");
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function writeKeyBindings() {
+    try { localStorage.setItem(KEY_BINDINGS_STORAGE_KEY, JSON.stringify(state.keyBindings || {})); } catch (_) {}
+  }
+
+  function readSettings() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || "{}");
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function writeSettings(value) {
+    try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(value || {})); } catch (_) {}
+  }
+
+  function openSettingsDialog() {
+    state.bindingCapture = null;
+    if (dom.muteMissToggle) dom.muteMissToggle.checked = state.muteMiss;
+    renderKeyBindingRows();
+    setKeyBindingStatus("");
+    openDialogWithPause(dom.settingsDialog);
+  }
+
+  function renderKeyBindingRows() {
+    if (!dom.keyBindingRows) return;
+    dom.keyBindingRows.innerHTML = "";
+    for (const count of [4, 5, 6]) {
+      const row = document.createElement("div");
+      row.className = "key-binding-row";
+      const label = document.createElement("span");
+      label.className = "key-binding-label";
+      label.textContent = `${count}키`;
+      row.appendChild(label);
+      const keys = document.createElement("div");
+      keys.className = "key-binding-keys";
+      keyConfigFor(count).forEach((key, lane) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "key-binding-button";
+        const capturing = state.bindingCapture?.count === count && state.bindingCapture?.lane === lane;
+        button.classList.toggle("capturing", capturing);
+        button.textContent = capturing ? "키 입력…" : key.label;
+        button.title = `${count}키 ${lane + 1}번 레인`;
+        button.addEventListener("click", () => {
+          state.bindingCapture = capturing ? null : { count, lane };
+          renderKeyBindingRows();
+          setKeyBindingStatus(state.bindingCapture ? `${count}키 ${lane + 1}번 레인에 쓸 키를 누르세요. (Esc: 취소)` : "");
+        });
+        keys.appendChild(button);
+      });
+      row.appendChild(keys);
+      dom.keyBindingRows.appendChild(row);
+    }
+  }
+
+  function setKeyBindingStatus(text) {
+    if (dom.keyBindingStatus) dom.keyBindingStatus.textContent = text;
+  }
+
+  function handleBindingKey(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    const capture = state.bindingCapture;
+    if (!capture) return;
+    if (event.code === "Escape") {
+      state.bindingCapture = null;
+      renderKeyBindingRows();
+      setKeyBindingStatus("키 바꾸기를 취소했습니다.");
+      return;
+    }
+    if (!event.code || event.repeat) return;
+    const codes = keyConfigFor(capture.count).map((key) => key.code);
+    const existing = codes.indexOf(event.code);
+    if (existing >= 0 && existing !== capture.lane) codes[existing] = codes[capture.lane];
+    codes[capture.lane] = event.code;
+    state.keyBindings = { ...state.keyBindings, [capture.count]: codes };
+    const defaults = KEY_CONFIGS[capture.count].map((key) => key.code);
+    if (codes.every((code, index) => code === defaults[index])) delete state.keyBindings[capture.count];
+    writeKeyBindings();
+    state.bindingCapture = null;
+    applyKeyBindingChange(capture.count);
+    setKeyBindingStatus(`${capture.count}키 ${capture.lane + 1}번 레인: ${keyLabel(event.code)}${existing >= 0 && existing !== capture.lane ? ` (${existing + 1}번 레인과 바꿈)` : ""}`);
+  }
+
+  function resetKeyBindings() {
+    state.keyBindings = {};
+    state.bindingCapture = null;
+    writeKeyBindings();
+    applyKeyBindingChange(state.keyCount);
+    setKeyBindingStatus("모든 키 구성을 기본 키로 되돌렸습니다.");
+  }
+
+  function applyKeyBindingChange(count) {
+    renderKeyBindingRows();
+    if (count !== state.keyCount) return;
+    clearPressedLanes();
+    state.keyConfig = keyConfigFor(state.keyCount);
+    renderLaneKeys();
+    renderStartKeyGuide();
+  }
+
+  // ---- 놓친 노트 소리 ----
+
+  function soundKey(part, start, midi) {
+    return `${part}|${Math.round(Number(start) * 1000)}|${midi}`;
+  }
+
+  // 놓친 노트(장노트를 일찍 뗀 것 포함)의 남은 소리를 바로 줄인다. 이미 울린 앞부분은 되돌릴 수 없다.
+  function duckNoteSound(note) {
+    if (!state.muteMiss || !state.audioCtx || !note) return;
+    const id = state.preparedIdByKey.get(soundKey(note.part, note.start, note.midi));
+    if (id == null) return;
+    const now = state.audioCtx.currentTime;
+    for (const item of state.activeSources) {
+      if (item.id !== id || !item.gain) continue;
+      try {
+        const param = item.gain.gain;
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(Math.max(0.0001, param.value), now);
+        param.exponentialRampToValueAtTime(0.0001, now + 0.06);
+      } catch (_) {}
+    }
+  }
+
+  // ---- 기록 ----
+
+  function hashText(text) {
+    let hash = 0x811c9dc5;
+    const value = String(text || "");
+    for (let i = 0; i < value.length; i++) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(16).padStart(8, "0");
+  }
+
+  // 같은 MML이라도 노트 채널 설정이 다르면 다른 차트로 본다.
+  function songRecordKey() {
+    return hashText(`${state.mml}|${normalizeChartParts(state.chartParts).map((on) => (on ? 1 : 0)).join("")}`);
+  }
+
+  function chartRecordKey() {
+    return `${state.keyCount}:${state.difficulty}`;
+  }
+
+  function readRecords() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(RECORDS_STORAGE_KEY) || "{}");
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function writeRecords(records) {
+    const entries = Object.entries(records).sort((a, b) => (b[1]?.updatedAt || 0) - (a[1]?.updatedAt || 0));
+    const kept = Object.fromEntries(entries.slice(0, RECORD_SONG_LIMIT));
+    try { localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(kept)); } catch (_) {}
+  }
+
+  function currentBestRecord() {
+    if (!state.mml) return null;
+    return readRecords()[songRecordKey()]?.charts?.[chartRecordKey()] || null;
+  }
+
+  function saveResultRecord() {
+    if (!state.mml || !state.chartNotes.length) return null;
+    const record = {
+      score: state.score,
+      rank: resultRank(state.score),
+      accuracy: state.rawScore / state.maxRawScore,
+      maxCombo: state.maxCombo,
+      fullCombo: (state.counts.Good || 0) === 0 && (state.counts.Miss || 0) === 0,
+      at: Date.now()
+    };
+    const records = readRecords();
+    const songKey = songRecordKey();
+    const song = records[songKey] || { title: state.title, charts: {} };
+    const previous = song.charts?.[chartRecordKey()] || null;
+    const isNew = !previous || record.score > previous.score;
+    const best = isNew
+      ? { ...record, fullCombo: record.fullCombo || Boolean(previous?.fullCombo) }
+      : { ...previous, fullCombo: Boolean(previous.fullCombo || record.fullCombo) };
+    song.title = state.title;
+    song.updatedAt = Date.now();
+    song.charts = { ...(song.charts || {}), [chartRecordKey()]: best };
+    records[songKey] = song;
+    writeRecords(records);
+    return { isNew, previous, best, record };
+  }
+
+  // ---- 오프셋 제안 ----
+
+  function computeOffsetSuggestion() {
+    const deltas = state.chartNotes
+      .filter((note) => note.status === "hit" && note.judgement && note.judgement !== "Miss" && Number.isFinite(note.hitDelta))
+      .map((note) => note.hitDelta)
+      .sort((a, b) => a - b);
+    if (deltas.length < OFFSET_SUGGEST_MIN_SAMPLES) return null;
+    const middle = deltas.length >> 1;
+    const median = deltas.length % 2 ? deltas[middle] : (deltas[middle - 1] + deltas[middle]) / 2;
+    if (Math.abs(median * 1000) < OFFSET_SUGGEST_MIN_MS) return null;
+    const suggestion = normalizeNoteOffsetMs(state.noteOffsetMs + median * 1000);
+    return suggestion === state.noteOffsetMs ? null : suggestion;
+  }
+
+  function applyOffsetSuggestion() {
+    if (state.offsetSuggestionMs == null) return;
+    const value = setNoteOffsetMs(state.offsetSuggestionMs, { persist: true });
+    state.offsetSuggestionMs = null;
+    if (dom.resultOffset) dom.resultOffset.hidden = true;
+    showToast(`노트 오프셋을 ${formatNoteOffsetMs(value)}로 바꿨습니다.`);
+  }
+
+  // ---- 최근 곡 ----
+
+  function readRecent() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(RECENT_STORAGE_KEY) || "[]");
+      return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.mml === "string") : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeRecent(list) {
+    let items = list.slice(0, RECENT_LIMIT);
+    // 저장 공간이 모자라면 오래된 곡부터 뺀다.
+    while (items.length) {
+      try {
+        localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(items));
+        return;
+      } catch (_) {
+        items = items.slice(0, -1);
+      }
+    }
+    try { localStorage.removeItem(RECENT_STORAGE_KEY); } catch (_) {}
+  }
+
+  function addRecentSong() {
+    if (!state.mml) return;
+    const key = hashText(state.mml);
+    const entry = {
+      key,
+      title: state.title,
+      mml: state.mml,
+      instruments: [...state.instruments],
+      chartParts: [...state.chartParts],
+      sourceLabel: state.sourceLabel,
+      converted: state.sourceConverted,
+      channelCount: state.activeParts.length,
+      at: Date.now()
+    };
+    writeRecent([entry, ...readRecent().filter((item) => item.key !== key)]);
+  }
+
+  function openRecentDialog() {
+    renderRecentList();
+    openDialogWithPause(dom.recentDialog);
+  }
+
+  function renderRecentList() {
+    if (!dom.recentList) return;
+    const list = readRecent();
+    dom.recentList.innerHTML = "";
+    if (!list.length) {
+      const empty = document.createElement("li");
+      empty.className = "recent-empty";
+      empty.textContent = "아직 연 곡이 없습니다. 파일을 열거나 연주 정보에서 MML을 적용하면 여기에 남습니다.";
+      dom.recentList.appendChild(empty);
+      return;
+    }
+    for (const item of list) {
+      const li = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "recent-item";
+      const title = document.createElement("strong");
+      title.textContent = item.title || "제목 없는 곡";
+      const meta = document.createElement("span");
+      const when = item.at ? new Date(item.at).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" }) : "";
+      meta.textContent = [item.sourceLabel || "MML", item.channelCount ? `${item.channelCount}채널` : "", when].filter(Boolean).join(" · ");
+      button.append(title, meta);
+      button.addEventListener("click", () => {
+        try {
+          applyScoreData({
+            title: item.title,
+            mml: item.mml,
+            instruments: item.instruments,
+            chartParts: item.chartParts,
+            sourceLabel: item.sourceLabel,
+            converted: item.converted,
+            keyCount: state.keyCount,
+            difficulty: state.difficulty,
+            noteOffsetMs: state.noteOffsetMs
+          }, { persist: true, source: "recent" });
+          dom.recentDialog.close("loaded");
+          showToast(`${item.title || "곡"}을(를) 다시 열었습니다.`);
+        } catch (err) {
+          showToast(`불러오기 실패: ${shortError(err)}`);
+        }
+      });
+      li.appendChild(button);
+      dom.recentList.appendChild(li);
+    }
   }
 
   // ---- 파일 열기 · 끌어다 놓기 ----
@@ -2687,13 +3119,13 @@
     if (next === state.keyCount) return;
     const previous = state.keyCount;
     state.keyCount = next;
-    state.keyConfig = KEY_CONFIGS[next];
+    state.keyConfig = keyConfigFor(next);
     try {
       rebuildChart();
       showToast(`${next}키 구성으로 변경했습니다.`);
     } catch (err) {
       state.keyCount = previous;
-      state.keyConfig = KEY_CONFIGS[previous];
+      state.keyConfig = keyConfigFor(previous);
       updateChartOptionControls();
       showToast(`키 구성 변경 실패: ${shortError(err)}`);
     }
@@ -2935,7 +3367,7 @@
     },
     setKeyCount(value) {
       state.keyCount = normalizeKeyCount(value, state.keyCount);
-      state.keyConfig = KEY_CONFIGS[state.keyCount];
+      state.keyConfig = keyConfigFor(state.keyCount);
       return rebuildChart();
     },
     setNoteOffset(value) {

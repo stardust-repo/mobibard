@@ -1647,7 +1647,30 @@ button:disabled {
 
 @media (max-width: 1180px) {
   #scoreInfoBtn span:last-child,
-  .beats-site-map .brand-site-map-name {
+  .beats-site-map .brand-site-map-name,
+  .volume-control output {
+    display: none;
+  }
+
+  .volume-control {
+    min-width: 0;
+  }
+
+  .volume-control input {
+    width: 72px;
+  }
+
+  .hud-button.icon-only {
+    flex: 0 0 40px;
+  }
+
+  .top-hud {
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 300px) auto;
+    gap: 12px;
+  }
+
+  .speed-button > span,
+  .offset-button > span {
     display: none;
   }
 }
@@ -1709,4 +1732,168 @@ button:disabled {
 
 .chart-preview-wrap {
   margin-bottom: 12px;
+}
+
+/* 최고 기록 · 결과 기록 · 오프셋 제안 */
+.start-best {
+  margin: 0 0 10px;
+  color: var(--good);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.result-record {
+  min-height: 20px;
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.result-record.new-record {
+  color: var(--good);
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+
+.result-offset {
+  margin: -6px 0 16px;
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.result-offset[hidden] {
+  display: none;
+}
+
+/* 최근 곡 · 설정 창 */
+.recent-dialog,
+.settings-dialog {
+  width: min(560px, calc(100vw - 28px));
+}
+
+.dialog-hint {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.recent-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.recent-item {
+  width: 100%;
+  padding: 11px 14px;
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.recent-item:hover {
+  border-color: rgba(181, 120, 255, 0.75);
+  background: rgba(181, 120, 255, 0.14);
+}
+
+.recent-item strong {
+  font-size: 14px;
+}
+
+.recent-item span,
+.recent-empty {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.settings-section + .settings-section {
+  margin-top: 18px;
+}
+
+.settings-section h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.key-binding-rows {
+  display: grid;
+  gap: 8px;
+}
+
+.key-binding-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.key-binding-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.key-binding-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.key-binding-button {
+  min-width: 52px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: rgba(3, 5, 18, 0.6);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.key-binding-button:hover {
+  border-color: rgba(181, 120, 255, 0.75);
+}
+
+.key-binding-button.capturing {
+  border-color: var(--accent-2);
+  background: rgba(85, 214, 255, 0.16);
+  color: var(--accent-2);
+}
+
+.settings-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  cursor: pointer;
+}
+
+.settings-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
 }

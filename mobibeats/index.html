@@ -21,7 +21,7 @@
 
   <link rel="icon" href="../assets/favicon.ico">
   <link rel="stylesheet" href="../plugins/common/site-navigation.css?v=20261220-kit1">
-  <link rel="stylesheet" href="styles.css?v=6.2.0&amp;rev=20261220-beats2">
+  <link rel="stylesheet" href="styles.css?v=6.3.0&amp;rev=20261220-beats3">
 </head>
 <body>
   <img src="../assets/icons/mobibard-mark-64.png" alt="MobiBard" aria-hidden="true" class="mobibard-thumbnail-probe" width="64" height="64" fetchpriority="high" decoding="async" style="position:fixed;width:64px;height:64px;left:-10000px;top:0;pointer-events:none;" />
@@ -72,6 +72,9 @@
           <input id="volumeSlider" type="range" min="0" max="150" value="100" step="5">
           <output id="volumeValue" for="volumeSlider">100%</output>
         </label>
+        <button id="settingsBtn" class="hud-button icon-only" type="button" aria-haspopup="dialog" aria-label="설정" title="설정 (키 배치 · 놓친 노트 소리)">
+          <span aria-hidden="true">⚙</span>
+        </button>
         <button id="fullscreenBtn" class="hud-button icon-only" type="button" aria-label="전체 화면" title="전체 화면">
           <span aria-hidden="true">⛶</span>
         </button>
@@ -136,12 +139,15 @@
           <figcaption id="chartPreviewCaption" class="chart-preview-caption">채보 미리보기</figcaption>
         </figure>
 
+        <p id="startBest" class="start-best"></p>
+
         <div id="startKeyGuide" class="start-key-guide"></div>
         <p id="startStatus" class="start-status">MML을 준비하고 있습니다.</p>
 
         <div class="screen-actions primary-actions">
           <button id="startBtn" class="action-button primary" type="button" disabled>게임 시작</button>
           <button id="openFileBtn" class="action-button" type="button">파일 열기</button>
+          <button id="recentBtn" class="action-button" type="button">최근 곡</button>
           <button id="startInfoBtn" class="action-button" type="button">연주 정보</button>
           <button id="helpBtn" class="action-button" type="button">게임 방법</button>
         </div>
@@ -176,7 +182,12 @@
           <div><span>MAX COMBO</span><strong id="resultCombo">0</strong></div>
           <div><span>정확도</span><strong id="resultAccuracy">0.00%</strong></div>
         </div>
+        <p id="resultRecord" class="result-record"></p>
         <p id="resultMessage" class="result-message"></p>
+        <div id="resultOffset" class="result-offset" hidden>
+          <span id="resultOffsetText"></span>
+          <button id="applyOffsetSuggestionBtn" class="action-button compact" type="button">오프셋에 반영</button>
+        </div>
         <div class="screen-actions primary-actions">
           <button id="retryBtn" class="action-button primary" type="button">다시 도전</button>
           <button id="resultInfoBtn" class="action-button" type="button">연주 정보</button>
@@ -274,6 +285,55 @@
     </form>
   </dialog>
 
+  <dialog id="recentDialog" class="modal-dialog recent-dialog" aria-labelledby="recentDialogTitle">
+    <div class="dialog-header">
+      <div>
+        <p class="eyebrow">RECENT</p>
+        <h2 id="recentDialogTitle">최근 곡</h2>
+      </div>
+      <button class="dialog-close" type="button" data-close-dialog="recentDialog" aria-label="닫기">×</button>
+    </div>
+    <div class="dialog-body">
+      <p class="dialog-hint">최근에 연 곡 8개를 이 브라우저에 저장합니다. 누르면 그 곡과 악기 · 노트 채널 설정을 다시 엽니다.</p>
+      <ul id="recentList" class="recent-list"></ul>
+    </div>
+    <div class="dialog-footer">
+      <button id="clearRecentBtn" class="action-button subtle" type="button">목록 지우기</button>
+      <span class="footer-spacer"></span>
+      <button class="action-button primary" type="button" data-close-dialog="recentDialog">닫기</button>
+    </div>
+  </dialog>
+
+  <dialog id="settingsDialog" class="modal-dialog settings-dialog" aria-labelledby="settingsDialogTitle">
+    <div class="dialog-header">
+      <div>
+        <p class="eyebrow">SETTINGS</p>
+        <h2 id="settingsDialogTitle">설정</h2>
+      </div>
+      <button class="dialog-close" type="button" data-close-dialog="settingsDialog" aria-label="닫기">×</button>
+    </div>
+    <div class="dialog-body">
+      <section class="settings-section">
+        <h3>키 배치</h3>
+        <p class="dialog-hint">레인 버튼을 누른 뒤 쓸 키를 누르세요. 같은 키 구성 안에서 이미 쓰는 키를 고르면 두 레인의 키를 서로 바꿉니다. <kbd>Esc</kbd>는 일시정지 키라 고를 수 없습니다.</p>
+        <div id="keyBindingRows" class="key-binding-rows"></div>
+        <p id="keyBindingStatus" class="dialog-status" role="status"></p>
+      </section>
+      <section class="settings-section">
+        <h3>놓친 노트 소리</h3>
+        <label class="settings-toggle">
+          <input id="muteMissToggle" type="checkbox" checked>
+          <span>놓친(Miss) 노트의 소리를 바로 줄입니다. 장노트를 일찍 떼도 소리가 끊깁니다.</span>
+        </label>
+      </section>
+    </div>
+    <div class="dialog-footer">
+      <button id="resetKeysBtn" class="action-button subtle" type="button">기본 키로</button>
+      <span class="footer-spacer"></span>
+      <button class="action-button primary" type="button" data-close-dialog="settingsDialog">닫기</button>
+    </div>
+  </dialog>
+
   <dialog id="helpDialog" class="modal-dialog help-dialog" aria-labelledby="helpDialogTitle">
     <div class="dialog-header">
       <div>
@@ -285,7 +345,7 @@
     <div class="dialog-body help-content">
       <section>
         <h3>조작</h3>
-        <p>4키는 <kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd>, 5키는 <kbd>D</kbd><kbd>F</kbd><kbd>SPACE</kbd><kbd>J</kbd><kbd>K</kbd>, 6키는 <kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd>을 사용합니다. 화면의 레인을 직접 눌러도 됩니다.</p>
+        <p>기본 키는 4키 <kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd>, 5키 <kbd>D</kbd><kbd>F</kbd><kbd>SPACE</kbd><kbd>J</kbd><kbd>K</kbd>, 6키 <kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd>이고, 오른쪽 위 <strong>⚙ 설정</strong>에서 바꿀 수 있습니다. 화면의 레인을 직접 눌러도 됩니다.</p>
       </section>
       <section>
         <h3>난이도와 키 설정</h3>
@@ -307,7 +367,11 @@
       </section>
       <section>
         <h3>노트 오프셋</h3>
-        <p>기기나 브라우저 환경 때문에 소리와 입력 시점이 어긋날 때 사용합니다. 노트가 소리보다 빠르면 <code>+</code>, 느리면 <code>-</code> 방향으로 맞추세요.</p>
+        <p>기기나 브라우저 환경 때문에 소리와 입력 시점이 어긋날 때 사용합니다. 노트가 소리보다 빠르면 <code>+</code>, 느리면 <code>-</code> 방향으로 맞추세요. 한 곡을 마치면 결과 화면이 평균 입력 시점을 보고 맞출 값을 알려 주며, <strong>오프셋에 반영</strong>으로 바로 적용할 수 있습니다.</p>
+      </section>
+      <section>
+        <h3>기록</h3>
+        <p>곡 · 키 수 · 난이도마다 최고 점수와 랭크를 이 브라우저에 저장해 시작 화면에 보여 줍니다. 노트 채널 설정을 바꾸면 다른 차트로 따로 기록합니다. 최근에 연 곡은 <strong>최근 곡</strong>에서 다시 열 수 있습니다.</p>
       </section>
       <section>
         <h3>기타</h3>
@@ -374,8 +438,8 @@
   <script src="../plugins/common/soundbank-stack.js?v=20261127-13"></script>
   <script src="../assets/default_sf3.js?v=20261120-env9"></script>
   <script src="../plugins/common/site-navigation.js?v=20261220-kit1"></script>
-  <script src="js/runtime.js?v=6.2.0&amp;rev=20261220-beats2"></script>
-  <script src="js/source-loader.js?v=6.2.0&amp;rev=20261220-beats2"></script>
-  <script src="js/game.js?v=6.2.0&amp;rev=20261220-beats2"></script>
+  <script src="js/runtime.js?v=6.3.0&amp;rev=20261220-beats3"></script>
+  <script src="js/source-loader.js?v=6.3.0&amp;rev=20261220-beats3"></script>
+  <script src="js/game.js?v=6.3.0&amp;rev=20261220-beats3"></script>
 </body>
 </html>
