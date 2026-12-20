@@ -481,6 +481,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
   const playLayout = menuCard?.querySelector(".play-layout");
   const retained = {
     copy: $("copyBtn"),
+    rhythm: $("rhythmGameBtn"),
     audio: $("audioSaveBtn"),
     midi: $("midiSaveBtn"),
     save: $("saveBtn"),
@@ -2671,8 +2672,9 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     const mobibeatLabel = mobibeat?.querySelector("span:last-child");
     if (mobibeatLabel) mobibeatLabel.textContent = t("mobibeat");
     if (mobibeat) {
-      mobibeat.title = t("mobibeat");
-      mobibeat.setAttribute("aria-label", t("mobibeat"));
+      const mobibeatTitle = localeText("game.open_mobibeat", [], t("mobibeat"));
+      mobibeat.title = mobibeatTitle;
+      mobibeat.setAttribute("aria-label", mobibeatTitle);
     }
   }
 
@@ -5604,6 +5606,19 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     } else {
       for (const item of menuItems) { item.className = "copy-button wb4-copy-button wb9-save-copy-button"; actions.append(item); }
     }
+    // 모비비츠: 지금 MML을 새 창의 리듬게임으로 연다(병렬 악보는 악보 A).
+    const rhythmButton = retained.rhythm;
+    if (rhythmButton) {
+      rhythmButton.className = "copy-button wb4-copy-button wb9-rhythm-copy-button";
+      rhythmButton.removeAttribute("aria-controls");
+      rhythmButton.removeAttribute("aria-haspopup");
+      rhythmButton.removeAttribute("data-i18n-title");
+      const label = el("span", "", { text: appText("game.mobibeat", "모비비츠") });
+      rhythmButton.replaceChildren(label);
+      rhythmButton.title = appText("game.open_mobibeat", "현재 MML로 모비비츠 리듬게임 열기");
+      rhythmButton.setAttribute("aria-label", rhythmButton.title);
+      actions.append(rhythmButton);
+    }
     if (copyButton) {
       copyButton.removeAttribute("data-i18n");
       // 병렬 악보면 이 버튼(전체 복사)은 악보 A를 복사한다.
@@ -6821,7 +6836,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       if (await runPlayerUiBeforeAction("save")) void saveMidiFile();
     });
     rhythmGameBtn?.addEventListener("click", () => {
-      openRhythmGameLayer();
+      openMobiBeatsWindow();
     });
     rhythmGameClose?.addEventListener("click", closeRhythmGameLayer);
     rhythmGameFrame?.addEventListener("load", handleRhythmGameFrameLoad);
@@ -7696,6 +7711,27 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       payload: rhythmGamePendingPayload
     }, MOBIBEATS_TARGET_ORIGIN);
     startRhythmGameLoadTimer("payload_timeout");
+  }
+
+  // 모비비츠를 새 창으로 열고 지금 MML과 채널 악기를 넘긴다(plugins/common/mobibeats-link.js).
+  function openMobiBeatsWindow() {
+    let payload;
+    try {
+      payload = buildRhythmGamePayload();
+    } catch (err) {
+      showToast([i18nText("game.open_fail"), shortError(err)].filter(Boolean).join(": "), "error");
+      return;
+    }
+    const fallbackTitle = i18nText("mml.title");
+    const win = window.MobibardBeatsLink?.open({
+      title: payload.title === fallbackTitle ? "" : payload.title,
+      mml: payload.mml,
+      instruments: payload.instruments,
+      sourceLabel: "MML"
+    });
+    if (!win) { showToast(i18nText("ui.popup_blocked"), "error"); return; }
+    stopPlayback(true);
+    stopMidiPreview();
   }
 
   function openRhythmGameLayer() {

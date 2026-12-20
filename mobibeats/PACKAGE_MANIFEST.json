@@ -1,10 +1,10 @@
 {
   "name": "MobiBeats",
   "display_name": "모비비츠",
-  "version": "6.3.0",
+  "version": "6.4.0",
   "type": "repository-integrated-static-webpage",
   "deployment_root": "repository-root",
-  "updated_utc": "2026-12-20T15:04:38Z",
+  "updated_utc": "2026-12-20T15:48:10Z",
   "entry": "index.html",
   "files": [
     {
@@ -14,36 +14,46 @@
     },
     {
       "path": "README.md",
-      "size": 7687,
-      "sha256": "9976edf1911352272de0b74cb93d42da998393426cbd6ce420962c65405e75cb"
+      "size": 8643,
+      "sha256": "775143795d35373ef9f032a78ece82e71f33ba35738449f35937f06d21a0b4e1"
     },
     {
       "path": "index.html",
-      "size": 28484,
-      "sha256": "51c37abc5f449f4ca4825444ca6949118e49c7cffc8b516d57d1e71415246fa8"
+      "size": 29151,
+      "sha256": "66cc24827e323e7a5e2b925a8141c07e9bdc2f32e5bd7eb95bbab71a202e53f2"
     },
     {
       "path": "js/game.js",
-      "size": 137759,
-      "sha256": "a9308f1afeca196e2ee4566f593ff6dd3cbd224bf20c37e0f665d244efe7643d"
+      "size": 141330,
+      "sha256": "e27975f8269ab8228ecac5689db0bbebf9ccc5062666d5e3286ef5fe21ad4227"
+    },
+    {
+      "path": "js/i18n.js",
+      "size": 47061,
+      "sha256": "364574f6ba107d25ecce69073dd6610e6314234b7ebedb3f9c9a1cd882c6c07d"
     },
     {
       "path": "js/runtime.js",
       "size": 1949,
-      "sha256": "59cccfea7e2b5a12263ee722b82d281e7e93e20779f366b6d505485372e6a4d7"
+      "sha256": "70bf96aeb1b0a050f5bc9487314d6a806dbbbf25933f5b290f637375f53de32e"
     },
     {
       "path": "js/source-loader.js",
-      "size": 20816,
-      "sha256": "398ee48cd7ccc0aefe1dea8fbd77aad34725e027552a557a14b91be8590d8874"
+      "size": 21394,
+      "sha256": "b6d82cb04a55a5942d6075c466d58a82ae9a48e00c4371ce6522551ada0efc7b"
     },
     {
       "path": "styles.css",
-      "size": 36917,
-      "sha256": "e8dcf90a077271da95ca54a40b5ffdd1286a7f144a161f42cca45a813b9abea9"
+      "size": 37244,
+      "sha256": "123d5c6351c36feae33cbcd440860444df4afd3b5a041da2decb941a56280bd2"
     }
   ],
   "shared_dependencies": [
+    {
+      "path": "../THIRD-PARTY-NOTICES.md",
+      "size": 9582,
+      "sha256": "07c28040fd2c52d759d4cb81a868002accfb91f956bfccc2da89fe5339ad102c"
+    },
     {
       "path": "../assets/default_sf3.js",
       "size": 2879710,
@@ -313,11 +323,6 @@
       "path": "../plugins/formats/xsf/xsf-container.js",
       "size": 6624,
       "sha256": "de1c69c5fc87a39051fdf1b8ed5c0c9dfc8063bd2373508cf1c940ada69d7703"
-    },
-    {
-      "path": "../THIRD-PARTY-NOTICES.md",
-      "size": 9582,
-      "sha256": "07c28040fd2c52d759d4cb81a868002accfb91f956bfccc2da89fe5339ad102c"
     }
   ]
 }

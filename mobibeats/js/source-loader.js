@@ -63,6 +63,9 @@
       return fallback;
     }
     const text = String(value).trim();
+    // 사용자 사운드폰트(GM 번호)를 쓰는 채널: "gm:뱅크:프로그램"
+    const gm = /^gm:(\d{1,5}):(\d{1,3})$/i.exec(text);
+    if (gm) return Number(gm[1]) === 128 ? "drum" : (instrumentMap()?.resolveProgram?.(Number(gm[2]))?.id || fallback);
     const alias = INSTRUMENT_ALIASES[text] || text;
     if (targetById(alias)) return alias;
     const match = /^(\d{1,5}):(\d{1,3})$/.exec(text) || (/^\d{1,3}$/.test(text) ? [text, "0", text] : null);
@@ -78,14 +81,21 @@
     return instrumentMap()?.resolveProgram?.(preset)?.id || fallback;
   }
 
+  // 화면 언어에 맞춘 악기 이름(i18n.js). 없으면 한국어.
+  function localName(id) {
+    const ko = INSTRUMENT_NAMES[id] || targetById(id)?.name || id;
+    return window.MobiBeatsI18n?.instrument ? window.MobiBeatsI18n.instrument(id, ko) : ko;
+  }
+
   function instrumentLabel(id) {
-    const key = normalizeInstrumentId(id);
-    return INSTRUMENT_NAMES[key] || targetById(key)?.name || key;
+    return localName(normalizeInstrumentId(id));
   }
 
   function instrumentOptions() {
-    return instrumentTargets().map((target) => ({ id: target.id, label: INSTRUMENT_NAMES[target.id] || target.name, preset: target.preset }));
+    return instrumentTargets().map((target) => ({ id: target.id, label: localName(target.id), preset: target.preset }));
   }
+
+  const tr = (text, values) => (window.MobiBeatsI18n?.t ? window.MobiBeatsI18n.t(text, values) : text);
 
   // ---- 텍스트 ----
 
@@ -218,7 +228,7 @@
       if (startTick > 0) value = ticksToRests(startTick) + value;
       return { ...candidate, value };
     }).filter((candidate) => hasNotes(candidate.value));
-    if (!candidates.length) throw new Error("MabiIcco 파일에서 MML을 찾지 못했습니다.");
+    if (!candidates.length) throw new Error(tr("MabiIcco 파일에서 MML을 찾지 못했습니다."));
     const chosen = candidates.slice(0, MAX_CHANNELS);
     let parts = chosen.map((candidate) => candidate.value);
     // 템포는 모든 채널에 공통이므로 가장 긴 채널 하나에만 넣는다.
@@ -316,7 +326,7 @@
       records.push({ value: code, name: threeMleChannelName(block) });
       if (records.length >= MAX_DETECTED_PARTS) break;
     }
-    if (!records.length) throw new Error("3MLE 파일에서 채널을 찾지 못했습니다.");
+    if (!records.length) throw new Error(tr("3MLE 파일에서 채널을 찾지 못했습니다."));
     const tempo = threeMleGlobalTempo(source);
     const chosen = records.slice(0, MAX_CHANNELS).map((record) => ({
       ...record,
@@ -335,7 +345,7 @@
 
   function readMmlText(text) {
     const block = findMmlBlock(text);
-    if (!block) throw new Error("파일에서 MML@ … ; 형식의 MML을 찾지 못했습니다.");
+    if (!block) throw new Error(tr("파일에서 MML@ … ; 형식의 MML을 찾지 못했습니다."));
     const parsed = window.MabiMml.parseMabinogiMml(block, { maxParts: 64 });
     const partCount = (parsed.parts || []).length;
     return {
@@ -397,14 +407,14 @@
   // 파일에 드럼이 있으면 보조 채널 끝자리를 북 · 심벌즈 채널로 쓴다(Player의 드럼 주자와 같은 규칙).
   function midiToSource(midiBytes, fileName = "MIDI") {
     const api = window.MabiMidi;
-    if (typeof api?.arrangeMidiToMml !== "function") throw new Error("MIDI 변환기를 불러오지 못했습니다.");
+    if (typeof api?.arrangeMidiToMml !== "function") throw new Error(tr("MIDI 변환기를 불러오지 못했습니다."));
     const drums = drumKindsOf(midiBytes, fileName);
     const rows = ["auto", "auto", "auto"];
     if (drums.metal) rows[2] = "cymbal";
     if (drums.drum) rows[drums.metal ? 1 : 2] = "bigdrum";
     const converted = api.arrangeMidiToMml(midiBytes, fileName, { channelCount: MAX_CHANNELS, mainCount: 3, rows, quantizeDivision: 64, trust: 0.5 });
     const mml = String(converted?.mml || "");
-    if (!mml || !/[cdefgabn]/i.test(mml.replace(/^MML@/i, ""))) throw new Error("MIDI에서 연주할 음표를 찾지 못했습니다.");
+    if (!mml || !/[cdefgabn]/i.test(mml.replace(/^MML@/i, ""))) throw new Error(tr("MIDI에서 연주할 음표를 찾지 못했습니다."));
     return {
       mml,
       instruments: (converted.instIds || []).slice(0, MAX_CHANNELS).map(normalizeInstrumentId),
@@ -450,7 +460,7 @@
   }
 
   async function readFile(file) {
-    if (!file) throw new Error("파일이 없습니다.");
+    if (!file) throw new Error(tr("파일이 없습니다."));
     const ext = fileExtension(file.name);
     const bytes = new Uint8Array(await file.arrayBuffer());
     let result = null;
@@ -467,7 +477,7 @@
       }
       if (!result) {
         const core = window.MabiMusicFormats;
-        if (!core?.convertBytes) throw new Error("공용 파일 변환기를 불러오지 못했습니다.");
+        if (!core?.convertBytes) throw new Error(tr("공용 파일 변환기를 불러오지 못했습니다."));
         const converted = await core.convertBytes(bytes, file.name || "music", file.type || "");
         result = midiToSource(converted.midiBytes, file.name || "MIDI");
         if (converted.format?.label && converted.format.id !== "midi") result.sourceLabel = converted.format.label;

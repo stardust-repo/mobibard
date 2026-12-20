@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const VERSION = "6.3.0";
+  const VERSION = "6.4.0";
 
   function requireApi(name, value, methods) {
     if (!value || methods.some(method => typeof value[method] !== "function")) {

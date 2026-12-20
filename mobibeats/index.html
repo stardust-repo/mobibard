@@ -21,11 +21,11 @@
 
   <link rel="icon" href="../assets/favicon.ico">
   <link rel="stylesheet" href="../plugins/common/site-navigation.css?v=20261220-kit1">
-  <link rel="stylesheet" href="styles.css?v=6.3.0&amp;rev=20261220-beats3">
+  <link rel="stylesheet" href="styles.css?v=6.4.0&amp;rev=20261220-link1">
 </head>
 <body>
   <img src="../assets/icons/mobibard-mark-64.png" alt="MobiBard" aria-hidden="true" class="mobibard-thumbnail-probe" width="64" height="64" fetchpriority="high" decoding="async" style="position:fixed;width:64px;height:64px;left:-10000px;top:0;pointer-events:none;" />
-<div class="mobibard-seo-text" style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0;"><p>모비비츠 MML 리듬게임: MML 또는 MIDI에서 4·5·6키 리듬 차트를 만들고 바로 플레이하는 MML 리듬게임입니다.</p></div>
+<div data-i18n-skip class="mobibard-seo-text" style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0;"><p>모비비츠 MML 리듬게임: MML 또는 MIDI에서 4·5·6키 리듬 차트를 만들고 바로 플레이하는 MML 리듬게임입니다.</p></div>
   <main id="app" class="app-shell" aria-label="모비비츠 리듬게임">
     <header id="topHud" class="top-hud">
       <div class="hud-group hud-left">
@@ -222,7 +222,7 @@
           <div class="section-heading">
             <div>
               <h3>채널별 악기</h3>
-              <p>채널마다 마비노기 악기를 고릅니다. <strong>노트</strong>를 끈 채널은 노트 없이 배경 연주만 합니다.</p>
+              <p data-i18n-html="instrumentHint">채널마다 마비노기 악기를 고릅니다. <strong>노트</strong>를 끈 채널은 노트 없이 배경 연주만 합니다.</p>
             </div>
             <div class="section-state-group">
               <span id="scoreChannelCount" class="state-pill channel-count-pill">MML 채널 0개</span>
@@ -275,7 +275,7 @@
           <button class="action-button compact" type="button" data-offset-value="0">초기화</button>
           <button class="action-button compact" type="button" data-offset-adjust="50">+50ms</button>
         </div>
-        <p class="offset-help">노트가 소리보다 빠르게 도착하면 <strong>+</strong>, 늦게 도착하면 <strong>-</strong> 방향으로 조절하세요. 음악 재생 시점은 바뀌지 않고 노트와 판정 시점만 이동합니다.</p>
+        <p class="offset-help" data-i18n-html="offsetHelp">노트가 소리보다 빠르게 도착하면 <strong>+</strong>, 늦게 도착하면 <strong>-</strong> 방향으로 조절하세요. 음악 재생 시점은 바뀌지 않고 노트와 판정 시점만 이동합니다.</p>
       </div>
       <div class="dialog-footer">
         <span class="footer-spacer"></span>
@@ -315,9 +315,16 @@
     <div class="dialog-body">
       <section class="settings-section">
         <h3>키 배치</h3>
-        <p class="dialog-hint">레인 버튼을 누른 뒤 쓸 키를 누르세요. 같은 키 구성 안에서 이미 쓰는 키를 고르면 두 레인의 키를 서로 바꿉니다. <kbd>Esc</kbd>는 일시정지 키라 고를 수 없습니다.</p>
+        <p class="dialog-hint" data-i18n-html="keyHint">레인 버튼을 누른 뒤 쓸 키를 누르세요. 같은 키 구성 안에서 이미 쓰는 키를 고르면 두 레인의 키를 서로 바꿉니다. <kbd>Esc</kbd>는 일시정지 키라 고를 수 없습니다.</p>
         <div id="keyBindingRows" class="key-binding-rows"></div>
         <p id="keyBindingStatus" class="dialog-status" role="status"></p>
+      </section>
+      <section class="settings-section">
+        <h3>언어</h3>
+        <label class="settings-language">
+          <select id="languageSelect" aria-label="언어"></select>
+          <span class="dialog-hint">언어를 바꾸면 페이지를 다시 엽니다.</span>
+        </label>
       </section>
       <section class="settings-section">
         <h3>놓친 노트 소리</h3>
@@ -345,15 +352,15 @@
     <div class="dialog-body help-content">
       <section>
         <h3>조작</h3>
-        <p>기본 키는 4키 <kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd>, 5키 <kbd>D</kbd><kbd>F</kbd><kbd>SPACE</kbd><kbd>J</kbd><kbd>K</kbd>, 6키 <kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd>이고, 오른쪽 위 <strong>⚙ 설정</strong>에서 바꿀 수 있습니다. 화면의 레인을 직접 눌러도 됩니다.</p>
+        <p data-i18n-html="helpControls">기본 키는 4키 <kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd>, 5키 <kbd>D</kbd><kbd>F</kbd><kbd>SPACE</kbd><kbd>J</kbd><kbd>K</kbd>, 6키 <kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd>이고, 오른쪽 위 <strong>⚙ 설정</strong>에서 바꿀 수 있습니다. 화면의 레인을 직접 눌러도 됩니다.</p>
       </section>
       <section>
         <h3>난이도와 키 설정</h3>
-        <p>HARD는 가능한 노트를 가장 많이 사용합니다. NORMAL은 1초에 입력 4번 정도, EASY는 2번 정도를 넘지 않도록 정박 · 긴 음 · 큰 소리 위주로 남기고 빽빽한 구간만 덜어 냅니다. 동시에 누르는 노트도 NORMAL은 2개, EASY는 1개까지입니다. 시작 화면에서 4·5·6키를 자유롭게 선택할 수 있고, 연주 정보에서 채널마다 <strong>노트</strong>를 꺼서 배경 연주로만 둘 수 있습니다.</p>
+        <p data-i18n-html="helpDifficulty">HARD는 가능한 노트를 가장 많이 사용합니다. NORMAL은 1초에 입력 4번 정도, EASY는 2번 정도를 넘지 않도록 정박 · 긴 음 · 큰 소리 위주로 남기고 빽빽한 구간만 덜어 냅니다. 동시에 누르는 노트도 NORMAL은 2개, EASY는 1개까지입니다. 시작 화면에서 4·5·6키를 자유롭게 선택할 수 있고, 연주 정보에서 채널마다 <strong>노트</strong>를 꺼서 배경 연주로만 둘 수 있습니다.</p>
       </section>
       <section>
         <h3>노트와 판정</h3>
-        <p>2박(<code>L2</code>) 이상인 음은 장노트입니다. 마비노기는 모든 음을 3초 뒤에 놓으므로 장노트도 소리가 나는 3초까지만 잡습니다. 북 · 심벌즈 채널은 모두 단노트이며, 북은 왼쪽 레인 · 심벌즈는 오른쪽 레인에 놓입니다. 장노트는 시작 지점에서 키를 누르고 끝까지 유지해야 합니다.</p>
+        <p data-i18n-html="helpNotes">2박(<code>L2</code>) 이상인 음은 장노트입니다. 마비노기는 모든 음을 3초 뒤에 놓으므로 장노트도 소리가 나는 3초까지만 잡습니다. 북 · 심벌즈 채널은 모두 단노트이며, 북은 왼쪽 레인 · 심벌즈는 오른쪽 레인에 놓입니다. 장노트는 시작 지점에서 키를 누르고 끝까지 유지해야 합니다.</p>
         <div class="judgement-guide">
           <span class="perfect">Perfect ±55ms</span>
           <span class="great">Great ±90ms</span>
@@ -363,19 +370,19 @@
       </section>
       <section>
         <h3>콤보와 점수</h3>
-        <p>Perfect와 Great만 콤보가 이어집니다. 모든 노트를 Perfect로 연주하면 100,000점이며, 단노트 판정 가중치는 Perfect 1.5, Great 1, Good 0.8이고, 장노트는 단노트의 2배 가중치로 계산됩니다.</p>
+        <p data-i18n-html="helpScore">Perfect와 Great만 콤보가 이어집니다. 모든 노트를 Perfect로 연주하면 100,000점이며, 단노트 판정 가중치는 Perfect 1.5, Great 1, Good 0.8이고, 장노트는 단노트의 2배 가중치로 계산됩니다.</p>
       </section>
       <section>
         <h3>노트 오프셋</h3>
-        <p>기기나 브라우저 환경 때문에 소리와 입력 시점이 어긋날 때 사용합니다. 노트가 소리보다 빠르면 <code>+</code>, 느리면 <code>-</code> 방향으로 맞추세요. 한 곡을 마치면 결과 화면이 평균 입력 시점을 보고 맞출 값을 알려 주며, <strong>오프셋에 반영</strong>으로 바로 적용할 수 있습니다.</p>
+        <p data-i18n-html="helpOffset">기기나 브라우저 환경 때문에 소리와 입력 시점이 어긋날 때 사용합니다. 노트가 소리보다 빠르면 <code>+</code>, 느리면 <code>-</code> 방향으로 맞추세요. 한 곡을 마치면 결과 화면이 평균 입력 시점을 보고 맞출 값을 알려 주며, <strong>오프셋에 반영</strong>으로 바로 적용할 수 있습니다.</p>
       </section>
       <section>
         <h3>기록</h3>
-        <p>곡 · 키 수 · 난이도마다 최고 점수와 랭크를 이 브라우저에 저장해 시작 화면에 보여 줍니다. 노트 채널 설정을 바꾸면 다른 차트로 따로 기록합니다. 최근에 연 곡은 <strong>최근 곡</strong>에서 다시 열 수 있습니다.</p>
+        <p data-i18n-html="helpRecords">곡 · 키 수 · 난이도마다 최고 점수와 랭크를 이 브라우저에 저장해 시작 화면에 보여 줍니다. 노트 채널 설정을 바꾸면 다른 차트로 따로 기록합니다. 최근에 연 곡은 <strong>최근 곡</strong>에서 다시 열 수 있습니다.</p>
       </section>
       <section>
         <h3>기타</h3>
-        <p><kbd>Esc</kbd>로 일시정지할 수 있습니다. 상단의 배속은 음악 속도가 아니라 노트가 다가오는 시간을 조절합니다.</p>
+        <p data-i18n-html="helpOther"><kbd>Esc</kbd>로 일시정지할 수 있습니다. 상단의 배속은 음악 속도가 아니라 노트가 다가오는 시간을 조절합니다.</p>
       </section>
     </div>
     <div class="dialog-footer">
@@ -438,8 +445,9 @@
   <script src="../plugins/common/soundbank-stack.js?v=20261127-13"></script>
   <script src="../assets/default_sf3.js?v=20261120-env9"></script>
   <script src="../plugins/common/site-navigation.js?v=20261220-kit1"></script>
-  <script src="js/runtime.js?v=6.3.0&amp;rev=20261220-beats3"></script>
-  <script src="js/source-loader.js?v=6.3.0&amp;rev=20261220-beats3"></script>
-  <script src="js/game.js?v=6.3.0&amp;rev=20261220-beats3"></script>
+  <script src="js/runtime.js?v=6.4.0&amp;rev=20261220-link1"></script>
+  <script src="js/i18n.js?v=6.4.0&amp;rev=20261221-link2"></script>
+  <script src="js/source-loader.js?v=6.4.0&amp;rev=20261220-link1"></script>
+  <script src="js/game.js?v=6.4.0&amp;rev=20261220-link1"></script>
 </body>
 </html>

@@ -91,7 +91,8 @@
       mobibeatsReady: "준비되었습니다.", mobibeatsWaitReady: "모비비츠의 준비 신호를 기다리고 있습니다.",
       mobibeatsSending: "현재 MML을 전달하는 중입니다.", mobibeatsLoadFail: "모비비츠를 불러오지 못했습니다.",
       mobibeatsSendFail: "모비비츠에 MML을 전달하지 못했습니다.", mobibeatsReturn: "생성기로 돌아가기",
-      theater: "모비시어터", theaterTitle: "모비시어터에서 열기", popupBlocked: "새 창이 차단되었습니다. 팝업을 허용해 주세요."
+      theater: "모비시어터", theaterTitle: "모비시어터에서 열기", popupBlocked: "새 창이 차단되었습니다. 팝업을 허용해 주세요.",
+      mobibeatsTitle: "모비비츠에서 리듬게임으로 플레이"
     },
     en: {
       recommended: "Recommended", mobibeats: "MobiBeats", account: "Account", guest: "Guest",
@@ -109,11 +110,12 @@
       mobibeatsReady: "Ready.", mobibeatsWaitReady: "Waiting for MobiBeats to become ready.",
       mobibeatsSending: "Sending the current MML.", mobibeatsLoadFail: "Could not load MobiBeats.",
       mobibeatsSendFail: "Could not send MML to MobiBeats.", mobibeatsReturn: "Return to generator",
-      theater: "MobiTheater", theaterTitle: "Open in MobiTheater", popupBlocked: "The new window was blocked. Please allow pop-ups."
+      theater: "MobiTheater", theaterTitle: "Open in MobiTheater", popupBlocked: "The new window was blocked. Please allow pop-ups.",
+      mobibeatsTitle: "Play as a rhythm game in MobiBeats"
     },
-    ja: { theater: "モビシアター", theaterTitle: "モビシアターで開く", popupBlocked: "新しいウィンドウがブロックされました。ポップアップを許可してください。" },
-    "zh-CN": { theater: "MobiTheater", theaterTitle: "在 MobiTheater 中打开", popupBlocked: "新窗口被拦截，请允许弹出窗口。" },
-    "zh-TW": { theater: "MobiTheater", theaterTitle: "在 MobiTheater 中開啟", popupBlocked: "新視窗被封鎖，請允許彈出視窗。" }
+    ja: { theater: "モビシアター", theaterTitle: "モビシアターで開く", popupBlocked: "新しいウィンドウがブロックされました。ポップアップを許可してください。", mobibeats: "モビビーツ", mobibeatsTitle: "モビビーツでリズムゲームとしてプレイ" },
+    "zh-CN": { theater: "MobiTheater", theaterTitle: "在 MobiTheater 中打开", popupBlocked: "新窗口被拦截，请允许弹出窗口。", mobibeats: "MobiBeats", mobibeatsTitle: "在 MobiBeats 中作为节奏游戏游玩" },
+    "zh-TW": { theater: "MobiTheater", theaterTitle: "在 MobiTheater 中開啟", popupBlocked: "新視窗被封鎖，請允許彈出視窗。", mobibeats: "MobiBeats", mobibeatsTitle: "在 MobiBeats 中以節奏遊戲遊玩" }
   };
 
   let currentLanguage = "en";
@@ -162,8 +164,8 @@
     const language = encodeURIComponent(currentLanguage);
     if (els.mobibeatsLink) {
       els.mobibeatsLink.textContent = tx("mobibeats");
-      els.mobibeatsLink.setAttribute("aria-label", tx("mobibeats"));
-      els.mobibeatsLink.title = tx("mobibeats");
+      els.mobibeatsLink.setAttribute("aria-label", tx("mobibeatsTitle"));
+      els.mobibeatsLink.title = tx("mobibeatsTitle");
     }
     if (els.rhythmGameLayerTitle) els.rhythmGameLayerTitle.textContent = tx("mobibeats");
     if (els.rhythmGameClose) els.rhythmGameClose.textContent = tx("mobibeatsReturn");
@@ -210,6 +212,7 @@
     if (els.audioSaveButton) els.audioSaveButton.disabled = !hasMml;
     if (els.localSaveButton) els.localSaveButton.disabled = !hasMml;
     if (els.theaterButton) els.theaterButton.disabled = !hasMml;
+    if (els.mobibeatsLink) els.mobibeatsLink.disabled = !hasMml;
     if (els.googleSaveButton) els.googleSaveButton.disabled = !hasMml;
     if (els.midiSaveButton) els.midiSaveButton.disabled = !hasMml;
     saveMenu?.sync();
@@ -638,6 +641,20 @@
     if (!win) showToast(tx("popupBlocked"), "error");
   }
 
+  // 지금 MML과 채널별 악기(기본 음원 프리셋 0~14)를 모비비츠 새 창으로 넘긴다.
+  function openMobiBeats() {
+    let payload;
+    try {
+      payload = buildRhythmGamePayload();
+    } catch (error) {
+      showToast(shortError(error), "error");
+      return;
+    }
+    bridge()?.stopPlayback?.();
+    const win = window.MobibardBeatsLink?.open(payload);
+    if (!win) showToast(tx("popupBlocked"), "error");
+  }
+
   function buildRhythmGamePayload() {
     const mml = String(bridge()?.getCurrentMml?.() || "").trim();
     if (!mml) throw new Error(tx("noMml"));
@@ -646,10 +663,12 @@
       const parsed = window.MabiMml?.parseMabinogiMml?.(mml, { maxParts: 6, padToParts: 6 });
       channelCount = (parsed?.parts || []).filter(part => (part?.notes || []).some(note => Number(note?.volume ?? 8) > 0)).length;
     } catch (_) {}
+    const title = rhythmGameTitle();
     return {
-      title: rhythmGameTitle(),
+      title: title === tx("mobibeats") ? "" : title,
       mml,
-      instruments: Array(6).fill("0:0"),
+      instruments: bridge()?.getPartPresets?.() || Array(6).fill(0),
+      sourceLabel: "MML",
       channelCount
     };
   }
@@ -810,7 +829,7 @@
   els.theaterButton?.addEventListener("click", openTheater);
   els.midiSaveButton?.addEventListener("click", () => void saveMidi());
   els.googleSaveButton?.addEventListener("click", () => void saveGoogle());
-  els.mobibeatsLink?.addEventListener("click", openRhythmGameLayer);
+  els.mobibeatsLink?.addEventListener("click", openMobiBeats);
   els.rhythmGameClose?.addEventListener("click", closeRhythmGameLayer);
   els.rhythmGameFrame?.addEventListener("load", handleRhythmGameFrameLoad);
   window.addEventListener("message", handleRhythmGameMessage);

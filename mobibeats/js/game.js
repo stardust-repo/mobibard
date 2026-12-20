@@ -18,8 +18,12 @@
     schedulePreparedNotes,
   } = window.MobiBeatsPlugins;
   const Source = window.MobiBeatsSource;
+  // 다국어(js/i18n.js): T("한국어 {0}", [값]) · N(숫자)
+  const I18N = window.MobiBeatsI18n || { t: (text) => text, number: (value) => Number(value || 0).toLocaleString(I18N.locale), locale: "ko-KR", apply() {}, lang: "ko" };
+  const T = (text, values) => I18N.t(text, values);
+  const N = (value) => I18N.number(value);
 
-  const APP_VERSION = "6.3.0";
+  const APP_VERSION = "6.4.0";
   const PART_LABELS = ["멜로디", "화음1", "화음2", "화음3", "화음4", "화음5"];
   const KEY_CONFIGS = {
     4: [
@@ -95,7 +99,7 @@
   const OFFSET_STORAGE_KEY = "mml-rhythm-stage-note-offset-v1";
   const MESSAGE_LOAD_TYPES = new Set(["LOAD_RHYTHM_SCORE", "MML_RHYTHM_LOAD", "MML_RHYTHM_SCORE", "MML_RHYTHM_OPEN"]);
   const SAMPLE_SCORE = Object.freeze({
-    title: "별빛 산책",
+    title: T("별빛 산책"),
     mml: "MML@t144v12o5l8cdefgab>c4<bagfedc4e8g8>c8<g8e4d4c2,t144v9o4l4c2g2a2f2c2g2c1,t144v8o3l4e2d2c2a2g2e2c1,t144v10o2l4c2c2f2g2c2g2c1;",
     instruments: ["flute", "violin", "harp", "lute", "piano", "piano"]
   });
@@ -289,6 +293,8 @@
   };
 
   function init() {
+    I18N.apply(document.body);
+    renderLanguageSelect();
     if (state.embedded) document.documentElement.classList.add("embedded");
     state.keyBindings = readKeyBindings();
     state.keyConfig = keyConfigFor(state.keyCount);
@@ -315,6 +321,57 @@
     state.soundFontPromise = loadSoundFont();
     state.animationFrame = requestAnimationFrame(frameLoop);
     announceReady();
+    readHandoff();
+  }
+
+  // ---- 다른 제품에서 넘겨받기(plugins/common/mobibeats-link.js) ----
+  // 주소의 #handoff=id 로 같은 출처 localStorage 를 먼저 읽고, 없으면 연 창에 준비 신호를 보내 postMessage 로 받는다.
+  const HANDOFF_KEY = "mobibard.mobibeats.handoff";
+  const HANDOFF_MAX_AGE_MS = 10 * 60 * 1000;
+
+  function readHandoff() {
+    const match = /(?:^|[#&])handoff=([a-z0-9]+)/i.exec(location.hash || "");
+    if (!match) return;
+    const id = match[1];
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (_) {}
+    let stored = null;
+    try { stored = JSON.parse(localStorage.getItem(HANDOFF_KEY) || "null"); } catch (_) {}
+    if (stored && stored.id === id && Date.now() - Number(stored.at || 0) < HANDOFF_MAX_AGE_MS) {
+      try { localStorage.removeItem(HANDOFF_KEY); } catch (_) {}
+      applyHandoff(stored.payload);
+      return;
+    }
+    const opener = window.opener;
+    if (!opener) return;
+    const onMessage = (event) => {
+      const data = event.data;
+      if (!data || data.type !== "mobibeats:song" || data.id !== id || event.source !== opener) return;
+      if (location.origin !== "null" && event.origin !== location.origin) return;
+      window.removeEventListener("message", onMessage);
+      applyHandoff(data.payload);
+    };
+    window.addEventListener("message", onMessage);
+    setTimeout(() => window.removeEventListener("message", onMessage), 60000);
+    try { opener.postMessage({ type: "mobibeats:ready", id }, location.origin === "null" ? "*" : location.origin); } catch (_) {}
+  }
+
+  function applyHandoff(payload) {
+    if (!payload || typeof payload !== "object") return;
+    try {
+      const info = applyScoreData({
+        title: payload.title,
+        mml: payload.mml,
+        instruments: Array.isArray(payload.instruments) ? payload.instruments : undefined,
+        chartParts: payload.chartParts,
+        sourceLabel: payload.sourceLabel,
+        keyCount: state.keyCount,
+        difficulty: state.difficulty,
+        noteOffsetMs: state.noteOffsetMs
+      }, { persist: true, source: "handoff" });
+      showToast(T("{0} · {1}채널 · 노트 {2}개", [state.title, info.channelCount, N(info.noteCount)]));
+    } catch (err) {
+      showToast(T("곡을 받지 못했습니다: {0}", [shortError(err)]));
+    }
   }
 
   function bindEvents() {
@@ -354,7 +411,7 @@
     dom.clearRecentBtn?.addEventListener("click", () => {
       writeRecent([]);
       renderRecentList();
-      showToast("최근 곡 목록을 지웠습니다.");
+      showToast(T("최근 곡 목록을 지웠습니다."));
     });
     dom.resetKeysBtn?.addEventListener("click", resetKeyBindings);
     dom.muteMissToggle?.addEventListener("change", () => {
@@ -420,7 +477,7 @@
     const score = buildMmlScore(normalized);
     const { parsed, schedule, activeParts } = score;
 
-    if (!activeParts.length) throw new Error("소리 나는 음표가 있는 연주 채널이 없습니다.");
+    if (!activeParts.length) throw new Error(T("소리 나는 음표가 있는 연주 채널이 없습니다."));
     const suggestedKeyCount = activeParts.length >= 5 ? 6 : 4;
     const keyCount = normalizeKeyCount(normalized.keyCount, suggestedKeyCount);
     const difficulty = normalizeDifficulty(normalized.difficulty, "normal");
@@ -431,10 +488,10 @@
       chartParts,
       partKinds: instruments.map((id) => PERCUSSION_KINDS[id] || null)
     });
-    if (!chart.notes.length) throw new Error("게임에 사용할 수 있는 노트를 만들지 못했습니다.");
+    if (!chart.notes.length) throw new Error(T("게임에 사용할 수 있는 노트를 만들지 못했습니다."));
 
     stopGameAudio();
-    state.title = score.title || normalized.title || "제목 없는 곡";
+    state.title = score.title || normalized.title || T("제목 없는 곡");
     state.sourceType = normalized.sourceType;
     state.sourceLabel = normalized.sourceLabel || (normalized.sourceType === "midi" ? "MIDI" : "MML");
     state.sourceConverted = normalized.sourceType === "midi" || normalized.converted;
@@ -467,7 +524,7 @@
 
     // MIDI 등은 변환한 MML만 저장한다(원본 파일 바이트는 저장하지 않는다).
     if (options.persist !== false) saveScore();
-    if (["file", "dialog", "message", "api", "recent"].includes(options.source)) addRecentSong();
+    if (["file", "dialog", "message", "api", "recent", "handoff"].includes(options.source)) addRecentSong();
 
     if (options.source === "message") {
       postToParent("MML_RHYTHM_LOADED", {
@@ -529,7 +586,7 @@
 
     const sourceType = midiBytes?.length ? "midi" : "mml";
     if (sourceType === "mml") {
-      if (!mml) throw new Error("MML이 비어 있습니다.");
+      if (!mml) throw new Error(T("MML이 비어 있습니다."));
       if (!/^\s*MML\s*@/i.test(mml)) mml = `MML@${mml.replace(/;\s*$/, "")};`;
       if (!/;\s*$/.test(mml)) mml += ";";
     }
@@ -539,7 +596,7 @@
       sourceLabel: typeof source.sourceLabel === "string" ? source.sourceLabel.slice(0, 40) : "",
       converted: source.converted === true,
       chartParts: Array.isArray(source.chartParts) ? source.chartParts : null,
-      title: String(source.title || source.name || "제목 없는 곡").trim().slice(0, 80),
+      title: String(source.title || source.name || T("제목 없는 곡")).trim().slice(0, 80),
       titleWasExplicit,
       mml,
       midiBytes,
@@ -564,9 +621,9 @@
       if (!text) return null;
       const payload = text.includes(",") && /^data:/i.test(text) ? text.slice(text.indexOf(",") + 1) : text;
       try { return base64ToUint8Array(payload); }
-      catch (_) { throw new Error("MIDI Base64 데이터가 올바르지 않습니다."); }
+      catch (_) { throw new Error(T("MIDI Base64 데이터가 올바르지 않습니다.")); }
     }
-    throw new Error("지원하지 않는 MIDI 데이터 형식입니다.");
+    throw new Error(T("지원하지 않는 MIDI 데이터 형식입니다."));
   }
 
   function normalizeKeyCount(value, fallback = 4) {
@@ -605,7 +662,7 @@
       state.difficulty,
       currentChartOptions()
     );
-    if (!chart.notes.length) throw new Error("선택한 설정으로 게임 노트를 만들지 못했습니다.");
+    if (!chart.notes.length) throw new Error(T("선택한 설정으로 게임 노트를 만들지 못했습니다."));
     stopGameAudio();
     applyChartResult(chart);
     state.keyConfig = keyConfigFor(state.keyCount);
@@ -648,7 +705,7 @@
     const chartParts = normalizeChartParts(options.chartParts);
     const partKinds = Array.isArray(options.partKinds) ? options.partKinds : [];
     activeParts = activeParts.filter((part) => chartParts[part]);
-    if (!activeParts.length) throw new Error("노트로 칠 채널을 하나 이상 골라 주세요.");
+    if (!activeParts.length) throw new Error(T("노트로 칠 채널을 하나 이상 골라 주세요."));
     const audible = (scheduleNotes || [])
       .filter((note) => note && note.volume > 0 && note.durationSec > 0.015 && chartParts[note.part])
       .map((note, index) => ({ ...note, sourceId: index, perc: partKinds[note.part] || null }));
@@ -1035,22 +1092,22 @@
   }
 
   async function loadSoundFont() {
-    setAudioStatus("공용 기본 음원을 불러오는 중…", "loading", false);
-    dom.soundBankState.textContent = "음원 로딩 중";
+    setAudioStatus(T("공용 기본 음원을 불러오는 중…"), "loading", false);
+    dom.soundBankState.textContent = T("음원 로딩 중");
     dom.soundBankState.className = "state-pill";
     try {
       state.soundFont = await loadDefaultSoundBank({
         clearBase64: true,
         onProgress(progress) {
           const percent = Math.min(99, Math.max(0, Math.round((Number(progress) || 0) * 100)));
-          dom.soundBankState.textContent = `음원 로딩 ${percent}%`;
+          dom.soundBankState.textContent = T("음원 로딩 {0}%", [percent]);
         }
       });
       state.audioMode = "soundbank";
       state.soundFontError = null;
-      dom.soundBankState.textContent = "공용 기본 음원 준비됨";
+      dom.soundBankState.textContent = T("공용 기본 음원 준비됨");
       dom.soundBankState.className = "state-pill ready";
-      setAudioStatus("공용 기본 음원 준비 완료", "ready", true);
+      setAudioStatus(T("공용 기본 음원 준비 완료"), "ready", true);
       renderInstrumentRows(dom.scoreDialog.open ? (readInstrumentRowsValues() || state.dialogDraftInstruments || state.instruments) : state.instruments);
       updateChartInfoUi();
       return state.soundFont;
@@ -1058,9 +1115,9 @@
       state.soundFont = null;
       state.audioMode = "synth";
       state.soundFontError = err;
-      dom.soundBankState.textContent = "간이 음원 사용";
+      dom.soundBankState.textContent = T("간이 음원 사용");
       dom.soundBankState.className = "state-pill error";
-      setAudioStatus("공용 기본 음원을 읽지 못해 간이 음원으로 재생합니다.", "error", false);
+      setAudioStatus(T("공용 기본 음원을 읽지 못해 간이 음원으로 재생합니다."), "error", false);
       renderInstrumentRows(dom.scoreDialog.open ? (readInstrumentRowsValues() || state.dialogDraftInstruments || state.instruments) : state.instruments);
       updateChartInfoUi();
       return null;
@@ -1070,7 +1127,7 @@
   async function ensureAudioContext() {
     if (!state.audioCtx) {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) throw new Error("이 브라우저는 Web Audio를 지원하지 않습니다.");
+      if (!AudioContextClass) throw new Error(T("이 브라우저는 Web Audio를 지원하지 않습니다."));
       state.audioCtx = new AudioContextClass({ latencyHint: "interactive" });
       state.masterGain = state.audioCtx.createGain();
       state.masterGain.connect(state.audioCtx.destination);
@@ -1135,7 +1192,7 @@
     if (state.pendingStart || !state.chartNotes.length || !state.schedule) return;
     state.pendingStart = true;
     dom.startBtn.disabled = true;
-    dom.startBtn.textContent = "준비 중…";
+    dom.startBtn.textContent = T("준비 중…");
     try {
       await ensureAudioContext();
       if (state.soundFontPromise) await state.soundFontPromise;
@@ -1155,13 +1212,13 @@
       updateAllUi();
       dom.canvas.focus?.();
     } catch (err) {
-      showToast(`게임 시작 실패: ${shortError(err)}`);
+      showToast(T("게임 시작 실패: {0}", [shortError(err)]));
       state.status = "ready";
       showOverlay(dom.startOverlay);
     } finally {
       state.pendingStart = false;
       dom.startBtn.disabled = !state.chartNotes.length;
-      dom.startBtn.textContent = "게임 시작";
+      dom.startBtn.textContent = T("게임 시작");
     }
   }
 
@@ -1213,7 +1270,7 @@
       hideOverlay(dom.pauseOverlay);
       scheduleAudioWindow();
     } catch (err) {
-      showToast(`재개 실패: ${shortError(err)}`);
+      showToast(T("재개 실패: {0}", [shortError(err)]));
     }
   }
 
@@ -2262,30 +2319,30 @@
     dom.hudChartInfo.textContent = `${state.keyCount} KEY · ${difficultyLabel} · ${noteCount} NOTES`;
     dom.startTitle.textContent = state.title;
     dom.startKeyMode.textContent = `${state.keyCount} KEY`;
-    dom.startNoteCount.textContent = noteCount.toLocaleString("ko-KR");
-    dom.startLongCount.textContent = longCount.toLocaleString("ko-KR");
+    dom.startNoteCount.textContent = noteCount.toLocaleString(I18N.locale);
+    dom.startLongCount.textContent = longCount.toLocaleString(I18N.locale);
     dom.startLevel.textContent = `${difficultyLabel} ${state.chartLevel}`;
     dom.startDuration.textContent = formatClock(duration);
     dom.startChannelCount.textContent = String(state.activeParts.length);
     dom.totalTime.textContent = formatClock(duration);
     const sourceNote = state.sourceConverted
-      ? `${state.sourceLabel} 파일을 마비노기 MML 6채널로 바꿔 만든 차트입니다. `
+      ? T("{0} 파일을 마비노기 MML 6채널로 바꿔 만든 차트입니다. ", [T(state.sourceLabel)])
       : "";
     dom.startSubtitle.textContent = sourceNote + (state.chartDropped > 0
-      ? `선택한 난이도와 키 구성에 맞춰 음표 ${state.chartDropped.toLocaleString("ko-KR")}개를 정리했습니다.`
-      : "음정 흐름과 여러 채널을 함께 분석해 만든 리듬 차트입니다.");
+      ? T("선택한 난이도와 키 구성에 맞춰 음표 {0}개를 정리했습니다.", [N(state.chartDropped)])
+      : T("음정 흐름과 여러 채널을 함께 분석해 만든 리듬 차트입니다."));
     dom.startStatus.className = "start-status";
     dom.startStatus.textContent = state.audioMode === "loading"
-      ? "기본 음원을 준비하고 있습니다. 준비가 끝나기 전에도 시작 버튼을 누를 수 있습니다."
+      ? T("기본 음원을 준비하고 있습니다. 준비가 끝나기 전에도 시작 버튼을 누를 수 있습니다.")
       : state.audioMode === "synth"
-        ? "기본 음원을 불러오지 못해 간이 음원으로 재생합니다."
-        : "연주 정보를 확인한 뒤 게임을 시작하세요.";
+        ? T("기본 음원을 불러오지 못해 간이 음원으로 재생합니다.")
+        : T("연주 정보를 확인한 뒤 게임을 시작하세요.");
     dom.startBtn.disabled = !noteCount;
     if (dom.startBest) {
       const best = currentBestRecord();
       dom.startBest.textContent = best
-        ? `최고 기록 · ${best.rank} ${best.score.toLocaleString("ko-KR")}점 · ${(best.accuracy * 100).toFixed(2)}%${best.fullCombo ? " · FULL COMBO" : ""}`
-        : `${state.keyCount}키 ${DIFFICULTY_LABELS[state.difficulty] || "NORMAL"} 기록 없음`;
+        ? T("최고 기록 · {0} {1}점 · {2}%", [best.rank, N(best.score), (best.accuracy * 100).toFixed(2)]) + (best.fullCombo ? " · FULL COMBO" : "")
+        : T("{0}키 {1} 기록 없음", [state.keyCount, DIFFICULTY_LABELS[state.difficulty] || "NORMAL"]);
     }
     renderStartKeyGuide();
     drawChartPreview();
@@ -2334,9 +2391,9 @@
     if (dom.chartPreviewCaption) {
       const percCount = state.chartNotes.filter((note) => note.perc).length;
       const chartChannels = state.activeParts.filter((part) => state.chartParts[part]).length;
-      const parts = [`노트 채널 ${chartChannels}/${state.activeParts.length}`];
-      if (percCount) parts.push(`북 · 심벌즈 노트 ${percCount.toLocaleString("ko-KR")}개`);
-      dom.chartPreviewCaption.textContent = `채보 미리보기 · ${parts.join(" · ")}`;
+      const parts = [T("노트 채널 {0}/{1}", [chartChannels, state.activeParts.length])];
+      if (percCount) parts.push(T("북 · 심벌즈 노트 {0}개", [N(percCount)]));
+      dom.chartPreviewCaption.textContent = T("채보 미리보기 · {0}", [parts.join(" · ")]);
     }
   }
 
@@ -2356,11 +2413,11 @@
     const accuracy = state.rawScore / state.maxRawScore;
     dom.resultRank.textContent = resultRank(state.score);
     dom.resultScore.textContent = String(state.score).padStart(6, "0");
-    dom.resultPerfect.textContent = state.counts.Perfect.toLocaleString("ko-KR");
-    dom.resultGreat.textContent = state.counts.Great.toLocaleString("ko-KR");
-    dom.resultGood.textContent = state.counts.Good.toLocaleString("ko-KR");
-    dom.resultMiss.textContent = state.counts.Miss.toLocaleString("ko-KR");
-    dom.resultCombo.textContent = state.maxCombo.toLocaleString("ko-KR");
+    dom.resultPerfect.textContent = state.counts.Perfect.toLocaleString(I18N.locale);
+    dom.resultGreat.textContent = state.counts.Great.toLocaleString(I18N.locale);
+    dom.resultGood.textContent = state.counts.Good.toLocaleString(I18N.locale);
+    dom.resultMiss.textContent = state.counts.Miss.toLocaleString(I18N.locale);
+    dom.resultCombo.textContent = state.maxCombo.toLocaleString(I18N.locale);
     dom.resultAccuracy.textContent = `${(accuracy * 100).toFixed(2)}%`;
     dom.resultMessage.textContent = resultMessage(state.score, state.counts);
     const recordResult = state.lastRecordResult;
@@ -2369,15 +2426,15 @@
       dom.resultRecord.textContent = !recordResult
         ? ""
         : recordResult.isNew
-          ? (recordResult.previous ? `NEW RECORD! 이전 최고 ${recordResult.previous.score.toLocaleString("ko-KR")}점` : "NEW RECORD! 이 차트의 첫 기록입니다.")
-          : `최고 기록 ${recordResult.best.rank} · ${recordResult.best.score.toLocaleString("ko-KR")}점`;
+          ? (recordResult.previous ? T("NEW RECORD! 이전 최고 {0}점", [N(recordResult.previous.score)]) : T("NEW RECORD! 이 차트의 첫 기록입니다."))
+          : T("최고 기록 {0} · {1}점", [recordResult.best.rank, N(recordResult.best.score)]);
     }
     if (dom.resultOffset) {
       const suggestion = state.offsetSuggestionMs;
       dom.resultOffset.hidden = suggestion == null;
       if (suggestion != null) {
         const shift = suggestion - state.noteOffsetMs;
-        dom.resultOffsetText.textContent = `입력이 가운데값으로 ${Math.abs(shift)}ms ${shift > 0 ? "늦었습니다" : "빨랐습니다"}. 노트 오프셋 ${formatNoteOffsetMs(state.noteOffsetMs)} → ${formatNoteOffsetMs(suggestion)}`;
+        dom.resultOffsetText.textContent = T(shift > 0 ? "입력이 가운데값으로 {0}ms 늦었습니다. 노트 오프셋 {1} → {2}" : "입력이 가운데값으로 {0}ms 빨랐습니다. 노트 오프셋 {1} → {2}", [Math.abs(shift), formatNoteOffsetMs(state.noteOffsetMs), formatNoteOffsetMs(suggestion)]);
       }
     }
   }
@@ -2392,11 +2449,11 @@
   }
 
   function resultMessage(score, counts) {
-    if (score >= 100000) return "ALL PERFECT! 모든 노트를 정확하게 연주했습니다.";
-    if ((counts?.Good || 0) === 0 && (counts?.Miss || 0) === 0) return "FULL COMBO! Perfect와 Great로 끝까지 콤보를 이어갔습니다.";
-    if (score >= 90000) return "훌륭한 연주입니다. 조금만 더 다듬으면 완벽해질 것 같습니다.";
-    if (score >= 70000) return "좋은 연주입니다. 배속을 조절해 다시 도전해 보세요.";
-    return "곡의 흐름을 익힌 뒤 다시 도전해 보세요.";
+    if (score >= 100000) return T("ALL PERFECT! 모든 노트를 정확하게 연주했습니다.");
+    if ((counts?.Good || 0) === 0 && (counts?.Miss || 0) === 0) return T("FULL COMBO! Perfect와 Great로 끝까지 콤보를 이어갔습니다.");
+    if (score >= 90000) return T("훌륭한 연주입니다. 조금만 더 다듬으면 완벽해질 것 같습니다.");
+    if (score >= 70000) return T("좋은 연주입니다. 배속을 조절해 다시 도전해 보세요.");
+    return T("곡의 흐름을 익힌 뒤 다시 도전해 보세요.");
   }
 
   function renderLaneKeys() {
@@ -2438,7 +2495,7 @@
       row.className = "instrument-row";
       const label = document.createElement("label");
       label.htmlFor = `instrumentSelect${part}`;
-      label.textContent = PART_LABELS[part];
+      label.textContent = T(PART_LABELS[part]);
       const select = document.createElement("select");
       select.id = `instrumentSelect${part}`;
       select.dataset.instrumentPart = String(part);
@@ -2452,7 +2509,7 @@
       // 노트: 끄면 그 채널은 배경 연주만 하고 차트에는 노트를 만들지 않는다.
       const chartToggle = document.createElement("label");
       chartToggle.className = "chart-part-toggle";
-      chartToggle.title = "끄면 이 채널은 배경 연주만 하고 노트를 만들지 않습니다.";
+      chartToggle.title = T("끄면 이 채널은 배경 연주만 하고 노트를 만들지 않습니다.");
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.dataset.chartPart = String(part);
@@ -2460,7 +2517,7 @@
       checkbox.addEventListener("change", () => {
         state.dialogDraftChartParts = readChartPartValues() || state.dialogDraftChartParts;
       });
-      chartToggle.append(checkbox, document.createTextNode("노트"));
+      chartToggle.append(checkbox, document.createTextNode(T("노트")));
       row.append(label, select, chartToggle);
       dom.instrumentRows.appendChild(row);
     }
@@ -2486,6 +2543,16 @@
     const values = Array(6).fill(true);
     for (const box of boxes) values[Number(box.dataset.chartPart)] = box.checked;
     return values;
+  }
+
+  // ---- 언어 ----
+
+  function renderLanguageSelect() {
+    const select = document.getElementById("languageSelect");
+    if (!select || !I18N.langs) return;
+    select.innerHTML = "";
+    for (const code of I18N.langs) select.appendChild(new Option(I18N.languageNames[code] || code, code, false, code === I18N.lang));
+    select.addEventListener("change", () => I18N.setLanguage(select.value));
   }
 
   // ---- 키 배치 ----
@@ -2559,7 +2626,7 @@
       row.className = "key-binding-row";
       const label = document.createElement("span");
       label.className = "key-binding-label";
-      label.textContent = `${count}키`;
+      label.textContent = T("{0}키", [count]);
       row.appendChild(label);
       const keys = document.createElement("div");
       keys.className = "key-binding-keys";
@@ -2569,12 +2636,12 @@
         button.className = "key-binding-button";
         const capturing = state.bindingCapture?.count === count && state.bindingCapture?.lane === lane;
         button.classList.toggle("capturing", capturing);
-        button.textContent = capturing ? "키 입력…" : key.label;
-        button.title = `${count}키 ${lane + 1}번 레인`;
+        button.textContent = capturing ? T("키 입력…") : key.label;
+        button.title = T("{0}키 {1}번 레인", [count, lane + 1]);
         button.addEventListener("click", () => {
           state.bindingCapture = capturing ? null : { count, lane };
           renderKeyBindingRows();
-          setKeyBindingStatus(state.bindingCapture ? `${count}키 ${lane + 1}번 레인에 쓸 키를 누르세요. (Esc: 취소)` : "");
+          setKeyBindingStatus(state.bindingCapture ? T("{0}키 {1}번 레인에 쓸 키를 누르세요. (Esc: 취소)", [count, lane + 1]) : "");
         });
         keys.appendChild(button);
       });
@@ -2595,7 +2662,7 @@
     if (event.code === "Escape") {
       state.bindingCapture = null;
       renderKeyBindingRows();
-      setKeyBindingStatus("키 바꾸기를 취소했습니다.");
+      setKeyBindingStatus(T("키 바꾸기를 취소했습니다."));
       return;
     }
     if (!event.code || event.repeat) return;
@@ -2609,7 +2676,7 @@
     writeKeyBindings();
     state.bindingCapture = null;
     applyKeyBindingChange(capture.count);
-    setKeyBindingStatus(`${capture.count}키 ${capture.lane + 1}번 레인: ${keyLabel(event.code)}${existing >= 0 && existing !== capture.lane ? ` (${existing + 1}번 레인과 바꿈)` : ""}`);
+    setKeyBindingStatus(T("{0}키 {1}번 레인: {2}", [capture.count, capture.lane + 1, keyLabel(event.code)]) + (existing >= 0 && existing !== capture.lane ? T(" ({0}번 레인과 바꿈)", [existing + 1]) : ""));
   }
 
   function resetKeyBindings() {
@@ -2617,7 +2684,7 @@
     state.bindingCapture = null;
     writeKeyBindings();
     applyKeyBindingChange(state.keyCount);
-    setKeyBindingStatus("모든 키 구성을 기본 키로 되돌렸습니다.");
+    setKeyBindingStatus(T("모든 키 구성을 기본 키로 되돌렸습니다."));
   }
 
   function applyKeyBindingChange(count) {
@@ -2739,7 +2806,7 @@
     const value = setNoteOffsetMs(state.offsetSuggestionMs, { persist: true });
     state.offsetSuggestionMs = null;
     if (dom.resultOffset) dom.resultOffset.hidden = true;
-    showToast(`노트 오프셋을 ${formatNoteOffsetMs(value)}로 바꿨습니다.`);
+    showToast(T("노트 오프셋을 {0}로 바꿨습니다.", [formatNoteOffsetMs(value)]));
   }
 
   // ---- 최근 곡 ----
@@ -2796,7 +2863,7 @@
     if (!list.length) {
       const empty = document.createElement("li");
       empty.className = "recent-empty";
-      empty.textContent = "아직 연 곡이 없습니다. 파일을 열거나 연주 정보에서 MML을 적용하면 여기에 남습니다.";
+      empty.textContent = T("아직 연 곡이 없습니다. 파일을 열거나 연주 정보에서 MML을 적용하면 여기에 남습니다.");
       dom.recentList.appendChild(empty);
       return;
     }
@@ -2806,10 +2873,10 @@
       button.type = "button";
       button.className = "recent-item";
       const title = document.createElement("strong");
-      title.textContent = item.title || "제목 없는 곡";
+      title.textContent = item.title || T("제목 없는 곡");
       const meta = document.createElement("span");
-      const when = item.at ? new Date(item.at).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" }) : "";
-      meta.textContent = [item.sourceLabel || "MML", item.channelCount ? `${item.channelCount}채널` : "", when].filter(Boolean).join(" · ");
+      const when = item.at ? new Date(item.at).toLocaleString(I18N.locale, { dateStyle: "short", timeStyle: "short" }) : "";
+      meta.textContent = [T(item.sourceLabel || "MML"), item.channelCount ? T("{0}채널", [item.channelCount]) : "", when].filter(Boolean).join(" · ");
       button.append(title, meta);
       button.addEventListener("click", () => {
         try {
@@ -2825,9 +2892,9 @@
             noteOffsetMs: state.noteOffsetMs
           }, { persist: true, source: "recent" });
           dom.recentDialog.close("loaded");
-          showToast(`${item.title || "곡"}을(를) 다시 열었습니다.`);
+          showToast(T("{0}을(를) 다시 열었습니다.", [item.title || T("곡")]));
         } catch (err) {
-          showToast(`불러오기 실패: ${shortError(err)}`);
+          showToast(T("불러오기 실패: {0}", [shortError(err)]));
         }
       });
       li.appendChild(button);
@@ -2852,7 +2919,7 @@
     if (isRunning()) pauseGame(true);
     state.loadingFile = true;
     setFileButtonsBusy(true);
-    showToast(`${file.name} 불러오는 중…`);
+    showToast(T("{0} 불러오는 중…", [file.name]));
     try {
       const source = await Source.readFile(file);
       const info = applyScoreData({
@@ -2869,11 +2936,11 @@
         populateScoreForm({ title: state.title, mml: state.mml, instruments: state.instruments, chartParts: state.chartParts }, { defaultInstruments: state.instrumentBaseline });
       }
       const notes = [];
-      if (source.skippedChannels > 0) notes.push(`채널 ${source.skippedChannels}개는 6채널을 넘어 뺐습니다`);
-      showToast(`${source.sourceLabel} · ${info.channelCount}채널 · 노트 ${info.noteCount.toLocaleString("ko-KR")}개${notes.length ? ` (${notes.join(", ")})` : ""}`);
+      if (source.skippedChannels > 0) notes.push(T("채널 {0}개는 6채널을 넘어 뺐습니다", [source.skippedChannels]));
+      showToast(T("{0} · {1}채널 · 노트 {2}개", [T(source.sourceLabel), info.channelCount, N(info.noteCount)]) + (notes.length ? ` (${notes.join(", ")})` : ""));
     } catch (err) {
       console.error("[MobiBeats] file load failed", err);
-      showToast(`불러오기 실패: ${shortError(err)}`);
+      showToast(T("불러오기 실패: {0}", [shortError(err)]));
     } finally {
       state.loadingFile = false;
       setFileButtonsBusy(false);
@@ -2884,7 +2951,7 @@
     for (const button of [dom.openFileBtn, dom.dialogOpenFileBtn]) {
       if (!button) continue;
       button.disabled = busy;
-      button.textContent = busy ? "불러오는 중…" : "파일 열기";
+      button.textContent = busy ? T("불러오는 중…") : T("파일 열기");
     }
   }
 
@@ -2920,7 +2987,7 @@
     const file = files[0];
     if (!file) return;
     if (!Source.isSupportedFile(file)) {
-      showToast("지원하지 않는 파일입니다.");
+      showToast(T("지원하지 않는 파일입니다."));
       return;
     }
     void loadSongFile(file);
@@ -2945,7 +3012,7 @@
     else if (options.defaultInstruments) state.dialogDefaultInstruments = normalizeInstrumentList(options.defaultInstruments);
     renderInstrumentRows(state.dialogDraftInstruments, normalizeChartParts(normalized.chartParts));
     inspectDialogMml(normalized.mml);
-    setDialogStatus("MML과 6개 채널의 악기를 확인한 뒤 적용하세요.", "");
+    setDialogStatus(T("MML과 6개 채널의 악기를 확인한 뒤 적용하세요."), "");
   }
 
   function scheduleDialogMmlInspection() {
@@ -2959,12 +3026,12 @@
       const normalized = normalizeScorePayload({ mml: value, instruments: state.dialogDraftInstruments || state.instruments });
       const parsed = parseMabinogiMml(normalized.mml);
       const count = parsed.parts.filter((part) => part.notes.some((note) => note.volume > 0)).length;
-      dom.scoreChannelCount.textContent = `MML 채널 ${count}개`;
+      dom.scoreChannelCount.textContent = T("MML 채널 {0}개", [count]);
       dom.scoreChannelCount.className = "state-pill channel-count-pill";
-      dom.scoreChannelCount.title = `소리 나는 MML 채널 ${count}개`;
+      dom.scoreChannelCount.title = T("소리 나는 MML 채널 {0}개", [count]);
       return count;
     } catch (err) {
-      dom.scoreChannelCount.textContent = "MML 확인 필요";
+      dom.scoreChannelCount.textContent = T("MML 확인 필요");
       dom.scoreChannelCount.className = "state-pill channel-count-pill error";
       dom.scoreChannelCount.title = shortError(err);
       return 0;
@@ -2989,9 +3056,9 @@
       }, { persist: true, source: "dialog", updateInstrumentBaseline: false });
       state.scoreDialogApplied = true;
       state.dialogDraftInstruments = null;
-      setDialogStatus(`${info.keyCount}키 · ${DIFFICULTY_LABELS[info.difficulty]} · 노트 ${info.noteCount.toLocaleString("ko-KR")}개 차트를 만들었습니다.`, "success");
+      setDialogStatus(T("{0}키 · {1} · 노트 {2}개 차트를 만들었습니다.", [info.keyCount, DIFFICULTY_LABELS[info.difficulty], N(info.noteCount)]), "success");
       dom.scoreDialog.close("applied");
-      showToast("연주 정보를 적용했습니다.");
+      showToast(T("연주 정보를 적용했습니다."));
     } catch (err) {
       setDialogStatus(shortError(err), "error");
       inspectDialogMml(dom.mmlInput.value);
@@ -3022,8 +3089,8 @@
     const label = formatNoteOffsetMs(state.noteOffsetMs);
     if (dom.offsetValue) dom.offsetValue.textContent = label;
     if (dom.offsetBtn) {
-      dom.offsetBtn.title = `노트 오프셋 ${label} · 노트 판정 시점을 앞뒤로 조절합니다.`;
-      dom.offsetBtn.setAttribute("aria-label", `노트 오프셋 ${label}`);
+      dom.offsetBtn.title = T("노트 오프셋 {0} · 노트 판정 시점을 앞뒤로 조절합니다.", [label]);
+      dom.offsetBtn.setAttribute("aria-label", T("노트 오프셋 {0}", [label]));
     }
   }
 
@@ -3055,7 +3122,7 @@
     event.preventDefault();
     const value = setNoteOffsetMs(dom.noteOffsetSlider?.value, { persist: true });
     dom.offsetDialog?.close("applied");
-    showToast(`노트 오프셋을 ${formatNoteOffsetMs(value)}로 설정했습니다.`);
+    showToast(T("노트 오프셋을 {0}로 설정했습니다.", [formatNoteOffsetMs(value)]));
   }
 
   function openHelpDialog() {
@@ -3104,11 +3171,11 @@
     state.difficulty = next;
     try {
       rebuildChart();
-      showToast(`난이도 ${DIFFICULTY_LABELS[next]}로 변경했습니다.`);
+      showToast(T("난이도 {0}로 변경했습니다.", [DIFFICULTY_LABELS[next]]));
     } catch (err) {
       state.difficulty = previous;
       updateChartOptionControls();
-      showToast(`난이도 변경 실패: ${shortError(err)}`);
+      showToast(T("난이도 변경 실패: {0}", [shortError(err)]));
     }
   }
 
@@ -3122,12 +3189,12 @@
     state.keyConfig = keyConfigFor(next);
     try {
       rebuildChart();
-      showToast(`${next}키 구성으로 변경했습니다.`);
+      showToast(T("{0}키 구성으로 변경했습니다.", [next]));
     } catch (err) {
       state.keyCount = previous;
       state.keyConfig = keyConfigFor(previous);
       updateChartOptionControls();
-      showToast(`키 구성 변경 실패: ${shortError(err)}`);
+      showToast(T("키 구성 변경 실패: {0}", [shortError(err)]));
     }
   }
 
@@ -3148,7 +3215,7 @@
   function cycleNoteSpeed() {
     state.speedIndex = (state.speedIndex + 1) % NOTE_SPEEDS.length;
     updateSpeedUi();
-    showToast(`노트 배속 ${formatSpeed(NOTE_SPEEDS[state.speedIndex])}`);
+    showToast(T("노트 배속 {0}", [formatSpeed(NOTE_SPEEDS[state.speedIndex])]));
   }
 
   function updateSpeedUi() {
@@ -3174,19 +3241,19 @@
       if (!document.fullscreenElement) await dom.app.requestFullscreen?.();
       else await document.exitFullscreen?.();
     } catch (err) {
-      showToast(`전체 화면 전환 실패: ${shortError(err)}`);
+      showToast(T("전체 화면 전환 실패: {0}", [shortError(err)]));
     }
   }
 
   function updateFullscreenUi() {
-    dom.fullscreenBtn.setAttribute("aria-label", document.fullscreenElement ? "전체 화면 종료" : "전체 화면");
-    dom.fullscreenBtn.title = document.fullscreenElement ? "전체 화면 종료" : "전체 화면";
+    dom.fullscreenBtn.setAttribute("aria-label", T(document.fullscreenElement ? "전체 화면 종료" : "전체 화면"));
+    dom.fullscreenBtn.title = T(document.fullscreenElement ? "전체 화면 종료" : "전체 화면");
   }
 
   function closeRhythmGame() {
     stopGameAudio();
     postToParent("MML_RHYTHM_CLOSE", { version: APP_VERSION });
-    if (!state.embedded) showToast("독립 페이지에서는 브라우저 탭을 닫아 주세요.");
+    if (!state.embedded) showToast(T("독립 페이지에서는 브라우저 탭을 닫아 주세요."));
   }
 
   function onParentMessage(event) {
@@ -3195,10 +3262,10 @@
     if (!data || typeof data !== "object" || !MESSAGE_LOAD_TYPES.has(data.type)) return;
     try {
       applyScoreData(data.payload || data, { persist: false, source: "message" });
-      showToast("연주 정보를 받았습니다.");
+      showToast(T("연주 정보를 받았습니다."));
     } catch (err) {
       postToParent("MML_RHYTHM_ERROR", { version: APP_VERSION, message: shortError(err) });
-      showToast(`연주 정보 불러오기 실패: ${shortError(err)}`);
+      showToast(T("연주 정보 불러오기 실패: {0}", [shortError(err)]));
     }
   }
 
@@ -3325,7 +3392,7 @@
       state.preparedAudioNotes = null;
       state.audioMode = "soundbank";
       state.soundFontError = null;
-      dom.soundBankState.textContent = `${String(bank.fileName || bank.format || "SoundBank")} 준비됨`;
+      dom.soundBankState.textContent = T("{0} 준비됨", [String(bank.fileName || bank.format || "SoundBank")]);
       dom.soundBankState.className = "state-pill ready";
       renderInstrumentRows(dom.scoreDialog.open ? (readInstrumentRowsValues() || state.dialogDraftInstruments || state.instruments) : state.instruments);
       updateChartInfoUi();

@@ -60,7 +60,7 @@
 simple/index.html
 simple/js/app.js          변환 · 재생 · 결과 화면
 simple/js/playback.js     재생기
-simple/enhancements.js    구글 파일 · 붙여넣기 · 저장 메뉴 · 모비시어터 · 모비비츠 레이어(현재 여는 버튼 없음)
+simple/enhancements.js    구글 파일 · 붙여넣기 · 저장 메뉴 · 모비시어터 · 모비비츠(새 창, mobibeats-link.js)
 simple/locale/
 plugins/common/  plugins/formats/  plugins/google/  plugins/ai/wave2midi/
 assets/default_sf3.js

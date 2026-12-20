@@ -1,6 +1,6 @@
 # MobiBeats 구현 스펙 스냅샷
 
-마지막 갱신: 2026-12-21 KST (3단계: 게임 경험)  
+마지막 갱신: 2026-12-21 KST (4단계: 연결 · 다국어)  
 출시 기준: 이 README와 현재 배포 소스
 
 ## 목적
@@ -48,10 +48,17 @@ MML 또는 MIDI 연주 정보를 받아 4키·5키·6키 리듬 차트를 자동
 ## 화면
 
 - 왼쪽 위 사이트 맵(공용 `site-navigation.js`)으로 다른 제품에 갈 수 있습니다. iframe 안에서는 숨깁니다.
+- 한국어 · 日本語 · English · 简体中文 · 繁體中文을 지원합니다(`js/i18n.js`). 언어는 다른 제품과 같은 규칙(주소 `?lang=` → 저장값 `mobibard.player.language` → 브라우저 언어 → 영어)으로 정하고, ⚙ 설정의 언어에서 바꾸면 페이지를 다시 엽니다. 한국어 문구를 키로 쓰며, 태그가 섞인 문단은 `data-i18n-html`로 통째로 바꿉니다.
+
+## 다른 제품에서 열기
+
+- Simple의 `모비비츠` 버튼, Player의 저장 · 복사 옆 `모비비츠`, Editor 파일 메뉴의 `모비비츠로 열기`가 공용 `plugins/common/mobibeats-link.js`로 새 창을 엽니다.
+- 넘기는 값: `{ title, mml, instruments, chartParts?, sourceLabel? }`. 같은 출처면 localStorage(`mobibard.mobibeats.handoff`, 10분 안 · 같은 id만)로, 아니면 `mobibeats:ready` → `mobibeats:song` 메시지로 받습니다. 주소에는 `#handoff=id`와 화면 언어(`?lang=`)가 붙습니다.
+- 받은 곡은 최근 곡에 남습니다.
 
 ## 부모 페이지 연동
 
-다른 페이지가 전체 화면 iframe으로 MobiBeats를 열고 메시지로 곡을 넘길 수 있습니다. Simple·Player에는 이 연결 코드(현재 MML 최대 6채널과 채널 악기, 병렬 악보는 악보 A)가 남아 있지만, 지금 두 화면에는 MobiBeats를 여는 버튼이 없습니다.
+다른 페이지가 전체 화면 iframe으로 MobiBeats를 열고 메시지로 곡을 넘길 수도 있습니다(예전 방식, Simple · Player에 코드가 남아 있지만 지금은 위의 새 창 방식을 씁니다).
 
 수신:
 
@@ -98,6 +105,7 @@ window.MobiBeats.getScoreData()
 mobibeats/index.html
 mobibeats/styles.css
 mobibeats/js/runtime.js
+mobibeats/js/i18n.js
 mobibeats/js/source-loader.js
 mobibeats/js/game.js
 plugins/common/mml-time.js  plugins/common/mml-parser.js  plugins/common/soundbank-stack.js

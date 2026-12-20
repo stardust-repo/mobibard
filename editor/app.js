@@ -254,6 +254,7 @@
     midiExportButton: document.querySelector("#midiExportButton"),
     audioExportButton: document.querySelector("#audioExportButton"),
     theaterOpenButton: document.querySelector("#theaterOpenButton"),
+    mobibeatsOpenButton: document.querySelector("#mobibeatsOpenButton"),
     channelExportBackdrop: document.querySelector("#channelExportBackdrop"),
     channelExportPanel: document.querySelector("#channelExportPanel"),
     channelExportTitle: document.querySelector("#channelExportTitle"),
@@ -33926,6 +33927,43 @@
     if (state.playback.running || state.playback.loading) stopPlayback(false);
   }
 
+  // 모비비츠: 들리는(뮤트 아닌) 채널을 채널마다 MML로 바꿔 앞 6파트를 넘긴다. 한 채널이 여러 파트로 나뉘면 같은 악기를 준다.
+  // 기본 음원 채널은 프리셋 번호(모비바드 악기 0~14), 사용자 사운드폰트 채널은 "gm:뱅크:프로그램"으로 넘겨 모비비츠가 마비노기 악기로 바꾼다.
+  function openInMobiBeats() {
+    const parts = [];
+    const instruments = [];
+    let skipped = 0;
+    for (const channel of state.channels) {
+      if (isChannelEffectivelyMuted(channel) || !channel.notes?.length) continue;
+      const text = channelsToMml([channel], { originBeat: 0, includeTempo: parts.length === 0, optimized: false });
+      const body = String(text || "").replace(/^\s*MML@/i, "").replace(/;\s*$/, "");
+      if (!body) continue;
+      const bank = getChannelInstrumentBank(channel);
+      const program = getChannelInstrumentProgram(channel);
+      const instrument = getChannelInstrumentFont(channel) ? `gm:${bank}:${program}` : `${bank}:${program}`;
+      for (const part of body.split(",")) {
+        if (!/[a-gn]/i.test(part)) continue;
+        if (parts.length >= 6) { skipped += 1; continue; }
+        parts.push(part);
+        instruments.push(instrument);
+      }
+    }
+    if (!parts.length) { showToast(i18nText("mobibeats.no_notes")); return; }
+    if (parts.length && !/t\d/i.test(parts[0])) {
+      const bpm = getTempoAtBeatFromCollection(0, getSortedTempos());
+      parts[0] = `T${bpm}${parts[0]}`;
+    }
+    const win = window.MobibardBeatsLink?.open({
+      title: String(state.projectName || ""),
+      mml: `MML@${parts.join(",")};`,
+      instruments,
+      sourceLabel: "모비바드 에디터"
+    });
+    if (!win) { showToast(i18nText("theater.popup_blocked")); return; }
+    if (skipped) showToast(i18nText("mobibeats.channels_trimmed"));
+    if (state.playback.running || state.playback.loading) stopPlayback(false);
+  }
+
   function serializeProject() {
     const project = {
       // Explicit mixed-item order; old projects without this field use legacy anchors.
@@ -39316,6 +39354,7 @@
     elements.midiExportButton?.addEventListener("click", () => { closeFileMenu(); openChannelExportDialog("midi"); });
     elements.audioExportButton?.addEventListener("click", () => { closeFileMenu(); openChannelExportDialog("audio"); });
     elements.theaterOpenButton?.addEventListener("click", () => { closeFileMenu(); openInTheater(); });
+    elements.mobibeatsOpenButton?.addEventListener("click", () => { closeFileMenu(); openInMobiBeats(); });
     elements.channelExportCloseButton?.addEventListener("click", closeChannelExportDialog);
     elements.channelExportCancelButton?.addEventListener("click", closeChannelExportDialog);
     elements.channelExportApplyButton?.addEventListener("click", () => { void applyChannelExport(); });

@@ -72,7 +72,7 @@ Simple·Player·Editor·MobiTheater·MobiBeats는 같은 공용 MML 파서(`plug
 
 ## 제품 연결
 
-- **MobiBeats**: 시작 화면의 `파일 열기`나 끌어다 놓기로 곡을 직접 엽니다. MIDI와 공용 형식은 Simple과 같은 채널 정리 엔진(`MabiMidi.arrangeMidiToMml`)으로 6채널 MML이 되고, 드럼이 있으면 북 · 심벌즈 채널을 둡니다. 채널 악기는 기본 음원의 모비바드 악기(15종)입니다. Simple·Player에는 MobiBeats를 iframe으로 열어 `MML_RHYTHM_*` 메시지로 현재 MML(병렬 악보는 악보 A)과 악기를 넘기는 연결 코드가 있지만, 지금 화면에는 이를 여는 버튼이 없습니다.
+- **MobiBeats**: 시작 화면의 `파일 열기`나 끌어다 놓기로 곡을 직접 엽니다. MIDI와 공용 형식은 Simple과 같은 채널 정리 엔진(`MabiMidi.arrangeMidiToMml`)으로 6채널 MML이 되고, 드럼이 있으면 북 · 심벌즈 채널을 둡니다. 채널 악기는 기본 음원의 모비바드 악기(15종)입니다. Simple(`모비비츠` 버튼) · Player(저장 · 복사 옆 `모비비츠`) · Editor(파일 메뉴 `모비비츠로 열기`)는 공용 `plugins/common/mobibeats-link.js`로 MobiBeats를 새 창으로 열고 현재 MML(병렬 악보는 악보 A)과 채널 악기, 화면 언어를 넘깁니다. MobiBeats 화면은 5개 언어를 지원합니다.
 - **MobiTheater**: Simple·Player·Editor의 `모비시어터` 버튼은 공용 `plugins/common/theater-link.js`로 새 창을 열어 지금 곡을 넘깁니다. 같은 출처면 localStorage로, 그렇지 않으면 postMessage로 전달합니다.
 
 ## 공통 화면과 다국어
