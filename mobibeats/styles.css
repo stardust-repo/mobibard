@@ -1657,3 +1657,56 @@ button:disabled {
     display: none;
   }
 }
+
+/* 채널별 "노트" 켜기: 끄면 배경 연주만 */
+.instrument-row {
+  grid-template-columns: 66px minmax(0, 1fr) auto;
+}
+
+.chart-part-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chart-part-toggle input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* 시작 화면 채보 미리보기 */
+.chart-preview-wrap {
+  margin: 10px 0 0;
+  display: grid;
+  gap: 4px;
+}
+
+.chart-preview {
+  width: 100%;
+  height: 40px;
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(3, 5, 18, 0.55);
+}
+
+.chart-preview-caption {
+  color: var(--muted-2);
+  font-size: 12px;
+  text-align: left;
+}
+
+.chart-summary {
+  margin-bottom: 0;
+}
+
+.chart-preview-wrap {
+  margin-bottom: 12px;
+}

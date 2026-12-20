@@ -19,7 +19,7 @@
   } = window.MobiBeatsPlugins;
   const Source = window.MobiBeatsSource;
 
-  const APP_VERSION = "6.1.0";
+  const APP_VERSION = "6.2.0";
   const PART_LABELS = ["멜로디", "화음1", "화음2", "화음3", "화음4", "화음5"];
   const KEY_CONFIGS = {
     4: [
@@ -55,12 +55,17 @@
   const LONG_NOTE_SCORE_MULTIPLIER = 2;
   const DIFFICULTY_LABELS = Object.freeze({ easy: "EASY", normal: "NORMAL", hard: "HARD" });
   const DIFFICULTY_PROFILES = Object.freeze({
-    easy: { minGroupGap: 0.26, maxChord: 1, densityScale: 0.4 },
-    normal: { minGroupGap: 0.17, maxChord: 2, densityScale: 0.62 },
-    hard: { minGroupGap: 0, maxChord: 6, densityScale: 1 }
+    // maxGroupsPerSec: 1초 창 안에 둘 수 있는 입력(동시 노트 묶음) 수. minGroupGap: 묶음 사이 최소 간격(초).
+    easy: { minGroupGap: 0.2, maxGroupsPerSec: 2.6, maxChord: 1 },
+    normal: { minGroupGap: 0.13, maxGroupsPerSec: 4.4, maxChord: 2 },
+    hard: { minGroupGap: 0, maxGroupsPerSec: Infinity, maxChord: 6 }
   });
   const NOTE_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
   const LONG_NOTE_BEATS = 2;
+  // 마비노기는 모든 음을 3초 뒤에 놓는다(공용 MabiUtils 값). 장노트도 소리가 나는 동안까지만 잡는다.
+  const MAX_SUSTAIN_SEC = Number(window.MabiUtils?.MABI_MAX_SUSTAIN_SECONDS) || 3;
+  const MIN_LONG_NOTE_SEC = 0.45;
+  const PERCUSSION_KINDS = Object.freeze({ drum: "drum", metal: "metal" });
   const LONG_RELEASE_GRACE = 0.12;
   const MISSED_NOTE_FALL_PX_PER_SEC = 360;
   const HIT_EFFECT_DURATION = 0.44;
@@ -127,6 +132,8 @@
     startDuration: $("startDuration"),
     startChannelCount: $("startChannelCount"),
     startKeyGuide: $("startKeyGuide"),
+    chartPreview: $("chartPreview"),
+    chartPreviewCaption: $("chartPreviewCaption"),
     startStatus: $("startStatus"),
     startBtn: $("startBtn"),
     startInfoBtn: $("startInfoBtn"),
@@ -184,6 +191,7 @@
     mml: SAMPLE_SCORE.mml,
     instruments: [...SAMPLE_SCORE.instruments],
     instrumentBaseline: [...SAMPLE_SCORE.instruments],
+    chartParts: [true, true, true, true, true, true],
     parsed: null,
     schedule: null,
     activeParts: [],
@@ -245,6 +253,7 @@
     pendingStart: false,
     countdownLabel: "",
     dialogDraftInstruments: null,
+    dialogDraftChartParts: null,
     dialogDefaultInstruments: [...SAMPLE_SCORE.instruments],
     dialogParseTimer: 0
   };
@@ -363,7 +372,13 @@
     const suggestedKeyCount = activeParts.length >= 5 ? 6 : 4;
     const keyCount = normalizeKeyCount(normalized.keyCount, suggestedKeyCount);
     const difficulty = normalizeDifficulty(normalized.difficulty, "normal");
-    const chart = buildChart(schedule.notes, activeParts, keyCount, schedule.duration, difficulty);
+    const instruments = normalizeInstrumentList(score.instruments || normalized.instruments);
+    // 노트로 칠 채널: 받은 값이 없으면 모든 채널.
+    const chartParts = normalizeChartParts(normalized.chartParts);
+    const chart = buildChart(schedule.notes, activeParts, keyCount, schedule.duration, difficulty, {
+      chartParts,
+      partKinds: instruments.map((id) => PERCUSSION_KINDS[id] || null)
+    });
     if (!chart.notes.length) throw new Error("게임에 사용할 수 있는 노트를 만들지 못했습니다.");
 
     stopGameAudio();
@@ -373,7 +388,8 @@
     state.sourceConverted = normalized.sourceType === "midi" || normalized.converted;
     state.sourceMetadata = normalized.sourceMetadata || null;
     state.mml = normalized.mml;
-    state.instruments = normalizeInstrumentList(score.instruments || normalized.instruments);
+    state.instruments = instruments;
+    state.chartParts = chartParts;
     if (options.updateInstrumentBaseline !== false && options.source !== "dialog") {
       state.instrumentBaseline = [...state.instruments];
     }
@@ -469,6 +485,7 @@
       sourceType,
       sourceLabel: typeof source.sourceLabel === "string" ? source.sourceLabel.slice(0, 40) : "",
       converted: source.converted === true,
+      chartParts: Array.isArray(source.chartParts) ? source.chartParts : null,
       title: String(source.title || source.name || "제목 없는 곡").trim().slice(0, 80),
       titleWasExplicit,
       mml,
@@ -532,7 +549,8 @@
       state.activeParts,
       state.keyCount,
       state.schedule.duration,
-      state.difficulty
+      state.difficulty,
+      currentChartOptions()
     );
     if (!chart.notes.length) throw new Error("선택한 설정으로 게임 노트를 만들지 못했습니다.");
     stopGameAudio();
@@ -558,15 +576,34 @@
     return Source.normalizeInstrumentId(value);
   }
 
-  function buildChart(scheduleNotes, activeParts, keyCount, durationSec, difficulty = "normal") {
+  // 차트에 쓸 채널(chartParts)과 채널별 타악기 종류(북 · 심벌즈)를 현재 상태에서 만든다.
+  function currentChartOptions() {
+    return {
+      chartParts: normalizeChartParts(state.chartParts),
+      partKinds: state.instruments.map((id) => PERCUSSION_KINDS[normalizeInstrumentKey(id)] || null)
+    };
+  }
+
+  function normalizeChartParts(value) {
+    const list = Array.isArray(value) ? value.slice(0, 6).map((item) => item !== false && item !== 0 && item !== "0") : [];
+    while (list.length < 6) list.push(true);
+    return list;
+  }
+
+  function buildChart(scheduleNotes, activeParts, keyCount, durationSec, difficulty = "normal", options = {}) {
     const mode = normalizeDifficulty(difficulty, "normal");
+    const chartParts = normalizeChartParts(options.chartParts);
+    const partKinds = Array.isArray(options.partKinds) ? options.partKinds : [];
+    activeParts = activeParts.filter((part) => chartParts[part]);
+    if (!activeParts.length) throw new Error("노트로 칠 채널을 하나 이상 골라 주세요.");
     const audible = (scheduleNotes || [])
-      .filter((note) => note && note.volume > 0 && note.durationSec > 0.015)
-      .map((note, index) => ({ ...note, sourceId: index }));
+      .filter((note) => note && note.volume > 0 && note.durationSec > 0.015 && chartParts[note.part])
+      .map((note, index) => ({ ...note, sourceId: index, perc: partKinds[note.part] || null }));
 
     const deduped = dedupeChartSources(audible);
     const groups = groupNotesByStart(deduped, 0.012);
-    const midiValues = deduped.map((note) => note.midi).sort((a, b) => a - b);
+    // 음높이로 레인을 정하는 범위는 북 · 심벌즈(음높이 없음)를 빼고 잰다.
+    const midiValues = deduped.filter((note) => !note.perc).map((note) => note.midi).sort((a, b) => a - b);
     const lowPitch = percentile(midiValues, 0.04, 48);
     const highPitch = Math.max(lowPitch + 7, percentile(midiValues, 0.96, 72));
     const partTotals = new Map();
@@ -601,6 +638,8 @@
       dropped += Math.max(0, group.length - chosen.length);
       chosen.sort((a, b) => a.midi - b.midi || a.part - b.part);
 
+      // 레인은 왼쪽부터 북 → 음높이 순 노트 → 심벌즈 순서로 놓는다(조합은 정렬 순서대로 왼쪽 레인부터 받는다).
+      chosen.sort((a, b) => percOrder(a) - percOrder(b) || a.midi - b.midi || a.part - b.part);
       const laneSet = chooseLaneCombination(chosen, freeLanes, {
         keyCount,
         lowPitch,
@@ -613,8 +652,10 @@
       for (let i = 0; i < chosen.length; i++) {
         const source = chosen[i];
         const lane = laneSet[i];
-        const isLong = Number(source.duration) >= LONG_NOTE_BEATS - 1e-7;
-        const end = source.start + source.durationSec;
+        // 소리는 3초 뒤 끊기므로 장노트 끝도 거기까지. 북 · 심벌즈는 길이와 관계없이 단노트.
+        const soundingSec = Math.min(source.durationSec, MAX_SUSTAIN_SEC);
+        const isLong = !source.perc && Number(source.duration) >= LONG_NOTE_BEATS - 1e-7 && soundingSec >= MIN_LONG_NOTE_SEC;
+        const end = source.start + soundingSec;
         hardNotes.push({
           id: hardNotes.length,
           sourceId: source.sourceId,
@@ -625,7 +666,8 @@
           durationBeats: source.duration,
           start: source.start,
           end,
-          durationSec: source.durationSec,
+          durationSec: soundingSec,
+          perc: source.perc,
           lane,
           isLong,
           status: "pending",
@@ -635,7 +677,7 @@
           hitDelta: 0
         });
         lastLaneTime[lane] = groupTime;
-        lastLaneStateByPart.set(source.part, { lane, midi: source.midi, time: groupTime });
+        if (!source.perc) lastLaneStateByPart.set(source.part, { lane, midi: source.midi, time: groupTime });
         partUsage.set(source.part, (partUsage.get(source.part) || 0) + 1);
         partLastSelectedTime.set(source.part, groupTime);
         if (isLong) laneOccupiedUntil[lane] = Math.max(laneOccupiedUntil[lane], end + 0.02);
@@ -705,46 +747,51 @@
     return output.sort((a, b) => a.start - b.start || a.lane - b.lane || a.part - b.part);
   }
 
+  // 목표 밀도 맞추기: 중요한 묶음(정박 · 긴 음 · 큰 소리)부터 넣고, 최소 간격이나 1초 창 한도를 넘는 묶음은 뺀다.
+  // 곡이 원래 성기면 거의 그대로 두고, 빽빽한 구간에서만 덜어 낸다.
   function simplifyGroupsForDifficulty(groups, difficulty) {
-    if (difficulty === "hard") return groups.map((group) => group.slice());
-    const gap = DIFFICULTY_PROFILES[difficulty]?.minGroupGap || 0;
-    if (!(gap > 0) || groups.length < 2) return groups.map((group) => group.slice());
-
-    const output = [];
-    let cluster = [];
-    let clusterStart = -Infinity;
-    const flush = () => {
-      if (!cluster.length) return;
-      let best = cluster[0];
-      let bestScore = groupSelectionPriority(best);
-      for (let i = 1; i < cluster.length; i++) {
-        const score = groupSelectionPriority(cluster[i]);
-        if (score > bestScore + 1e-9) {
-          best = cluster[i];
-          bestScore = score;
+    const profile = DIFFICULTY_PROFILES[difficulty];
+    if (!profile || difficulty === "hard" || groups.length < 2) return groups.map((group) => group.slice());
+    const gap = profile.minGroupGap || 0;
+    const perSecond = Number.isFinite(profile.maxGroupsPerSec) ? profile.maxGroupsPerSec : Infinity;
+    const windowCap = Math.max(1, Math.floor(perSecond));
+    const order = groups
+      .map((group, index) => ({ group, index, time: group[0]?.start ?? 0, priority: groupSelectionPriority(group) }))
+      .sort((a, b) => b.priority - a.priority || a.time - b.time);
+    const acceptedTimes = [];
+    const insertAt = (time) => {
+      let lo = 0;
+      let hi = acceptedTimes.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (acceptedTimes[mid] < time) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    };
+    const accepted = new Set();
+    for (const item of order) {
+      const pos = insertAt(item.time);
+      const prev = acceptedTimes[pos - 1];
+      const next = acceptedTimes[pos];
+      if (prev != null && item.time - prev < gap - 1e-9) continue;
+      if (next != null && next - item.time < gap - 1e-9) continue;
+      // 이 묶음을 넣었을 때 어떤 1초 창에도 한도보다 많아지지 않는지 본다.
+      let crowded = false;
+      if (Number.isFinite(perSecond)) {
+        const lowIndex = insertAt(item.time - 1 + 1e-9);
+        const highIndex = insertAt(item.time + 1 - 1e-9);
+        const near = acceptedTimes.slice(lowIndex, highIndex);
+        near.splice(insertAt(item.time) - lowIndex, 0, item.time);
+        for (let i = 0; i + windowCap < near.length; i++) {
+          if (near[i + windowCap] - near[i] < 1 - 1e-9) { crowded = true; break; }
         }
       }
-      output.push(best.slice());
-      cluster = [];
-    };
-
-    for (const group of groups) {
-      const time = group[0]?.start ?? 0;
-      if (!cluster.length) {
-        cluster = [group];
-        clusterStart = time;
-        continue;
-      }
-      if (time - clusterStart < gap) {
-        cluster.push(group);
-      } else {
-        flush();
-        cluster = [group];
-        clusterStart = time;
-      }
+      if (crowded) continue;
+      acceptedTimes.splice(pos, 0, item.time);
+      accepted.add(item.index);
     }
-    flush();
-    return output;
+    return groups.filter((_, index) => accepted.has(index)).map((group) => group.slice());
   }
 
   function groupSelectionPriority(group) {
@@ -762,7 +809,7 @@
     const map = new Map();
     for (const note of notes) {
       const timeKey = Math.round(note.start * 200); // 5ms 단위
-      const key = `${timeKey}:${note.midi}`;
+      const key = `${timeKey}:${note.perc || note.midi}`;
       const prev = map.get(key);
       if (!prev || chartSourcePriority(note) > chartSourcePriority(prev)) map.set(key, note);
     }
@@ -853,6 +900,7 @@
       let cost = 0;
       for (let i = 0; i < notes.length; i++) cost += laneAssignmentCost(notes[i], lanes[i], context);
       for (let i = 1; i < notes.length; i++) {
+        if (notes[i].perc || notes[i - 1].perc) continue;
         const pitchGap = notes[i].midi - notes[i - 1].midi;
         const laneGap = lanes[i] - lanes[i - 1];
         if (pitchGap >= 7 && laneGap < 2) cost += 0.7;
@@ -878,7 +926,23 @@
     return bestLane;
   }
 
+  function percOrder(note) {
+    return note.perc === "drum" ? -1 : note.perc === "metal" ? 1 : 0;
+  }
+
+  // 북은 왼쪽 절반, 심벌즈는 오른쪽 절반. 그 안에서는 가장 오래 쉰 레인을 골라 같은 키 연타를 줄인다.
+  function percussionLaneCost(note, lane, context) {
+    const split = context.keyCount / 2;
+    const inRegion = note.perc === "drum" ? lane < split : lane >= split;
+    let cost = inRegion ? 0 : 4;
+    const sinceLane = context.groupTime - context.lastLaneTime[lane];
+    cost -= Math.min(0.6, Math.max(0, sinceLane)) / 0.6 * 2;
+    if (sinceLane < 0.1) cost += (0.1 - sinceLane) * 26;
+    return cost;
+  }
+
   function laneAssignmentCost(note, lane, context) {
+    if (note.perc) return percussionLaneCost(note, lane, context);
     const pitchNorm = clamp((note.midi - context.lowPitch) / Math.max(1, context.highPitch - context.lowPitch), 0, 1);
     const pitchLane = pitchNorm * (context.keyCount - 1);
     const previous = context.lastLaneStateByPart.get(note.part);
@@ -975,7 +1039,10 @@
 
     const prepared = [];
     for (let part = 0; part < 6; part++) {
-      const partNotes = state.schedule.notes.filter((note) => note.part === part && note.volume > 0);
+      // 게임처럼 3초가 지나면 소리를 놓는다.
+      const partNotes = state.schedule.notes
+        .filter((note) => note.part === part && note.volume > 0)
+        .map((note) => (note.durationSec > MAX_SUSTAIN_SEC ? { ...note, durationSec: MAX_SUSTAIN_SEC } : note));
       if (!partNotes.length) continue;
       // 기본 음원은 GM 번호가 아니라 모비바드 악기 프리셋(0~14)이다. 사운드폰트 목록의 사용자 음원이 먼저 기회를 갖는다.
       const target = Source.targetById(normalizeInstrumentKey(state.instruments[part])) || Source.targetById(DEFAULT_INSTRUMENT);
@@ -1194,7 +1261,7 @@
     const instrument = normalizeInstrumentKey(state.instruments[note.part]);
     const startOffset = Math.max(0, getSongTime() - note.start);
     const start = Math.max(audioCtx.currentTime + 0.012, state.songStartCtxTime + note.start);
-    const remaining = Math.max(0.015, note.durationSec - startOffset);
+    const remaining = Math.max(0.015, Math.min(note.durationSec, MAX_SUSTAIN_SEC) - startOffset);
     const end = start + remaining;
     const oscillator = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -1635,6 +1702,7 @@
       state.canvasHeight = rect.height;
       state.canvasDpr = dpr;
       ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (state.chartNotes?.length) drawChartPreview();
     }
   }
 
@@ -2152,6 +2220,56 @@
         : "연주 정보를 확인한 뒤 게임을 시작하세요.";
     dom.startBtn.disabled = !noteCount;
     renderStartKeyGuide();
+    drawChartPreview();
+  }
+
+  // 시작 화면의 채보 미리보기: 곡 전체를 가로로, 레인을 세로 줄로 그린다. 장노트는 막대, 북 · 심벌즈는 사각 점.
+  function drawChartPreview() {
+    const canvas = dom.chartPreview;
+    if (!canvas) return;
+    const cssWidth = Math.max(120, Math.round(canvas.clientWidth || 520));
+    const cssHeight = Math.max(36, Math.round(canvas.clientHeight || 64));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (canvas.width !== Math.round(cssWidth * dpr) || canvas.height !== Math.round(cssHeight * dpr)) {
+      canvas.width = Math.round(cssWidth * dpr);
+      canvas.height = Math.round(cssHeight * dpr);
+    }
+    const g = canvas.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, cssWidth, cssHeight);
+    const lanes = state.keyCount;
+    const duration = state.chartNotes.reduce((max, note) => Math.max(max, note.end || 0), Math.max(0.5, Number(state.schedule?.duration) || 0));
+    const padX = 4;
+    const rowHeight = cssHeight / lanes;
+    const xOf = (time) => padX + (Math.max(0, time) / duration) * (cssWidth - padX * 2);
+    for (let lane = 0; lane < lanes; lane++) {
+      g.fillStyle = lane % 2 ? "rgba(255,255,255,0.035)" : "rgba(255,255,255,0.065)";
+      g.fillRect(0, lane * rowHeight, cssWidth, rowHeight);
+    }
+    const dot = Math.max(2, Math.min(5, rowHeight * 0.55));
+    for (const note of state.chartNotes) {
+      const y = note.lane * rowHeight + rowHeight / 2;
+      g.fillStyle = laneColor(note.lane);
+      if (note.isLong) {
+        const x1 = xOf(note.start);
+        const x2 = Math.max(x1 + dot, xOf(note.end));
+        g.globalAlpha = 0.55;
+        g.fillRect(x1, y - dot / 2, x2 - x1, dot);
+        g.globalAlpha = 1;
+        g.fillRect(x1, y - dot / 2, Math.min(2, x2 - x1), dot);
+      } else if (note.perc) {
+        g.fillRect(xOf(note.start) - dot / 2, y - dot / 2, dot, dot);
+      } else {
+        g.fillRect(xOf(note.start) - 1, y - dot / 2, 2, dot);
+      }
+    }
+    if (dom.chartPreviewCaption) {
+      const percCount = state.chartNotes.filter((note) => note.perc).length;
+      const chartChannels = state.activeParts.filter((part) => state.chartParts[part]).length;
+      const parts = [`노트 채널 ${chartChannels}/${state.activeParts.length}`];
+      if (percCount) parts.push(`북 · 심벌즈 노트 ${percCount.toLocaleString("ko-KR")}개`);
+      dom.chartPreviewCaption.textContent = `채보 미리보기 · ${parts.join(" · ")}`;
+    }
   }
 
   function updateScoreUi() {
@@ -2221,10 +2339,14 @@
     }
   }
 
-  function renderInstrumentRows(values = state.instruments) {
+  function renderInstrumentRows(values = state.instruments, chartValues = null) {
     if (!dom.instrumentRows) return;
     const sourceValues = normalizeInstrumentList(values);
+    const chartParts = normalizeChartParts(chartValues
+      ?? (dom.scoreDialog.open ? (readChartPartValues() || state.dialogDraftChartParts) : null)
+      ?? state.chartParts);
     state.dialogDraftInstruments = [...sourceValues];
+    state.dialogDraftChartParts = [...chartParts];
     dom.instrumentRows.innerHTML = "";
     for (let part = 0; part < 6; part++) {
       const row = document.createElement("div");
@@ -2242,7 +2364,19 @@
       select.addEventListener("change", () => {
         state.dialogDraftInstruments = readInstrumentRowsValues() || state.dialogDraftInstruments;
       });
-      row.append(label, select);
+      // 노트: 끄면 그 채널은 배경 연주만 하고 차트에는 노트를 만들지 않는다.
+      const chartToggle = document.createElement("label");
+      chartToggle.className = "chart-part-toggle";
+      chartToggle.title = "끄면 이 채널은 배경 연주만 하고 노트를 만들지 않습니다.";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.dataset.chartPart = String(part);
+      checkbox.checked = chartParts[part];
+      checkbox.addEventListener("change", () => {
+        state.dialogDraftChartParts = readChartPartValues() || state.dialogDraftChartParts;
+      });
+      chartToggle.append(checkbox, document.createTextNode("노트"));
+      row.append(label, select, chartToggle);
       dom.instrumentRows.appendChild(row);
     }
   }
@@ -2258,6 +2392,14 @@
     if (!selects.length) return null;
     const values = Array(6).fill(DEFAULT_INSTRUMENT);
     for (const select of selects) values[Number(select.dataset.instrumentPart)] = normalizeInstrumentKey(select.value);
+    return values;
+  }
+
+  function readChartPartValues() {
+    const boxes = [...dom.instrumentRows.querySelectorAll("input[data-chart-part]")];
+    if (!boxes.length) return null;
+    const values = Array(6).fill(true);
+    for (const box of boxes) values[Number(box.dataset.chartPart)] = box.checked;
     return values;
   }
 
@@ -2292,7 +2434,7 @@
         noteOffsetMs: state.noteOffsetMs
       }, { persist: true, source: "file" });
       if (dom.scoreDialog.open) {
-        populateScoreForm({ title: state.title, mml: state.mml, instruments: state.instruments }, { defaultInstruments: state.instrumentBaseline });
+        populateScoreForm({ title: state.title, mml: state.mml, instruments: state.instruments, chartParts: state.chartParts }, { defaultInstruments: state.instrumentBaseline });
       }
       const notes = [];
       if (source.skippedChannels > 0) notes.push(`채널 ${source.skippedChannels}개는 6채널을 넘어 뺐습니다`);
@@ -2356,7 +2498,7 @@
     state.scoreDialogApplied = false;
     state.dialogDefaultInstruments = [...state.instrumentBaseline];
     populateScoreForm(
-      { title: state.title, mml: state.mml, instruments: state.instruments },
+      { title: state.title, mml: state.mml, instruments: state.instruments, chartParts: state.chartParts },
       { defaultInstruments: state.instrumentBaseline }
     );
     openDialogWithPause(dom.scoreDialog);
@@ -2369,7 +2511,7 @@
     state.dialogDraftInstruments = normalizeInstrumentList(normalized.instruments);
     if (options.useAsDefault) state.dialogDefaultInstruments = [...state.dialogDraftInstruments];
     else if (options.defaultInstruments) state.dialogDefaultInstruments = normalizeInstrumentList(options.defaultInstruments);
-    renderInstrumentRows(state.dialogDraftInstruments);
+    renderInstrumentRows(state.dialogDraftInstruments, normalizeChartParts(normalized.chartParts));
     inspectDialogMml(normalized.mml);
     setDialogStatus("MML과 6개 채널의 악기를 확인한 뒤 적용하세요.", "");
   }
@@ -2400,11 +2542,15 @@
   function onScoreFormSubmit(event) {
     event.preventDefault();
     const instruments = readInstrumentRowsValues() || state.instruments;
+    const chartParts = readChartPartValues() || state.chartParts;
     try {
       const info = applyScoreData({
         title: dom.songTitleInput.value,
         mml: dom.mmlInput.value,
         instruments,
+        chartParts,
+        sourceLabel: state.sourceLabel,
+        converted: state.sourceConverted,
         keyCount: state.keyCount,
         difficulty: state.difficulty,
         noteOffsetMs: state.noteOffsetMs
@@ -2627,7 +2773,7 @@
   function announceReady() {
     postToParent("MML_RHYTHM_READY", {
       version: APP_VERSION,
-      accepts: ["mml", "midiBytes", "midiBuffer", "midiData", "title", "instruments", "parts", "keyCount", "difficulty", "noteOffsetMs", "sourceLabel"]
+      accepts: ["mml", "midiBytes", "midiBuffer", "midiData", "title", "instruments", "chartParts", "parts", "keyCount", "difficulty", "noteOffsetMs", "sourceLabel"]
     });
   }
 
@@ -2659,6 +2805,9 @@
         title: state.title,
         mml: state.mml,
         instruments: state.instruments,
+        chartParts: state.chartParts,
+        sourceLabel: state.sourceLabel,
+        converted: state.sourceConverted,
         keyCount: state.keyCount,
         difficulty: state.difficulty,
         noteOffsetMs: state.noteOffsetMs
@@ -2774,6 +2923,7 @@
         sourceMetadata: state.sourceMetadata ? { ...state.sourceMetadata, warnings: [...(state.sourceMetadata.warnings || [])] } : null,
         mml: state.mml,
         instruments: [...state.instruments],
+        chartParts: [...state.chartParts],
         keyCount: state.keyCount,
         difficulty: state.difficulty,
         noteOffsetMs: state.noteOffsetMs

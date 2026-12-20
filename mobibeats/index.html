@@ -21,7 +21,7 @@
 
   <link rel="icon" href="../assets/favicon.ico">
   <link rel="stylesheet" href="../plugins/common/site-navigation.css?v=20261220-kit1">
-  <link rel="stylesheet" href="styles.css?v=6.1.0&amp;rev=20261220-beats1">
+  <link rel="stylesheet" href="styles.css?v=6.2.0&amp;rev=20261220-beats2">
 </head>
 <body>
   <img src="../assets/icons/mobibard-mark-64.png" alt="MobiBard" aria-hidden="true" class="mobibard-thumbnail-probe" width="64" height="64" fetchpriority="high" decoding="async" style="position:fixed;width:64px;height:64px;left:-10000px;top:0;pointer-events:none;" />
@@ -131,6 +131,11 @@
           <div><span>채널</span><strong id="startChannelCount">0</strong></div>
         </div>
 
+        <figure class="chart-preview-wrap">
+          <canvas id="chartPreview" class="chart-preview" role="img" aria-label="채보 미리보기"></canvas>
+          <figcaption id="chartPreviewCaption" class="chart-preview-caption">채보 미리보기</figcaption>
+        </figure>
+
         <div id="startKeyGuide" class="start-key-guide"></div>
         <p id="startStatus" class="start-status">MML을 준비하고 있습니다.</p>
 
@@ -206,7 +211,7 @@
           <div class="section-heading">
             <div>
               <h3>채널별 악기</h3>
-              <p>MML 채널의 사용 여부와 관계없이 6개 악기를 미리 선택할 수 있습니다.</p>
+              <p>채널마다 마비노기 악기를 고릅니다. <strong>노트</strong>를 끈 채널은 노트 없이 배경 연주만 합니다.</p>
             </div>
             <div class="section-state-group">
               <span id="scoreChannelCount" class="state-pill channel-count-pill">MML 채널 0개</span>
@@ -284,11 +289,11 @@
       </section>
       <section>
         <h3>난이도와 키 설정</h3>
-        <p>HARD는 가능한 노트를 가장 많이 사용합니다. NORMAL은 빠른 연속 구간과 큰 동시 입력을 더 줄이고, EASY는 과밀 구간의 중간 노트를 적극적으로 덜어 대표 노트 중심으로 구성합니다. 시작 화면에서 4·5·6키를 자유롭게 선택할 수 있습니다.</p>
+        <p>HARD는 가능한 노트를 가장 많이 사용합니다. NORMAL은 1초에 입력 4번 정도, EASY는 2번 정도를 넘지 않도록 정박 · 긴 음 · 큰 소리 위주로 남기고 빽빽한 구간만 덜어 냅니다. 동시에 누르는 노트도 NORMAL은 2개, EASY는 1개까지입니다. 시작 화면에서 4·5·6키를 자유롭게 선택할 수 있고, 연주 정보에서 채널마다 <strong>노트</strong>를 꺼서 배경 연주로만 둘 수 있습니다.</p>
       </section>
       <section>
         <h3>노트와 판정</h3>
-        <p><code>L2</code> 미만은 단노트, <code>L2</code> 이상은 장노트입니다. 장노트는 시작 지점에서 키를 누르고 끝까지 유지해야 합니다.</p>
+        <p>2박(<code>L2</code>) 이상인 음은 장노트입니다. 마비노기는 모든 음을 3초 뒤에 놓으므로 장노트도 소리가 나는 3초까지만 잡습니다. 북 · 심벌즈 채널은 모두 단노트이며, 북은 왼쪽 레인 · 심벌즈는 오른쪽 레인에 놓입니다. 장노트는 시작 지점에서 키를 누르고 끝까지 유지해야 합니다.</p>
         <div class="judgement-guide">
           <span class="perfect">Perfect ±55ms</span>
           <span class="great">Great ±90ms</span>
@@ -369,8 +374,8 @@
   <script src="../plugins/common/soundbank-stack.js?v=20261127-13"></script>
   <script src="../assets/default_sf3.js?v=20261120-env9"></script>
   <script src="../plugins/common/site-navigation.js?v=20261220-kit1"></script>
-  <script src="js/runtime.js?v=6.1.0&amp;rev=20261220-beats1"></script>
-  <script src="js/source-loader.js?v=6.1.0&amp;rev=20261220-beats1"></script>
-  <script src="js/game.js?v=6.1.0&amp;rev=20261220-beats1"></script>
+  <script src="js/runtime.js?v=6.2.0&amp;rev=20261220-beats2"></script>
+  <script src="js/source-loader.js?v=6.2.0&amp;rev=20261220-beats2"></script>
+  <script src="js/game.js?v=6.2.0&amp;rev=20261220-beats2"></script>
 </body>
 </html>

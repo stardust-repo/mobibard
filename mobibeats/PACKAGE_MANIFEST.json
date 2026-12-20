@@ -1,10 +1,10 @@
 {
   "name": "MobiBeats",
   "display_name": "모비비츠",
-  "version": "6.1.0",
+  "version": "6.2.0",
   "type": "repository-integrated-static-webpage",
   "deployment_root": "repository-root",
-  "updated_utc": "2026-12-20T14:32:34Z",
+  "updated_utc": "2026-12-20T14:52:39Z",
   "entry": "index.html",
   "files": [
     {
@@ -14,23 +14,23 @@
     },
     {
       "path": "README.md",
-      "size": 4893,
-      "sha256": "fb3fac8eb7100bca58c952c9edccb5d1bc9a2882af05e5f807afe30527fedd5b"
+      "size": 6355,
+      "sha256": "5c53196f68d27de667bd7b88cd9db40d5db40c2bde794f3d517fa7f96dcd7d56"
     },
     {
       "path": "index.html",
-      "size": 24023,
-      "sha256": "0b82f23d42a822a3ef4b407828978be593ad54d5532b1b3526287f558e8056ae"
+      "size": 24725,
+      "sha256": "49638632036953c95426d09aef01b44e15063503e649394389d61844d15696bb"
     },
     {
       "path": "js/game.js",
-      "size": 111106,
-      "sha256": "340d4636f9adf7a7c87f187d3231d18d18f932b56cbf13d930750a34a94831de"
+      "size": 120217,
+      "sha256": "c1350b3d60e08b816b8a5ae52376f0e190ff389c7af3fd40e3f9b254b07a4923"
     },
     {
       "path": "js/runtime.js",
       "size": 1949,
-      "sha256": "0355a8634c2e9a37b0963b8caf881f70bb83cfbc854e300b5ccc5912074520c5"
+      "sha256": "253a4bbdbf2804731b4d90ef1caecbae3d728a9aee0055d50fce8e290e041355"
     },
     {
       "path": "js/source-loader.js",
@@ -39,8 +39,8 @@
     },
     {
       "path": "styles.css",
-      "size": 32983,
-      "sha256": "34a70b34631861e9d5b0e0188767c09735d733251a3d07b25e7e8b0a34164a28"
+      "size": 33859,
+      "sha256": "da3eb4a5edb95dcd15e1cf5a88fcf25734a35b4c1fa64a69f3c608f58cce8441"
     }
   ],
   "shared_dependencies": [
