@@ -1,0 +1,8 @@
+# 기준 소리와 그 측정값은 저장소에 올리지 않습니다 (README 참고)
+*.wav
+*.ogg
+*.flac
+*.spec.json
+reference/
+out/
+__pycache__/
