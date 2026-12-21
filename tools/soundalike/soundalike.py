@@ -712,13 +712,18 @@ def main(argv=None):
     elif args.cmd == "compare":
         print(json.dumps(compare(args.ref, args.new), indent=1))
     elif args.cmd == "batch":
-        files = sorted(f for f in glob.glob(os.path.join(args.ref_dir, "*"))
+        # sub-folders too (e.g. Instruments/Piano/C4.wav)
+        files = sorted(f for f in glob.glob(os.path.join(args.ref_dir, "**", "*"), recursive=True)
                        if f.lower().endswith((".wav", ".ogg", ".flac")))
+        if not files:
+            sys.exit(f"no .wav/.ogg/.flac files under {args.ref_dir}")
+        print(f"{len(files)} files", flush=True)
         os.makedirs(os.path.join(args.out_dir, "spec"), exist_ok=True)
         os.makedirs(os.path.join(args.out_dir, "wav"), exist_ok=True)
         report = {}
         for f in files:
-            base = os.path.splitext(os.path.basename(f))[0]
+            rel = os.path.relpath(f, args.ref_dir)
+            base = os.path.splitext(rel)[0].replace(os.sep, "_").replace("/", "_")
             spec = analyze(f)
             with open(os.path.join(args.out_dir, "spec", base + ".spec.json"), "w", encoding="utf-8") as fh:
                 json.dump(spec, fh, ensure_ascii=False, indent=1)
