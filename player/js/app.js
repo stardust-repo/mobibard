@@ -6980,6 +6980,11 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       getMidiGroups: () => (Array.isArray(pendingMidiSettings?.groups) ? pendingMidiSettings.groups : []),
       getIncludedGroupIds: () => { try { return getMidiIncludedGroupIds(); } catch (_) { return []; } },
       previewInstrument: (groupId, fromSeconds, button) => previewMidiInstrument(groupId, button || null, "", { fromSeconds }),
+      // 드럼 채널 종류: 북 "skin" · 심벌즈 "metal" · 드럼 세트 "any" · 드럼이 아니면 ""
+      getDrumPartKinds: () => {
+        const keys = normalizePresetKeyArray(partPresetKeys);
+        return getDrumSimplifyPartMask().map((on, index) => !on ? "" : /^0:12(?!\d)/.test(keys[index]) ? "skin" : /^0:13(?!\d)/.test(keys[index]) ? "metal" : "any");
+      },
       partLabel: index => PART_LABELS[index],
       text: (key, args) => i18nText(key, args)
     });

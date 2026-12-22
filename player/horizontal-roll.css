@@ -29,7 +29,7 @@
 }
 .v2-roll-overview {
   position: relative;
-  height: 30px;
+  height: 45px; /* 노트 배치 30px + 시간 눈금 15px */
   cursor: pointer;
   touch-action: pan-y;
 }
@@ -63,6 +63,8 @@
   cursor: pointer;
 }
 .v2-roll-tools > .v2-roll-tool:hover { background: color-mix(in srgb, var(--accent, #4f46e5) 30%, transparent); }
+.v2-roll-tools > .v2-roll-tool[aria-pressed="true"] { background: var(--accent, #4f46e5); color: #fff; }
+.v2-roll-tools > .v2-roll-tool:disabled { opacity: .4; cursor: not-allowed; }
 .v2-roll-tool > svg { display: block; }
 
 .v2-roll-menu button.is-danger:not(:disabled) { color: #e11d48; }
@@ -71,7 +73,7 @@
 /* 트랙바를 끄는 동안 위치(시간 · 마디) */
 .v2-roll-tip {
   position: absolute;
-  bottom: 34px;
+  bottom: 49px;
   z-index: 4;
   padding: 3px 8px;
   border-radius: 6px;
@@ -113,7 +115,7 @@
 
 @media (max-width: 620px) {
   .v2-roll-stage { height: 180px; }
-  .v2-roll-overview { height: 26px; }
+  .v2-roll-overview { height: 41px; }
 }
 
 /* 2. 노트를 누르면 해당 악기 항목을 반짝인다.
