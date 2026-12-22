@@ -2044,7 +2044,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       if (!part) continue;
       if (any) line.append(el("span", "wb19-part-counts-sep", { text: " · " }));
       const count = el("span", "wb19-part-count", { text: part.length.toLocaleString(), title: channelLabel(index) });
-      count.style.color = `var(--part${index % 6})`;
+      count.style.color = `var(--part${index})`;
       line.append(count);
       any = true;
     }
@@ -3764,12 +3764,14 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
   }
   // 공용 강조 함수는 병렬 악보를 12채널로 채워 그리므로, 악보 하나(6채널)는 채널 색만 직접 칠한다.
   function renderScoreHighlight(value) {
+    // 악보 B를 보고 있으면 채널 7~12 색을 쓴다.
+    const offset = (allViewScoreIndex() || 0) * 6;
     const esc = text => String(text).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
     const match = String(value).match(/^(\s*MML\s*@)([\s\S]*?)(;?)(\s*)$/i);
     if (!match) return esc(value) + "\n";
     const parts = match[2].split(",");
     return `<span class="mml-prefix">${esc(match[1])}</span>`
-      + parts.map((part, index) => `<span class="ch${index % 6}">${esc(part)}</span>`).join('<span class="mml-separator">,</span>')
+      + parts.map((part, index) => `<span class="ch${Math.min(PART_SLOT_MAX - 1, offset + index)}">${esc(part)}</span>`).join('<span class="mml-separator">,</span>')
       + (match[3] ? '<span class="mml-suffix">;</span>' : "") + esc(match[4]) + "\n";
   }
 
@@ -11789,8 +11791,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     };
     const makeRow = (channelIndex, label) => {
       const row = document.createElement("div");
-      row.className = `wb15-arr-row part-${channelIndex % 6}`;
-      row.style.setProperty("--wb15-channel-color", `var(--part${channelIndex % 6})`);
+      row.className = `wb15-arr-row part-${channelIndex}`;
+      row.style.setProperty("--wb15-channel-color", `var(--part${channelIndex})`);
       row.appendChild(Object.assign(document.createElement("span"), { className: "wb15-arr-row-name", textContent: label }));
       return row;
     };
@@ -11878,9 +11880,9 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         setting.overlapMergeMode = mergeMode;
         setting.overlapMerge = mergeMode !== "none";
         const row = document.createElement("div");
-        row.className = `wb15-arr-row wb15-manual-row part-${i % 6}`;
+        row.className = `wb15-arr-row wb15-manual-row part-${i}`;
         row.dataset.channelIndex = String(i);
-        row.style.setProperty("--wb15-channel-color", `var(--part${i % 6})`);
+        row.style.setProperty("--wb15-channel-color", `var(--part${i})`);
         row.appendChild(Object.assign(document.createElement("span"), { className: "wb15-arr-row-name", textContent: PART_LABELS[i] }));
         row.appendChild(renderArrangeSegmented(roleOptions, setting.role, roleLabel, value => {
           updateMidiChannelRole(i, value);
@@ -11926,13 +11928,13 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       const selected = Boolean(pendingMidiSettings.channels[index]?.selectedInstrumentGroups?.has(group.id));
       return `
       <button
-        class="midi-part-chip midi-part-toggle wb13-instrument-channel-button part-${index % 6}${index >= 6 ? " score-b-chip" : ""}${selected ? " selected" : ""}"
+        class="midi-part-chip midi-part-toggle wb13-instrument-channel-button part-${index}${index >= 6 ? " score-b-chip" : ""}${selected ? " selected" : ""}"
         type="button"
         data-midi-group-channel="${index}"
         aria-pressed="${selected ? "true" : "false"}"
         aria-label="${escapeHtml(i18nText("aria.select_item", [label]))}"
         title="${escapeHtml(label)}"
-        style="--wb13-channel-color:var(--part${index % 6})"
+        style="--wb13-channel-color:var(--part${index})"
       >${escapeHtml(shortLabel(index))}</button>`;
     }).join("");
   }
@@ -13369,7 +13371,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
     for (let i = 0; i < partSlots(); i++) {
       const row = document.createElement("div");
-      row.className = `part-sound-row part-${i % 6}`;
+      row.className = `part-sound-row part-${i}`;
       const label = document.createElement("label");
       label.className = "part-sound-label";
       label.htmlFor = `partSoundSelect${i}`;
@@ -14301,7 +14303,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   function timelinePartColor(part) {
-    const raw = getComputedStyle(document.documentElement).getPropertyValue(`--part${part % 6}`).trim();
+    const raw = getComputedStyle(document.documentElement).getPropertyValue(`--part${part % PART_SLOT_MAX}`).trim();
     return raw || ["#dc2626", "#16a34a", "#2563eb", "#b58105", "#0891b2", "#c026d3"][part % 6];
   }
 
@@ -15771,7 +15773,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       blackLane: dark ? "rgba(255, 255, 255, 0.035)" : "rgba(15, 23, 42, 0.035)",
       blackA: "#020617",
       blackB: "#111827",
-      parts: Array.from({ length: PART_SLOT_MAX }, (_, i) => getCanvasCssVar(`--part${i % 6}`, ["#dc2626", "#16a34a", "#2563eb", "#b58105", "#0891b2", "#c026d3"][i % 6]))
+      parts: Array.from({ length: PART_SLOT_MAX }, (_, i) => getCanvasCssVar(`--part${i}`, ["#dc2626", "#16a34a", "#2563eb", "#b58105", "#0891b2", "#c026d3"][i % 6]))
     };
   }
 
@@ -16394,7 +16396,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
     const detailedParts = typeof splitMmlPartsDetailed === "function" ? splitMmlPartsDetailed(s).slice(0, PART_SLOT_MAX) : [];
     detailedParts.forEach((info, index) => {
-      const partClass = `ch${index % 6}`;
+      const partClass = `ch${index}`;
       addRangeClass(classes, info.sourceStart, info.sourceEnd, partClass);
       const invalid = findInvalidPartChars(info.text);
       invalid.forEach(pos => addRangeClass(classes, info.sourceStart + pos, info.sourceStart + pos + 1, "invalid-code"));
