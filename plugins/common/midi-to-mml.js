@@ -694,24 +694,54 @@
       grid: Math.max(0, Math.round(t.tick / ticksPerGrid)),
       bpm: t.bpm
     })));
-    const firstSec = gridToSeconds(firstGrid, tempoGridEvents);
+    // fromSeconds(선택): 곡 처음 기준 초. 주면 그 위치부터 들려준다(없으면 이 악기의 첫 음부터).
+    //   그 위치에 울리는 음이 없고 다음 음까지 0.5초 넘게 비면, 가장 가까운 음 조금 앞으로 옮긴다.
+    // skipGapSeconds(선택): 이만큼 이상 아무 음도 없는 구간은 0.3초 쉼만 남기고 건너뛴다.
+    //   건너뛴 자리는 timeMap([{ at: 미리듣기 초, source: 곡 초 }])으로 돌려준다.
+    const timed = notes.map(n => ({ n, s: gridToSeconds(n.startGrid, tempoGridEvents), e: gridToSeconds(n.endGrid, tempoGridEvents) }));
+    const fromSeconds = Number(options.fromSeconds);
+    let firstSec = timed.length ? timed[0].s : 0;
+    if (Number.isFinite(fromSeconds) && options.fromSeconds != null) {
+      const t = Math.max(0, fromSeconds);
+      firstSec = t;
+      const sounding = timed.some(x => x.s <= t + 1e-6 && x.e > t + 0.05);
+      const next = timed.find(x => x.s > t);
+      if (!sounding && (!next || next.s - t > 0.5)) {
+        let prev = null;
+        for (const x of timed) { if (x.s <= t) prev = x; else break; }
+        const nearest = !prev ? next : !next ? prev : (t - prev.s <= next.s - t ? prev : next);
+        if (nearest) firstSec = Math.max(0, nearest.s - 0.15);
+      }
+    }
     const maxSeconds = Math.max(2, Math.min(20, Number(options.maxSeconds ?? options.seconds ?? 8) || 8));
     const tailSeconds = Math.max(0.25, Math.min(2, Number(options.tailSeconds ?? 0.75) || 0.75));
+    const skipGap = Number(options.skipGapSeconds);
+    const gapLimit = Number.isFinite(skipGap) && skipGap > 0 ? skipGap : Infinity;
+    const GAP_KEEP = 0.3;
     const previewNotes = [];
-    for (const n of notes) {
-      const start = gridToSeconds(n.startGrid, tempoGridEvents) - firstSec;
+    const timeMap = [{ at: 0, source: firstSec }];
+    let shift = 0;
+    let soundEnd = firstSec;
+    for (const x of timed) {
+      if (x.e <= firstSec) continue;
+      if (x.s >= firstSec && x.s - soundEnd >= gapLimit) {
+        shift += x.s - soundEnd - GAP_KEEP;
+        timeMap.push({ at: x.s - firstSec - shift, source: x.s });
+      }
+      if (x.e > soundEnd) soundEnd = x.e;
+      const start = x.s - firstSec - shift;
       if (start > maxSeconds) break;
-      const end = gridToSeconds(n.endGrid, tempoGridEvents) - firstSec;
+      const end = x.e - firstSec - shift;
       const clippedStart = Math.max(0, start);
       const clippedEnd = Math.min(maxSeconds + tailSeconds, end);
       const durationSec = clippedEnd - clippedStart;
       if (durationSec <= 0.01) continue;
       previewNotes.push({
         part: 0,
-        midi: n.midi,
+        midi: x.n.midi,
         start: clippedStart,
         durationSec,
-        volume: n.velocity
+        volume: x.n.velocity
       });
     }
     if (!previewNotes.length) throw new Error(tr("midi.err_preview_silent"));
@@ -730,8 +760,46 @@
       notes: previewNotes,
       duration,
       firstGrid,
+      startSeconds: firstSec,
+      timeMap,
       noteCount: rawNotes.length
     };
+  }
+
+  // 곡 전체 시간(첫 음~마지막 음, 박 단위)의 1/30도 안 되게 음이 있는 악기 파트 id 목록.
+  // Simple·Player가 처음 악기를 고를 때 뺀다. 빼고 나면 남는 악기가 없을 때는 빈 목록을 돌려준다(전부 넣음).
+  // 드럼 채널(10번)을 타악기마다 나눈 항목(드럼·북 · 심벌즈 …)은 드럼 한 벌을 쪼갠 것이라 드물게 쳐도 빼지 않는다.
+  function sparseInstrumentGroupIds(bytes, options = {}) {
+    const ratio = Number(options.ratio) > 0 ? Number(options.ratio) : 1 / 30;
+    let midi;
+    try { midi = parseMidiFile(bytes, options); } catch (_) { return []; }
+    if (!midi || midi.smpteDivision || !(midi.ppq > 0)) return [];
+    const ppq = midi.ppq;
+    const sourceGroups = buildInstrumentSourceGroups(midi, ppq / GRID_PER_BEAT);
+    const choices = buildInstrumentChoices(sourceGroups);
+    const sourceToChoice = new Map();
+    for (const choice of choices) for (const sourceId of choice.sourceGroupIds || []) sourceToChoice.set(sourceId, choice.id);
+    const beatsById = new Map();
+    const keepIds = new Set();
+    let firstBeat = Infinity, lastBeat = -Infinity;
+    for (const n of midi.notes || []) {
+      if (!isMmlPitchSupported(n.midi)) continue;
+      const info = getInstrumentGroupInfo(n);
+      const id = String(sourceToChoice.get(info.id) || info.choiceId || "");
+      if (!id) continue;
+      const b0 = Math.floor(Math.max(0, n.startTick) / ppq);
+      const b1 = Math.max(b0, Math.floor((Math.max(n.endTick, n.startTick + 1) - 1) / ppq));
+      if (b0 < firstBeat) firstBeat = b0;
+      if (b1 > lastBeat) lastBeat = b1;
+      if (info.isDrumNoteGroup) { keepIds.add(id); continue; }
+      if (!beatsById.has(id)) beatsById.set(id, new Set());
+      const set = beatsById.get(id);
+      for (let b = b0; b <= b1; b++) set.add(b);
+    }
+    if ((!beatsById.size && !keepIds.size) || !Number.isFinite(firstBeat)) return [];
+    const total = Math.max(1, lastBeat - firstBeat + 1);
+    const sparse = [...beatsById].filter(([id, set]) => !keepIds.has(id) && set.size / total < ratio).map(([id]) => id);
+    return sparse.length >= beatsById.size + [...keepIds].filter(id => !beatsById.has(id)).length ? [] : sparse;
   }
 
   function buildMidiFilePreview(bytes, options = {}) {
@@ -2633,5 +2701,5 @@
     };
   }
 
-  window.MabiMidi = Object.freeze({ version: "5.3.0", drumGroupOf: getDrumGroup, buildEffectLine, mabiDrumHit, drumHitVolume, instrumentGroupOf: getInstrumentGroupInfo, midiToMml, arrangeMidiToMml, analyzeMidi, buildMidiInstrumentPreview, buildMidiFilePreview, parseMidiFile, assignNotesToVoices, recommendInstrumentAssignment, applySmartAutoToGridNotes });
+  window.MabiMidi = Object.freeze({ version: "5.3.0", drumGroupOf: getDrumGroup, buildEffectLine, mabiDrumHit, drumHitVolume, instrumentGroupOf: getInstrumentGroupInfo, midiToMml, arrangeMidiToMml, analyzeMidi, buildMidiInstrumentPreview, buildMidiFilePreview, sparseInstrumentGroupIds, parseMidiFile, assignNotesToVoices, recommendInstrumentAssignment, applySmartAutoToGridNotes });
 })();

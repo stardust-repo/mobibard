@@ -1325,6 +1325,19 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
   }
 
   function normalizeTempoOverride(value = {}) {
+    // 템포 추가(insert)·삭제(delete): 박 위치로만 찾는다(재생롤 우클릭 메뉴).
+    if (value.kind === "insert" || value.kind === "delete") {
+      const beat = normalizeOverrideBeat(value.beat);
+      return {
+        key: `${value.kind}:beat${beat.toFixed(6)}`,
+        kind: value.kind,
+        bpm: value.kind === "insert" ? normalizeOverrideBpm(value.bpm) : 0,
+        part: 0,
+        beat,
+        partOrdinal: -1,
+        globalOrdinal: -1
+      };
+    }
     const kind = value.kind === "start" ? "start" : "explicit";
     const bpm = normalizeOverrideBpm(value.bpm);
     // Recalculating edits (노트 재계산) also rewrite note lengths, so each one is kept as its own
@@ -1501,10 +1514,114 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     return output;
   }
 
+  // ---- 템포 추가·삭제 ----
+  // 첫 채널에서 박 위치(beat)에 가장 가까운 음·쉼표 앞 자리를 찾는다(붙임줄 & 바로 뒤는 피한다).
+  function findTempoInsertIndex(mml, beat) {
+    const parts = window.MabiMml?.splitMmlPartsDetailed?.(mml) || [];
+    const part = parts[0];
+    if (!part) return -1;
+    const s = part.text;
+    const NOTE = "cdefgab";
+    let i = 0, pos = 0, defaultBeats = 1;
+    let best = { index: part.sourceEnd, dist: Infinity };
+    const readNumber = () => { const from = i; while (i < s.length && /\d/.test(s[i])) i++; return i > from ? Number(s.slice(from, i)) : null; };
+    const readDots = base => { let dur = base, add = base / 2; while (s[i] === ".") { dur += add; add /= 2; i++; } return dur; };
+    const consider = (index, at) => {
+      let k = index - 1;
+      while (k >= 0 && /\s/.test(s[k])) k--;
+      if (k >= 0 && s[k] === "&") return;
+      const dist = Math.abs(at - beat);
+      if (dist < best.dist - 1e-9) best = { index: part.sourceStart + index, dist };
+    };
+    while (i < s.length) {
+      const start = i;
+      const ch = s[i].toLowerCase();
+      if (NOTE.includes(ch) || ch === "r") {
+        consider(start, pos);
+        i++;
+        if (ch !== "r" && (s[i] === "+" || s[i] === "#" || s[i] === "-")) i++;
+        const n = readNumber();
+        pos += n == null ? readDots(defaultBeats) : (n > 0 ? readDots(4 / n) : 0);
+      } else if (ch === "n") {
+        consider(start, pos);
+        i++;
+        readNumber();
+        pos += readDots(defaultBeats);
+      } else if (ch === "l") {
+        i++;
+        const n = readNumber();
+        if (n != null && n > 0) defaultBeats = readDots(4 / n);
+      } else {
+        i++;
+        if (ch === "t" || ch === "o" || ch === "v") readNumber();
+      }
+    }
+    consider(s.length, pos);
+    return best.index;
+  }
+
+  function applyTempoStructureOverride(mml, override) {
+    let output = String(mml || "");
+    const beat = normalizeOverrideBeat(override?.beat);
+    const near = tempo => Math.abs((Number(tempo.beat) || 0) - beat) <= 1e-4;
+    if (override?.kind === "delete") {
+      if (beat <= TEMPO_OVERRIDE_BEAT_EPSILON) return output;
+      const { events } = parseTempoCommandData(output);
+      for (const tempo of events.filter(near).sort((a, b) => b.globalSourceStart - a.globalSourceStart)) {
+        output = `${output.slice(0, tempo.globalSourceStart)}${output.slice(tempo.globalSourceEnd)}`;
+      }
+      return output;
+    }
+    if (override?.kind === "insert") {
+      const bpm = normalizeOverrideBpm(override.bpm);
+      const { events } = parseTempoCommandData(output);
+      const existing = events.filter(near);
+      if (existing.length) {
+        for (const tempo of existing.sort((a, b) => b.globalSourceStart - a.globalSourceStart)) {
+          output = `${output.slice(0, tempo.globalSourceStart)}T${bpm}${output.slice(tempo.globalSourceEnd)}`;
+        }
+        return output;
+      }
+      const index = findTempoInsertIndex(output, beat);
+      if (index < 0) return output;
+      return `${output.slice(0, index)}T${bpm}${output.slice(index)}`;
+    }
+    return output;
+  }
+  window.MobibardTempoStructure = Object.freeze({ apply: (mml, override) => applyTempoStructureOverride(mml, override) });
+
+  function recordTempoStructureOverride(detail = {}) {
+    const override = normalizeTempoOverride({ kind: detail.kind, beat: detail.beat, bpm: detail.bpm });
+    const near = item => Math.abs((Number(item.beat) || 0) - override.beat) <= 1e-4;
+    let list = normalizeTempoOverrides(state.tempoOverrides);
+    if (override.kind === "delete" && list.some(item => item.kind === "insert" && near(item))) {
+      // 내가 추가한 템포를 지우는 것이면 추가 기록만 없앤다.
+      list = list.filter(item => !(item.kind === "insert" && near(item)));
+    } else {
+      // 같은 박의 예전 추가·삭제·수정 기록은 새 기록이 대신한다.
+      list = list.filter(item => !(near(item) && (item.kind === "insert" || item.kind === "delete" || item.kind === "explicit")));
+      list.push(override);
+    }
+    state.tempoOverrides = list;
+    state.lastApplySignature = "";
+    state.manualEdited = true;
+    invalidateCopySplitPlan();
+    if (state.ui.manualBadge) state.ui.manualBadge.hidden = false;
+    markPlayerEdited();
+    scheduleChannelCountsUpdate();
+    scheduleCopyRowsRender();
+    scheduleOptionMetricsUpdate();
+    scheduleSessionPersist();
+  }
+
   function applyTempoOverridesToMml(mml, values = state.tempoOverrides) {
     let output = String(mml || "");
-    const overrides = normalizeTempoOverrides(values);
+    let overrides = normalizeTempoOverrides(values);
     if (!output || !overrides.length) return output;
+    const isStructural = item => item.kind === "insert" || item.kind === "delete";
+    for (const item of overrides.filter(isStructural)) output = applyTempoStructureOverride(output, item);
+    overrides = overrides.filter(item => !isStructural(item));
+    if (!overrides.length) return output;
     if (overrides.some(override => override.recalc)) return applyTempoOverridesSequentially(output, overrides);
 
     const { parsed, events } = parseTempoCommandData(output);
@@ -4093,6 +4210,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     // 채널 악기가 바뀌면 드럼 간소화 대상도 바뀔 수 있다(대상이 같으면 적용 서명이 같아 다시 계산하지 않는다).
     window.addEventListener("mobibard:part-instruments-changed", () => queueApply({ userEdit: false }));
     window.addEventListener("mobibard:tempo-edit-committed", event => recordTempoOverride(event.detail || {}));
+    window.addEventListener("mobibard:tempo-structure-committed", event => recordTempoStructureOverride(event.detail || {}));
     window.addEventListener("mobibard:midi-settings-dirty", () => {
       queueMicrotask(() => refreshInstrumentDirtyState());
     });
@@ -4130,6 +4248,16 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
         state.ui.originalCheckbox.setAttribute("aria-checked", active ? "true" : "false");
       }
       state.ui.previewBlock?.classList.toggle("is-original-preview", active);
+      // 원본 재생 중에는 채널 음소거를 쓸 수 없다(원본은 채널로 나뉘지 않음).
+      const muteButton = $("muteControlButton");
+      if (muteButton) {
+        muteButton.disabled = active;
+        muteButton.classList.toggle("is-disabled", active);
+        if (active) {
+          const popover = $("muteControlPopover");
+          if (popover && !popover.hidden) { popover.hidden = true; muteButton.setAttribute("aria-expanded", "false"); }
+        }
+      }
     });
     window.addEventListener("mobibard:midi-quantize-state", event => {
       state.midiQuantizeAvailable = Boolean(event.detail?.available);
@@ -6806,6 +6934,78 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     });
     installPianoRollRefreshHooks();
     installTimelineActivityRefreshHooks();
+    // v2 가로 피아노롤(js/horizontal-roll.js)이 재생 상태·노트·템포·MIDI 악기를 읽고 재생 위치를 옮기는 통로.
+    window.__mobibardV2Bridge = Object.freeze({
+      getNotes: () => getVisiblePianoRollNotes(),
+      getTemporalIndex: () => { getVisiblePianoRollNotes(); return pianoRollTemporalIndex; },
+      temporalWindow,
+      getVersion: () => scheduleCacheVersion,
+      getDuration: () => getPianoRollRenderDuration(),
+      getCurrent: () => (isPlaying ? getCurrentPlaybackOffset() : currentOffset),
+      isPlaying: () => Boolean(isPlaying),
+      getColors: () => buildPianoRollCanvasColors(),
+      getTempoMap: () => getPianoRollTempoMap(),
+      beatToSeconds: pianoRollBeatToSeconds,
+      secondsToBeat: pianoRollSecondsToBeat,
+      getTempoMarkers: () => (Array.isArray(scheduleCache?.tempoMarkers) ? scheduleCache.tempoMarkers : []),
+      isOverride: () => Boolean(playbackSourceOverride || playbackMidiOriginalOverride),
+      getSplitMarkers: () => {
+        if (playbackSourceOverride || playbackMidiOriginalOverride) return [];
+        try { return getScoreSplitMarkers() || []; } catch (_) { return []; }
+      },
+      editTempo: marker => {
+        if (playbackSourceOverride || playbackMidiOriginalOverride || !marker) return;
+        void openTempoEditDialog(marker);
+      },
+      addTempo: (beat, time, bpm) => {
+        if (playbackSourceOverride || playbackMidiOriginalOverride) return;
+        void openTempoEditDialog({ insert: true, beat: Number(beat) || 0, time: Number(time) || 0, bpm: Number(bpm) || 120, part: -1 });
+      },
+      deleteTempo: marker => {
+        if (playbackSourceOverride || playbackMidiOriginalOverride || !marker || !((Number(marker.beat) || 0) > 1e-6)) return;
+        applyTempoStructureEdit("delete", Number(marker.beat) || 0, 0, marker.time);
+      },
+      beginSeek() {
+        isSeeking = true;
+        seekPreviewLastBucket = -1;
+        stopSeekPreviewAudio();
+      },
+      seek(seconds, commit) {
+        const max = Math.max(0, Number(progressSlider.max) || 0);
+        progressSlider.value = String(Math.max(0, Math.min(max, Number(seconds) || 0)));
+        if (commit) isSeeking = false;
+        handleSeekInput(Boolean(commit));
+      },
+      getMidiImport: () => pendingMidiImport || null,
+      getMidiGroups: () => (Array.isArray(pendingMidiSettings?.groups) ? pendingMidiSettings.groups : []),
+      getIncludedGroupIds: () => { try { return getMidiIncludedGroupIds(); } catch (_) { return []; } },
+      previewInstrument: (groupId, fromSeconds, button) => previewMidiInstrument(groupId, button || null, "", { fromSeconds }),
+      partLabel: index => PART_LABELS[index],
+      text: (key, args) => i18nText(key, args)
+    });
+    window.dispatchEvent(new CustomEvent("mobibard:v2-bridge-ready"));
+
+    // 스페이스: 팝업(대화상자·메뉴)이 열려 있지 않으면 포커스와 상관없이 재생/중단.
+    // document 캡처 단계에서 받는다(공간 사운드 창은 window 캡처에서 먼저 처리하고 전파를 멈춘다).
+    function isAnyPopupOpen() {
+      return [...document.querySelectorAll('dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"]')].some(el => {
+        if (el.tagName === "DIALOG") return el.open;
+        if (el.hidden || el.closest("[hidden]") || el.classList.contains("sr-mini-mode")) return false;
+        if (!el.getClientRects().length) return false;
+        const style = getComputedStyle(el);
+        return style.visibility !== "hidden" && style.display !== "none";
+      });
+    }
+    document.addEventListener("keydown", event => {
+      if (event.code !== "Space" && event.key !== " ") return;
+      if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
+      if (isAnyPopupOpen()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
+      const button = document.getElementById("playToggleBtn");
+      if (button && !button.disabled) button.click();
+    }, true);
     copyBtn.addEventListener("click", async () => {
       if (!(await runPlayerUiBeforeAction("copy"))) return;
       void copyVisibleMml();
@@ -11426,9 +11626,15 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   function applyInitialMidiGroupAssignment(settings) {
-    // 처음에는 모든 악기 파트를 정리에 넣는다. 드럼 파트는 나머지 주자 악기로 드럼을 골랐을 때만 쓰인다.
+    // 처음에는 악기 파트를 정리에 넣는다. 드럼 파트는 나머지 주자 악기로 드럼을 골랐을 때만 쓰인다.
+    // 곡 전체 시간의 1/30도 안 되게 음이 있는 파트는 체크를 끈 채로 둔다(Simple과 같은 규칙, 남는 악기가 없으면 전부 넣음).
     if (!settings?.groups?.length) return;
-    settings.includedGroups = new Set(settings.groups.map(group => String(group.id)));
+    let sparse = [];
+    try { sparse = pendingMidiImport?.bytes ? (window.MabiMidi?.sparseInstrumentGroupIds?.(pendingMidiImport.bytes) || []) : []; } catch (_) { sparse = []; }
+    const skip = new Set(sparse.map(String));
+    const ids = settings.groups.map(group => String(group.id));
+    const kept = ids.filter(id => !skip.has(id));
+    settings.includedGroups = new Set(kept.length ? kept : ids);
   }
 
   function updateMidiQuantizeToggle() {
@@ -12083,7 +12289,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       head.appendChild(actions);
     }
     actions.querySelector("#midiSelectAllBtn").textContent = i18nText("midi.select_all");
-    actions.querySelector("#midiClearAllBtn").textContent = i18nText("midi.clear_all");
+    actions.querySelector("#midiClearAllBtn").textContent = i18nText("midi.clear_all_inst");
     actions.querySelector("#midiRecommendBtn").textContent = i18nText("midi.recommend_assign");
   }
 
@@ -12111,6 +12317,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         <strong class="wb8-midi-instrument-name">${escapeHtml(name)}</strong>
         <span class="wb8-midi-instrument-count">${escapeHtml(i18nText("midi.note_count", [formatCount(group.noteCount)]))}</span>
         <button class="midi-preview-btn wb8-midi-listen" type="button" data-midi-preview="${escapeHtml(group.id)}" aria-label="${escapeHtml(i18nText("ui.listen"))}" title="${escapeHtml(i18nText("ui.listen"))}">${midiListenIconSvg(false)}</button>
+        <canvas class="v2-inst-lane" data-v2-lane="${escapeHtml(group.id)}" aria-hidden="true"></canvas>
       `;
       row.querySelector("[data-midi-preview]")?.addEventListener("click", ev => {
         ev.preventDefault();
@@ -12282,7 +12489,12 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         ev.stopPropagation();
         void previewMidiInstrument(group.id, ev.currentTarget, name);
       });
-      row.append(box, title, count, listen);
+      // v2: 이 악기의 노트 배치(자르기 구간만)를 한 줄로 보여 준다(js/horizontal-roll.js가 그린다).
+      const lane = document.createElement("canvas");
+      lane.className = "v2-inst-lane";
+      lane.dataset.v2Lane = id;
+      lane.setAttribute("aria-hidden", "true");
+      row.append(box, title, count, listen, lane);
       return row;
     };
 
@@ -12570,11 +12782,14 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
 
 
-  async function previewMidiInstrument(groupId, triggerButton = null, previewLabel = "") {
+  async function previewMidiInstrument(groupId, triggerButton = null, previewLabel = "", previewOptions = {}) {
     if (!pendingMidiImport) return;
     const button = triggerButton instanceof HTMLElement ? triggerButton : null;
     const normalizedGroupId = String(groupId || "");
-    if (button && midiInstrumentPreviewButton === button && midiInstrumentPreviewGroupId === normalizedGroupId) {
+    // v2: 시작 위치(곡 처음 기준 초). 주지 않으면 자르기 구간 안의 이 악기 첫 음부터(js/horizontal-roll.js).
+    const explicitFrom = Number.isFinite(Number(previewOptions?.fromSeconds)) && previewOptions?.fromSeconds != null;
+    const fromSeconds = explicitFrom ? Number(previewOptions.fromSeconds) : window.MobibardV2Roll?.previewStart?.(normalizedGroupId);
+    if (!explicitFrom && button && midiInstrumentPreviewButton === button && midiInstrumentPreviewGroupId === normalizedGroupId) {
       stopMidiPreview();
       return;
     }
@@ -12590,7 +12805,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     try {
       await loadDefaultSf2IfNeeded();
       if (previewToken !== midiInstrumentPreviewToken) return;
-      const preview = buildMidiInstrumentPreview(pendingMidiImport.bytes, groupId, { maxSeconds: 8, tailSeconds: 0.75, performance: window.MobibardPlayerPerformance?.() !== false });
+      const preview = buildMidiInstrumentPreview(pendingMidiImport.bytes, groupId, { maxSeconds: 8, tailSeconds: 0.75, performance: window.MobibardPlayerPerformance?.() !== false, fromSeconds: Number.isFinite(Number(fromSeconds)) && fromSeconds != null ? Number(fromSeconds) : undefined, skipGapSeconds: 5 });
       const ctx = await ensureAudioContext();
       if (previewToken !== midiInstrumentPreviewToken) return;
       const resolved = resolvePreviewPreset(preview);
@@ -12608,8 +12823,9 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       if (!prepared.length) throw new Error(i18nText("snd.find_preview_sf2"));
       if (previewToken !== midiInstrumentPreviewToken) return;
       const gainScale = computeAutoGainScale(prepared, { windowStart: 0, windowEnd: preview.duration });
+      const previewBaseTime = ctx.currentTime + 0.03;
       const result = schedulePreparedNotes(ctx, prepared, {
-        baseTime: ctx.currentTime + 0.03,
+        baseTime: previewBaseTime,
         fromSec: 0,
         windowStart: 0,
         windowEnd: Math.max(0.5, preview.duration + 0.1),
@@ -12624,6 +12840,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         return;
       }
       showToast(i18nText("midi.previewing", [label]), "info");
+      // v2: 악기 노트 줄에 빨간 재생선을 그린다.
+      window.MobibardV2Roll?.previewStarted?.(normalizedGroupId, Number(preview.startSeconds) || 0, previewBaseTime, Math.max(0.5, preview.duration + 0.1), ctx, preview.timeMap);
       const stopMs = Math.max(600, Math.min(12000, (result.maxEnd - ctx.currentTime + 0.25) * 1000));
       midiPreviewTimer = window.setTimeout(() => {
         if (previewToken === midiInstrumentPreviewToken) stopMidiPreview();
@@ -12821,6 +13039,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       }
     }
     midiPreviewSources = [];
+    window.MobibardV2Roll?.previewStopped?.();
     resetMidiInstrumentPreviewButton();
     resetMidiChannelPreviewButton();
     resetSplitPreviewButton();
@@ -13433,9 +13652,33 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         if (!livePreviewDraftPartSounds()) void previewPartPreset(selectedPartKey(), i, previewButton);
       });
 
+      // 자동으로 되돌리기: 이 채널을 "자동 (파일에 맞춘 소리)"로 돌린다(미리듣기 소리는 내지 않음).
+      const resetButton = document.createElement("button");
+      resetButton.className = "part-sound-reset-btn soft-tool-button";
+      resetButton.type = "button";
+      resetButton.textContent = "↺";
+      resetButton.title = i18nText("snd.reset_auto");
+      resetButton.setAttribute("aria-label", `${PART_LABELS[i]} · ${i18nText("snd.reset_auto")}`);
+      const syncReset = () => { resetButton.disabled = select.value === PART_PRESET_AUTO_VALUE; };
+      resetButton.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        if (select.value === PART_PRESET_AUTO_VALUE) return;
+        select.value = PART_PRESET_AUTO_VALUE;
+        if (!draftPartPresetKeys) draftPartPresetKeys = normalizePresetKeyArray(partPresetKeys);
+        if (!draftPartPresetAuto) draftPartPresetAuto = normalizePresetAutoArray(partPresetAuto);
+        draftPartPresetAuto[i] = true;
+        draftPartPresetKeys[i] = selectedPartKey();
+        updateSoundPresetControls();
+        livePreviewDraftPartSounds();
+        syncReset();
+      });
+      select.addEventListener("change", syncReset);
+      syncReset();
+
       const control = document.createElement("div");
       control.className = "part-sound-control";
       control.appendChild(select);
+      control.appendChild(resetButton);
       control.appendChild(previewButton);
 
       row.appendChild(label);
@@ -14428,6 +14671,10 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       currentOffset = previousDuration > 0
         ? Math.max(0, Math.min(nextDuration, previousRatio * nextDuration))
         : Math.max(0, Math.min(nextDuration, previousOffset));
+      if (pendingKeepBeat != null && !isPlaying) {
+        currentOffset = Math.max(0, Math.min(nextDuration, pianoRollBeatToSeconds(pendingKeepBeat, getPianoRollTempoMap())));
+      }
+      pendingKeepBeat = null;
       updateProgressUi(currentOffset, nextDuration);
       updateTempoMarkers(scheduleCache.tempoMarkers, nextDuration);
       requestTimelineActivityRefresh(true);
@@ -14528,9 +14775,17 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     if (tempoEditBpm) tempoEditBpm.value = String(bpm);
     if (tempoEditRecalc) tempoEditRecalc.checked = false;
     syncTempoEditApplyState();
+    // 재생롤 우클릭 "템포 추가"도 같은 창을 쓴다(제목·설명만 바꾸고, 노트 재계산은 숨김).
+    const inserting = Boolean(marker.insert);
+    const heading = tempoEditDialog?.querySelector("h3");
+    if (heading) heading.textContent = i18nText(inserting ? "tempo.add_title" : "tempo.edit");
+    const recalcRow = tempoEditRecalc?.closest("label");
+    if (recalcRow) recalcRow.hidden = inserting;
     if (tempoEditContext) {
       const part = Number.isInteger(marker.part) && marker.part >= 0 ? PART_LABELS[marker.part] : i18nText("tempo.default");
-      tempoEditContext.textContent = i18nText("tempo.edit_context", [formatTime(Math.max(0, Number(marker.time) || 0)), bpm, part]);
+      tempoEditContext.textContent = inserting
+        ? i18nText("tempo.add_context", [formatTime(Math.max(0, Number(marker.time) || 0))])
+        : i18nText("tempo.edit_context", [formatTime(Math.max(0, Number(marker.time) || 0)), bpm, part]);
     }
     if (tempoEditDialog?.showModal) {
       tempoEditDialog.showModal();
@@ -14575,7 +14830,21 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     if (!tempoEditApply) return;
     const raw = String(tempoEditBpm?.value ?? "").trim();
     const current = Number(selectedTempoMarker?.bpm);
-    tempoEditApply.disabled = Boolean(selectedTempoMarker) && raw !== "" && Number(raw) === current;
+    const same = Boolean(selectedTempoMarker) && raw !== "" && Number(raw) === current;
+    tempoEditApply.disabled = same;
+    // 템포 추가: 바로 앞 템포와 같으면 넣을 필요가 없다고 알려 준다.
+    let hint = document.getElementById("tempoEditSameHint");
+    if (!hint && tempoEditContext) {
+      hint = document.createElement("p");
+      hint.id = "tempoEditSameHint";
+      hint.className = "dialog-small tempo-edit-same-hint";
+      tempoEditContext.after(hint);
+    }
+    if (hint) {
+      const show = same && Boolean(selectedTempoMarker?.insert);
+      hint.hidden = !show;
+      hint.textContent = show ? i18nText("tempo.same_as_previous", [current]) : "";
+    }
   }
 
   function normalizeTempoBpm(value) {
@@ -14604,7 +14873,55 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     }
   }
 
+  // 템포를 고친 뒤 재생 위치: 같은 박(마디 위치)에 그대로 둔다. 악보를 다시 읽는 일이 뒤에 오면 그때 다시 맞춘다.
+  var pendingKeepBeat = null;
+  function restorePlaybackOffset(offset) {
+    try { pendingKeepBeat = pianoRollSecondsToBeat(Math.max(0, Number(offset) || 0), tempoKeepMapBefore || getPianoRollTempoMap()); } catch (_) { pendingKeepBeat = null; }
+    tempoKeepMapBefore = null;
+    applyPendingKeepBeat();
+  }
+  var tempoKeepMapBefore = null;
+  function applyPendingKeepBeat() {
+    if (pendingKeepBeat == null || !scheduleCache) return;
+    const duration = Math.max(0, Number(scheduleCache.duration) || 0);
+    const time = pianoRollBeatToSeconds(pendingKeepBeat, getPianoRollTempoMap());
+    currentOffset = duration > 0 ? Math.min(Math.max(0, time), duration) : 0;
+    updateProgressUi(currentOffset, duration);
+  }
+
+  // 템포 추가·삭제(재생롤 우클릭): 지금 결과 MML을 바로 고치고, 옵션을 다시 적용해도 남도록 기록한다.
+  function applyTempoStructureEdit(kind, beat, bpm, time) {
+    const structure = window.MobibardTempoStructure;
+    if (!structure) return;
+    stopPlayback(false);
+    try {
+      const source = normalizeMmlForDisplay(mainMml?.value || "");
+      tempoKeepMapBefore = getPianoRollTempoMap();
+      const updated = structure.apply(source, { kind, beat, bpm });
+      if (updated === source) {
+        showToast(i18nText(kind === "insert" ? "tempo.add_title" : "tempo.delete_title"), "info");
+        return;
+      }
+      // 템포를 고쳐도 재생 위치(와 재생롤 보기)는 그대로 둔다.
+      const keepOffset = Math.max(0, Number(currentOffset) || 0);
+      setMainMml(updated);
+      try {
+        window.dispatchEvent(new CustomEvent("mobibard:tempo-structure-committed", { detail: { kind, beat: Number(beat) || 0, bpm: Number(bpm) || 0 } }));
+      } catch (_) {}
+      restorePlaybackOffset(keepOffset);
+      showToast(kind === "insert"
+        ? i18nText("tempo.added", [formatTime(Math.max(0, Number(time) || 0)), bpm])
+        : i18nText("tempo.deleted", [formatTime(Math.max(0, Number(time) || 0))]), "info");
+    } catch (err) {
+      showToast([i18nText("tempo.edit_2"), shortError(err)].filter(Boolean).join(": "), "error");
+    }
+  }
+
   function applyTempoEdit(value, marker, { recalc = false } = {}) {
+    if (marker?.insert) {
+      applyTempoStructureEdit("insert", Number(marker.beat) || 0, normalizeTempoBpm(value), marker.time);
+      return;
+    }
     const bpm = normalizeTempoBpm(value);
     const beforeBpm = normalizeTempoBpm(marker?.bpm);
     if (bpm === beforeBpm) {
@@ -14618,6 +14935,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       let updated = replaceTempoMarkerCommand(source, marker, bpm);
       // "노트 재계산": rescale the note lengths of this tempo span so they keep their real length.
       let recalcResult = null;
+      var keepTempoEditOffset = Math.max(0, Number(currentOffset) || 0);
+      tempoKeepMapBefore = getPianoRollTempoMap();
       if (recalc && typeof window.MabiMml?.rescaleMmlTempoSegment === "function") {
         recalcResult = window.MabiMml.rescaleMmlTempoSegment(updated, {
           startBeat: Number(marker?.beat) || 0,
@@ -14644,7 +14963,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
           }
         }));
       } catch (_) {}
-      currentOffset = 0;
+      restorePlaybackOffset(keepTempoEditOffset);
       if (recalcResult) {
         showToast(formatTempoRecalcToast(beforeBpm, bpm, recalcResult), "info");
       } else {
@@ -16152,6 +16471,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   function updatePianoRoll(currentSec, durationSec, force = false) {
+    // v2: 가로 피아노롤(js/horizontal-roll.js)이 있으면 그쪽이 그린다.
+    if (window.MobibardV2Roll) { window.MobibardV2Roll.render(currentSec, durationSec, force); return; }
     if (!pianoRoll || !pianoRollCanvas) return;
 
     const notes = getVisiblePianoRollNotes();

@@ -4,7 +4,7 @@
   "version": "6.4.0",
   "type": "repository-integrated-static-webpage",
   "deployment_root": "repository-root",
-  "updated_utc": "2026-12-20T15:48:10Z",
+  "updated_utc": "2026-12-22T06:03:18Z",
   "entry": "index.html",
   "files": [
     {
@@ -19,8 +19,8 @@
     },
     {
       "path": "index.html",
-      "size": 29154,
-      "sha256": "bc6d1773f23448c4de74e99239476d70c28c4c796a6a61a8cd363c195e4ac86c"
+      "size": 29157,
+      "sha256": "d396028fae29ab28a041a7ca317ecfb1bfd1dce963cd96c7187099f30ea8ec50"
     },
     {
       "path": "js/game.js",
@@ -81,8 +81,8 @@
     },
     {
       "path": "../plugins/common/midi-to-mml.js",
-      "size": 144474,
-      "sha256": "1c02aa35fc61d9526303e9ed25fe40f4aa793aa7c4fdf2268fde485faaad55dc"
+      "size": 148476,
+      "sha256": "ce068ea5cc3ed32ad46a027d30e739fd6deaa79397b578c313240b98b41d0b80"
     },
     {
       "path": "../plugins/common/mml-arranger.js",
@@ -116,8 +116,8 @@
     },
     {
       "path": "../plugins/common/site-navigation.js",
-      "size": 11522,
-      "sha256": "4d9398c9cf8cc8fbd37a0e8f97393e8c328b40b5cffa74a65186bdeac63c4150"
+      "size": 11487,
+      "sha256": "1639c9fa2663904d4437b60a4f2aeb9f377ca5d3ddb5913d53c248b0506fe31c"
     },
     {
       "path": "../plugins/common/soundbank-stack.js",

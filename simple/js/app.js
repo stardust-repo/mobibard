@@ -726,6 +726,12 @@
       // 공용 코드(midiToMml)는 Player·Editor가 아직 쓰므로 그대로 둡니다.
       if (typeof window.MabiMidi.arrangeMidiToMml !== "function") throw new Error("MML arranger is unavailable");
       const arrangeOptions = buildSimpleArrangeOptions();
+      // 곡 전체 시간의 1/30도 안 되게 음이 있는 악기 파트는 뺀다(Player와 같은 규칙, 남는 악기가 없으면 전부 넣음).
+      const sparseIds = new Set((window.MabiMidi.sparseInstrumentGroupIds?.(selectedBytes) || []).map(String));
+      if (sparseIds.size) {
+        const keep = (analysis.instrumentGroups || []).map(group => String(group.id)).filter(id => !sparseIds.has(id));
+        if (keep.length) arrangeOptions.selectedInstrumentGroups = keep;
+      }
       currentPartCount = arrangeOptions.channelCount;
       const converted = window.MabiMidi.arrangeMidiToMml(selectedBytes, selectedFile.name, arrangeOptions);
       // 템포 정리는 원본 템포 흐름을 기준으로 먼저 적용한 뒤 나머지 후처리를 수행한다.
@@ -1501,5 +1507,27 @@
   selectRestOption("32", false);
   selectFadeOption("in", 0, false);
   selectFadeOption("out", 0, false);
+  // 스페이스: 팝업(대화상자·메뉴)이 열려 있지 않으면 포커스와 상관없이 재생/중단(Player와 같음).
+  // document 캡처 단계에서 받는다(공간 사운드 창은 window 캡처에서 먼저 처리하고 전파를 멈춘다).
+  function isAnyPopupOpen() {
+    return [...document.querySelectorAll('dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"]')].some(el => {
+      if (el.tagName === "DIALOG") return el.open;
+      if (el.hidden || el.closest("[hidden]") || el.classList.contains("sr-mini-mode")) return false;
+      if (!el.getClientRects().length) return false;
+      const style = getComputedStyle(el);
+      return style.visibility !== "hidden" && style.display !== "none";
+    });
+  }
+  document.addEventListener("keydown", event => {
+    if (event.code !== "Space" && event.key !== " ") return;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
+    if (isAnyPopupOpen()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    const button = document.getElementById("playButton");
+    if (button && !button.disabled) button.click();
+  }, true);
+
   void applyLanguage(language, false);
 })();
