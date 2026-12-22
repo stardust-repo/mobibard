@@ -11,71 +11,71 @@
   const TEXT = {
     ko: {
       autoArrange: "자동 배치", layoutSquare: "사각 배치", layoutCircle: "원형 배치", layoutFront: "전면 배치",
-      resetConfirm: "공간 사운드 배치(캐릭터·스피커 위치)를 처음 상태로 되돌릴까요?", cancel: "취소", moveHere: "여기로 이동", addHere: "스피커 추가", mini: "작은 화면", expand: "크게 보기", hintMini: "작은 화면: 안을 클릭한 뒤 W/A/S/D로 이동 · 위쪽 막대를 끌어 옮기기 · 오른쪽 아래 모서리로 크기 조절",
+      resetConfirm: "공간 사운드 배치(캐릭터·스피커 위치)를 처음 상태로 되돌릴까요?", cancel: "취소", moveHere: "여기로 이동", addHere: "스피커 추가", mini: "작은 화면", expand: "크게 보기", hintMini: "작은 화면: 위쪽 막대를 끌어 옮기기 · 오른쪽 아래 모서리로 크기 조절",
       speakers: "🔊 ({n}/{max})", on: "활성", off: "비활성", selectAll: "전체 선택", selectNone: "전체 해제", noGroup: "그룹 없음",
       toStart: "처음으로", play: "재생", stop: "정지", toEnd: "끝으로", loop: "반복 재생", volume: "볼륨", speed: "배속",
       title: "공간 사운드", enable: "공간 사운드로 듣기", envNone: "벽 없음", envDome: "원형 돔", envRoom: "사각 방",
       size: "크기", add: "스피커 추가", full: "스피커는 최대 {n}개", reset: "리셋", resetAsk: "한 번 더 누르면 초기화",
       close: "닫기", speaker: "스피커 {n}", all: "모든 채널", none: "연결된 채널 없음 (소리가 나지 않음)", remove: "삭제",
       noChannels: "채널이 없습니다", zoomIn: "확대", zoomOut: "축소",
-      hint: "W/A/S/D·방향키 이동 · 바닥 클릭 이동 · 빈 곳 드래그 회전 · 스피커 드래그 이동 · 스피커 클릭 채널 설정 · 바닥 우클릭 메뉴",
-      hintTouch: "왼쪽 화면을 누르고 밀면 이동 · 오른쪽 화면 드래그 회전 · 스피커 드래그 이동 · 스피커 탭 채널 설정 · 길게 누르면 메뉴",
+      hint: "캐릭터·스피커를 끌어 칸 이동(겹치면 캐릭터는 머리를 잡기) · 빈 곳 드래그 회전 · 스피커 클릭 채널 설정 · 바닥 우클릭 메뉴",
+      hintTouch: "캐릭터·스피커를 끌어 칸 이동(겹치면 캐릭터는 머리를 잡기) · 빈 곳 드래그 회전 · 스피커 탭 채널 설정 · 길게 누르면 메뉴",
       distLabel: "채널", distAuto: "자동", distManual: "수동", charPos: "캐릭터", posCenter: "중앙", posFree: "자유", posToCenter: "캐릭터 중앙 이동", posToFree: "캐릭터 자유 이동", autoDist: "채널 자동 배분", autoDistTip: "스피커마다 채널을 자동으로 나눠 맡깁니다(끄면 모든 스피커가 모든 채널을 재생)", preset: "프리셋", presetSave: "현재 배치 저장", presetNamePrompt: "프리셋 이름을 입력하세요", presetDefaultName: "내 프리셋 {n}", presetUser: "내 프리셋", presetDelete: "삭제", presetSaved: "저장", presetFull: "프리셋은 최대 {n}개",
       meter: "m", open: "공간 사운드 설정",
     },
     en: {
       autoArrange: "Auto layout", layoutSquare: "Square", layoutCircle: "Circle", layoutFront: "Front",
-      resetConfirm: "Reset the spatial sound layout (character and speaker positions)?", cancel: "Cancel", moveHere: "Move here", addHere: "Add speaker", mini: "Mini view", expand: "Full view", hintMini: "Mini view: click inside, then W/A/S/D to move · drag the top bar to move · resize from the corner",
+      resetConfirm: "Reset the spatial sound layout (character and speaker positions)?", cancel: "Cancel", moveHere: "Move here", addHere: "Add speaker", mini: "Mini view", expand: "Full view", hintMini: "Mini view: drag the top bar to move · resize from the corner",
       speakers: "🔊 ({n}/{max})", on: "On", off: "Off", selectAll: "Select all", selectNone: "Clear all", noGroup: "No group",
       toStart: "To start", play: "Play", stop: "Stop", toEnd: "To end", loop: "Loop", volume: "Volume", speed: "Speed",
       title: "Spatial sound", enable: "Listen in spatial sound", envNone: "No walls", envDome: "Round dome", envRoom: "Square room",
       size: "Size", add: "Add speaker", full: "Up to {n} speakers", reset: "Reset", resetAsk: "Press again to reset",
       close: "Close", speaker: "Speaker {n}", all: "All channels", none: "No channel linked (silent)", remove: "Delete",
       noChannels: "No channels", zoomIn: "Zoom in", zoomOut: "Zoom out",
-      hint: "W/A/S/D or arrows to move · click floor to walk · drag empty space to rotate · drag speakers · click a speaker for channels · right-click floor for menu",
-      hintTouch: "Hold left side and slide to move · drag right side to rotate · drag speakers · tap a speaker for channels · long-press for menu",
+      hint: "Drag the character or speakers from cell to cell (when overlapping, grab the character by its head) · drag empty space to rotate · click a speaker for channels · right-click floor for menu",
+      hintTouch: "Drag the character or speakers from cell to cell (when overlapping, grab the character by its head) · drag empty space to rotate · tap a speaker for channels · long-press for menu",
       distLabel: "Channels", distAuto: "Auto", distManual: "Manual", charPos: "Character", posCenter: "Center", posFree: "Free", posToCenter: "Move character to center", posToFree: "Let character move freely", autoDist: "Auto-assign channels", autoDistTip: "Share the channels out among the speakers (off: every speaker plays every channel)", preset: "Presets", presetSave: "Save current layout", presetNamePrompt: "Enter a preset name", presetDefaultName: "My preset {n}", presetUser: "My presets", presetDelete: "Delete", presetSaved: "Save", presetFull: "Up to {n} presets",
       meter: "m", open: "Spatial sound settings",
     },
     ja: {
       autoArrange: "自動配置", layoutSquare: "四角配置", layoutCircle: "円形配置", layoutFront: "前面配置",
-      resetConfirm: "空間サウンドの配置（キャラクター・スピーカー位置）を初期状態に戻しますか？", cancel: "キャンセル", moveHere: "ここへ移動", addHere: "スピーカー追加", mini: "小さい画面", expand: "大きく表示", hintMini: "小さい画面：中をクリックして W/A/S/D で移動 · 上のバーをドラッグで移動 · 右下の角でサイズ変更",
+      resetConfirm: "空間サウンドの配置（キャラクター・スピーカー位置）を初期状態に戻しますか？", cancel: "キャンセル", moveHere: "ここへ移動", addHere: "スピーカー追加", mini: "小さい画面", expand: "大きく表示", hintMini: "小さい画面：上のバーをドラッグで移動 · 右下の角でサイズ変更",
       speakers: "🔊 ({n}/{max})", on: "オン", off: "オフ", selectAll: "すべて選択", selectNone: "すべて解除", noGroup: "グループなし",
       toStart: "最初へ", play: "再生", stop: "停止", toEnd: "最後へ", loop: "リピート再生", volume: "音量", speed: "再生速度",
       title: "空間サウンド", enable: "空間サウンドで聴く", envNone: "壁なし", envDome: "円形ドーム", envRoom: "四角い部屋",
       size: "サイズ", add: "スピーカー追加", full: "スピーカーは最大{n}個", reset: "リセット", resetAsk: "もう一度押すと初期化",
       close: "閉じる", speaker: "スピーカー {n}", all: "すべてのチャンネル", none: "チャンネル未接続（音が出ません）", remove: "削除",
       noChannels: "チャンネルがありません", zoomIn: "拡大", zoomOut: "縮小",
-      hint: "W/A/S/D・矢印キーで移動 · 床クリックで移動 · 空き地ドラッグで回転 · スピーカーをドラッグ · クリックでチャンネル設定 · 床を右クリックでメニュー",
-      hintTouch: "画面左を押してスライドで移動 · 画面右ドラッグで回転 · スピーカーをドラッグ · タップでチャンネル設定 · 長押しでメニュー",
+      hint: "キャラクター・スピーカーをドラッグでマス移動（重なったらキャラクターは頭をつかむ） · 空き地ドラッグで回転 · スピーカーをクリックでチャンネル設定 · 床を右クリックでメニュー",
+      hintTouch: "キャラクター・スピーカーをドラッグでマス移動（重なったらキャラクターは頭をつかむ） · 空き地ドラッグで回転 · スピーカーをタップでチャンネル設定 · 長押しでメニュー",
       distLabel: "チャンネル", distAuto: "自動", distManual: "手動", charPos: "キャラクター", posCenter: "中央", posFree: "自由", posToCenter: "キャラクターを中央へ移動", posToFree: "キャラクターを自由に移動", autoDist: "チャンネル自動配分", autoDistTip: "スピーカーごとにチャンネルを自動で割り当てます（オフ：全スピーカーが全チャンネルを再生）", preset: "プリセット", presetSave: "現在の配置を保存", presetNamePrompt: "プリセット名を入力してください", presetDefaultName: "マイプリセット {n}", presetUser: "マイプリセット", presetDelete: "削除", presetSaved: "保存", presetFull: "プリセットは最大{n}個",
       meter: "m", open: "空間サウンド設定",
     },
     "zh-CN": {
       autoArrange: "自动布置", layoutSquare: "方形布置", layoutCircle: "圆形布置", layoutFront: "前方布置",
-      resetConfirm: "要将空间音效布局（角色和音箱位置）恢复为初始状态吗？", cancel: "取消", moveHere: "移动到这里", addHere: "添加音箱", mini: "小窗口", expand: "放大显示", hintMini: "小窗口：点击内部后用 W/A/S/D 移动 · 拖动顶部栏移动窗口 · 拖动右下角调整大小",
+      resetConfirm: "要将空间音效布局（角色和音箱位置）恢复为初始状态吗？", cancel: "取消", moveHere: "移动到这里", addHere: "添加音箱", mini: "小窗口", expand: "放大显示", hintMini: "小窗口：拖动顶部栏移动窗口 · 拖动右下角调整大小",
       speakers: "🔊 ({n}/{max})", on: "启用", off: "停用", selectAll: "全选", selectNone: "全部取消", noGroup: "无分组",
       toStart: "回到开头", play: "播放", stop: "停止", toEnd: "跳到结尾", loop: "循环播放", volume: "音量", speed: "倍速",
       title: "空间音效", enable: "使用空间音效收听", envNone: "无墙壁", envDome: "圆形穹顶", envRoom: "方形房间",
       size: "大小", add: "添加音箱", full: "音箱最多 {n} 个", reset: "重置", resetAsk: "再点一次即重置",
       close: "关闭", speaker: "音箱 {n}", all: "所有声道", none: "未连接声道（不会发声）", remove: "删除",
       noChannels: "没有声道", zoomIn: "放大", zoomOut: "缩小",
-      hint: "W/A/S/D 或方向键移动 · 点击地面行走 · 拖动空白处旋转 · 拖动音箱 · 点击音箱设置声道 · 右键地面打开菜单",
-      hintTouch: "按住左半屏滑动移动 · 拖动右半屏旋转 · 拖动音箱 · 轻点音箱设置声道 · 长按打开菜单",
+      hint: "拖动角色或音箱按格移动（重叠时拖角色头部） · 拖动空白处旋转 · 点击音箱设置声道 · 右键地面打开菜单",
+      hintTouch: "拖动角色或音箱按格移动（重叠时拖角色头部） · 拖动空白处旋转 · 轻点音箱设置声道 · 长按打开菜单",
       distLabel: "声道", distAuto: "自动", distManual: "手动", charPos: "角色", posCenter: "居中", posFree: "自由", posToCenter: "角色移到中央", posToFree: "让角色自由移动", autoDist: "自动分配声道", autoDistTip: "把声道自动分配给各音箱（关闭后每个音箱播放全部声道）", preset: "预设", presetSave: "保存当前布局", presetNamePrompt: "请输入预设名称", presetDefaultName: "我的预设 {n}", presetUser: "我的预设", presetDelete: "删除", presetSaved: "保存", presetFull: "预设最多 {n} 个",
       meter: "m", open: "空间音效设置",
     },
     "zh-TW": {
       autoArrange: "自動配置", layoutSquare: "方形配置", layoutCircle: "圓形配置", layoutFront: "前方配置",
-      resetConfirm: "要將空間音效配置（角色和音箱位置）恢復為初始狀態嗎？", cancel: "取消", moveHere: "移動到這裡", addHere: "新增音箱", mini: "小視窗", expand: "放大顯示", hintMini: "小視窗：點擊內部後用 W/A/S/D 移動 · 拖曳頂部列移動視窗 · 拖曳右下角調整大小",
+      resetConfirm: "要將空間音效配置（角色和音箱位置）恢復為初始狀態嗎？", cancel: "取消", moveHere: "移動到這裡", addHere: "新增音箱", mini: "小視窗", expand: "放大顯示", hintMini: "小視窗：拖曳頂部列移動視窗 · 拖曳右下角調整大小",
       speakers: "🔊 ({n}/{max})", on: "啟用", off: "停用", selectAll: "全選", selectNone: "全部取消", noGroup: "無分組",
       toStart: "回到開頭", play: "播放", stop: "停止", toEnd: "跳到結尾", loop: "循環播放", volume: "音量", speed: "倍速",
       title: "空間音效", enable: "使用空間音效收聽", envNone: "無牆壁", envDome: "圓形穹頂", envRoom: "方形房間",
       size: "大小", add: "新增音箱", full: "音箱最多 {n} 個", reset: "重置", resetAsk: "再按一次即重置",
       close: "關閉", speaker: "音箱 {n}", all: "所有聲道", none: "未連接聲道（不會發聲）", remove: "刪除",
       noChannels: "沒有聲道", zoomIn: "放大", zoomOut: "縮小",
-      hint: "W/A/S/D 或方向鍵移動 · 點擊地面行走 · 拖曳空白處旋轉 · 拖曳音箱 · 點擊音箱設定聲道 · 右鍵地面開啟選單",
-      hintTouch: "按住左半螢幕滑動移動 · 拖曳右半螢幕旋轉 · 拖曳音箱 · 輕點音箱設定聲道 · 長按開啟選單",
+      hint: "拖曳角色或音箱按格移動（重疊時拖角色頭部） · 拖曳空白處旋轉 · 點擊音箱設定聲道 · 右鍵地面開啟選單",
+      hintTouch: "拖曳角色或音箱按格移動（重疊時拖角色頭部） · 拖曳空白處旋轉 · 輕點音箱設定聲道 · 長按開啟選單",
       distLabel: "聲道", distAuto: "自動", distManual: "手動", charPos: "角色", posCenter: "置中", posFree: "自由", posToCenter: "角色移到中央", posToFree: "讓角色自由移動", autoDist: "自動分配聲道", autoDistTip: "將聲道自動分配給各音箱（關閉後每個音箱播放全部聲道）", preset: "預設", presetSave: "儲存目前配置", presetNamePrompt: "請輸入預設名稱", presetDefaultName: "我的預設 {n}", presetUser: "我的預設", presetDelete: "刪除", presetSaved: "儲存", presetFull: "預設最多 {n} 個",
       meter: "m", open: "空間音效設定",
     },
@@ -224,7 +224,6 @@
   const conductState = { amp: 0, phase: 0, time: 0 };
   const TAU = Math.PI * 2;
   const MARGIN_NEAR = 0.15;
-  const SPEED = 3.2;
   const FOV = 52 * Math.PI / 180;
 
   function hashHue(text) {
@@ -292,7 +291,8 @@
       lockCenter = false;
       autoDist = parsed ? parsed.autoDist !== false : true;
     } catch (_) { config = SA.normalizeConfig(null); }
-    if (lockCenter) { config.listener.x = 0; config.listener.z = 0; config.listener.yaw = 0; }
+    // 캐릭터는 스피커와 같은 칸에 서고, 듣는 방향은 항상 정면(-z)이다.
+    { const lp = SA.snapSpeaker(config.listener.x, config.listener.z, config.env, config.size); config.listener = { x: lp.x, z: lp.z, yaw: 0 }; }
     // 계정(Google) 동기화용: 방 크기·벽 형태·스피커 배치·캐릭터 위치 방식·채널 자동 배분·프리셋. (채널 연결·재생 켜짐·카메라는 제외)
     function syncSnapshot() {
       return { v: 1, env: config.env, size: config.size, speakers: config.speakers.map(sp => ({ id: sp.id, x: sp.x, z: sp.z })), lock: lockCenter, autoDist, presets: userPresets };
@@ -374,8 +374,8 @@
 
     // ---- 배치 보조 ----
     const hitsBody = (x, z, other) => Math.abs(x - other.x) < SA.BODY - 1e-6 && Math.abs(z - other.z) < SA.BODY - 1e-6;
+    // 캐릭터는 스피커와 겹쳐도 된다(연주자 자리에서 듣기). 스피커끼리만 겹치지 않는다.
     function isFree(x, z, ignoreId) {
-      if (hitsBody(x, z, config.listener)) return false;
       return !config.speakers.some(s => s.id !== ignoreId && hitsBody(x, z, s));
     }
     function nearestFree(x, z, ignoreId) {
@@ -396,8 +396,8 @@
       return start;
     }
     function reflow() {
-      const lp = SA.clampToMap(config.listener.x, config.listener.z, config.env, config.size);
-      config.listener.x = lp.x; config.listener.z = lp.z;
+      const lp = SA.snapSpeaker(config.listener.x, config.listener.z, config.env, config.size);
+      config.listener.x = lp.x; config.listener.z = lp.z; config.listener.yaw = 0;
       for (const s of config.speakers) {
         const p = SA.snapSpeaker(s.x, s.z, config.env, config.size);
         s.x = p.x; s.z = p.z;
@@ -545,7 +545,7 @@
       askConfirm(tr("resetConfirm"), tr("reset"), () => {
         const enabled = config.enabled, env = config.env, size = config.size;
         config = SA.normalizeConfig({ ...SA.defaultConfig(), enabled, env, size });
-        selectedId = null; cam.tx = 0; cam.tz = 0; targetPoint = null;
+        selectedId = null; cam.tx = 0; cam.tz = 0;
         refreshBar(); renderMenu(); emit("speakers"); emit("listener");
       });
     }
@@ -615,13 +615,8 @@
     }
     // ---- 캐릭터 중앙 이동(고정 아님): 0,0으로 옮기고 정면(-z)을 보게 한다 ----
     function moveToCenter() {
-      keys.clear(); targetPoint = null;
       config.listener.x = 0; config.listener.z = 0; config.listener.yaw = 0;
-      // 중심에 있던 스피커는 비켜 준다.
-      for (const sp of config.speakers) {
-        if (hitsBody(sp.x, sp.z, config.listener)) { const p = nearestFree(sp.x, sp.z, sp.id); sp.x = p.x; sp.z = p.z; }
-      }
-      emit("speakers"); emit("listener");
+      emit("listener");
       save(true); refreshBar();
     }
     // 채널 자동 배분: 스피커 수에 맞춰 채널을 나눠 맡긴다(스피커보다 채널이 많으면 순서대로 묶고, 적으면 돌려 쓴다).
@@ -734,7 +729,6 @@
         config = SA.normalizeConfig({ ...config, env: data.env, size: data.size, speakers });
         lockCenter = false;
         autoDist = data.autoDist !== false;
-        if (lockCenter) { config.listener.x = 0; config.listener.z = 0; config.listener.yaw = 0; targetPoint = null; }
         if (Array.isArray(data.presets)) {
           userPresets = data.presets.filter(x => x && typeof x.name === "string" && Array.isArray(x.speakers)).slice(0, PRESET_MAX);
           savePresets();
@@ -1205,9 +1199,8 @@
       }
     }
 
-    let dragGhost = null, targetPoint = null;
+    let dragGhost = null, draggingCharacter = false, hoverCharacter = false;
     const pointers = new Map();
-    let joy = null; // {id, cx, cy, x, y}
     function render() {
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -1221,7 +1214,6 @@
       const walls = env === "room" ? wallsList() : [];
       for (const w of walls.slice(0, 2)) drawPoly(w.q, PAL.wallBack, PAL.wallBackLine, 1.5);
       if (env === "dome") drawDome(0.22);
-      if (targetPoint) footprint(targetPoint.x, targetPoint.z, "#2fbf7188", "#2fbf7122");
       if (ctxPoint) {
         footprint(ctxPoint.cell.x, ctxPoint.cell.z, "#ffd166", "#ffd16633");
         drawPoly(disc3([ctxPoint.x, 0.02, ctxPoint.z], [1, 0, 0], [0, 0, 1], 0.12, 0.12, 12), "#ffd166", "#000a", 1);
@@ -1242,22 +1234,26 @@
       for (const s of config.speakers) footprint(s.x, s.z, s.id === selectedId ? "#7ea2ffcc" : PAL.foot, null);
       if (dragGhost) footprint(dragGhost.x, dragGhost.z, dragGhost.ok ? "#2fbf71" : "#ff5a6a", dragGhost.ok ? "#2fbf7133" : "#ff5a6a33");
       const items = config.speakers.map((s, i) => ({ d: Math.hypot(s.x - eye[0], s.z - eye[2]), draw: () => drawSpeaker(s, i + 1) }));
-      items.push({ d: Math.hypot(config.listener.x - eye[0], config.listener.z - eye[2]), draw: drawCharacter });
+      // 스피커와 겹쳐 서 있으면 캐릭터를 스피커보다 나중에, 반투명으로 그려 스피커도 보이게 한다.
+      const onSpeaker = config.speakers.some(sp => hitsBody(sp.x, sp.z, config.listener));
+      items.push({
+        d: Math.hypot(config.listener.x - eye[0], config.listener.z - eye[2]) - (onSpeaker ? 0.6 : 0),
+        draw: () => { if (onSpeaker) ctx.globalAlpha = 0.55; drawCharacter(); ctx.globalAlpha = 1; },
+      });
       items.sort((a, b) => b.d - a.d).forEach(it => it.draw());
       for (const s of config.speakers) {
         if (s.id === selectedId) outlineSpeaker(s, "#7ea2ff", 3);
         else if (s.id === hoverId) outlineSpeaker(s, "#ffd166", 3);
       }
-      for (const w of walls.slice(2)) drawPoly(w.q, PAL.wallFront, PAL.wallFrontLine, 1.5);
-      if (joy) {
-        ctx.beginPath(); ctx.arc(joy.cx, joy.cy, 52, 0, TAU); ctx.fillStyle = PAL.joyFill; ctx.fill(); ctx.strokeStyle = PAL.joyLine; ctx.lineWidth = 2; ctx.stroke();
-        ctx.beginPath(); ctx.arc(joy.cx + joy.x * 52, joy.cy + joy.y * 52, 22, 0, TAU); ctx.fillStyle = "#7ea2ffcc"; ctx.fill();
+      // 마우스를 올리거나 끄는 중인 캐릭터 테두리
+      if (hoverCharacter || draggingCharacter) {
+        const poly = characterScreen();
+        if (poly && poly.length >= 3) { ctx.beginPath(); poly.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]); }
       }
+      for (const w of walls.slice(2)) drawPoly(w.q, PAL.wallFront, PAL.wallFrontLine, 1.5);
     }
 
     // ---- 입력 ----
-    const keys = new Set();
-    const MOVE_KEYS = { w: "up", arrowup: "up", s: "down", arrowdown: "down", a: "left", arrowleft: "left", d: "right", arrowright: "right" };
     function editableTarget(el) {
       if (!el || !el.tagName) return false;
       const tag = el.tagName;
@@ -1268,7 +1264,6 @@
       if (root.hidden) return;
       focused = root.contains(e.target);
       root.classList.toggle("sr-focus", focused && miniMode);
-      if (!focused) keys.clear();
     }, true);
     const keyActive = () => !root.hidden && (!miniMode || focused);
     function onKeyDown(e) {
@@ -1296,18 +1291,8 @@
         try { transport.togglePlay(); } catch (_) {}
         return;
       }
-      const dir = MOVE_KEYS[String(e.key).toLowerCase()];
-      if (!dir || e.ctrlKey || e.metaKey || e.altKey || editableTarget(e.target)) return;
-      keys.add(dir); targetPoint = null;
-      e.preventDefault();
-    }
-    function onKeyUp(e) {
-      if (keyActive()) e.stopPropagation();
-      const dir = MOVE_KEYS[String(e.key).toLowerCase()]; if (dir) keys.delete(dir);
     }
     window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
-    window.addEventListener("blur", () => keys.clear());
 
     const canvasPoint = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     function hitSpeaker(pt) {
@@ -1320,26 +1305,64 @@
       }
       return best;
     }
+    // 캐릭터를 감싸는 기둥(폭 0.7m, 높이 1.6m)의 화면 윤곽
+    function characterScreen() {
+      const L = config.listener, r = 0.35, pts = [];
+      for (const dx of [-r, r]) for (const dz of [-r, r]) for (const y of [0, 1.6]) {
+        const cc = toCam([L.x + dx, y, L.z + dz]);
+        if (cc[2] < MARGIN_NEAR) return null;
+        const p = proj(cc); pts.push([p[0], p[1]]);
+      }
+      return hull(pts);
+    }
+    function hitCharacter(pt) {
+      const poly = characterScreen();
+      return !!(poly && poly.length >= 3 && pointInPoly(pt, poly));
+    }
+    // 캐릭터와 스피커가 화면에서 겹친 곳: 카메라에 더 가까운 쪽을 잡는다.
+    // 같은 칸에 겹쳐 서 있으면 스피커 몸통은 스피커, 그 위로 나온 캐릭터 머리는 캐릭터를 잡는다.
+    function hitTarget(pt) {
+      const sp = hitSpeaker(pt);
+      if (!hitCharacter(pt)) return sp ? { speaker: sp } : null;
+      if (sp) {
+        const L = config.listener;
+        if (hitsBody(sp.x, sp.z, L)) return { speaker: sp };
+        const ds = Math.hypot(sp.x - eye[0], sp.z - eye[2]), dc = Math.hypot(L.x - eye[0], L.z - eye[2]);
+        if (ds < dc - 0.01) return { speaker: sp };
+      }
+      return { character: true };
+    }
+    function moveCharacterTo(x, z) {
+      const p = SA.snapSpeaker(x, z, config.env, config.size);
+      const L = config.listener;
+      L.yaw = 0;
+      if (p.x === L.x && p.z === L.z) return false;
+      L.x = p.x; L.z = p.z;
+      emit("listener");
+      return true;
+    }
     canvas.addEventListener("pointerdown", e => {
       if (e.button > 2) return;
       canvas.setPointerCapture?.(e.pointerId);
       const pt = canvasPoint(e);
-      const hit = hitSpeaker(pt);
+      const target = hitTarget(pt);
+      const hit = target && target.speaker;
       // 우클릭 메뉴가 떠 있을 때의 클릭은 메뉴만 닫는다(이동·선택 등은 하지 않음).
       if (!ctxBox.hidden) { closeContextMenu(); if (e.button !== 2) { e.preventDefault(); return; } }
       const info = { id: e.pointerId, type: e.pointerType, button: e.button, start: pt, last: pt, moved: false, mode: "orbit", speaker: null, offset: [0, 0], timer: 0, longPressed: false };
-      if (hit && e.button === 0) {
+      if (target && target.character && e.button === 0) {
+        info.mode = "character";
+        const g = groundPoint(pt[0], pt[1]);
+        if (g) info.offset = [config.listener.x - g.x, config.listener.z - g.z];
+      } else if (hit && e.button === 0) {
         info.mode = "speaker"; info.speaker = hit;
         const g = groundPoint(pt[0], pt[1]);
         if (g) info.offset = [hit.x - g.x, hit.z - g.z];
-      } else if (e.pointerType === "touch" && pt[0] < W * 0.5 && !joy) {
-        info.mode = "joystick"; joy = { id: e.pointerId, cx: pt[0], cy: pt[1], x: 0, y: 0 };
       }
       if (e.pointerType === "touch") {
         info.timer = setTimeout(() => {
           if (!info.moved && pointers.get(info.id) === info) {
             info.longPressed = true;
-            if (info.mode === "joystick") joy = null;
             if (info.mode === "speaker") { dragGhost = null; openSpeakerContextMenu(info.last, info.speaker); }
             else openContextMenu(info.last);
           }
@@ -1351,7 +1374,15 @@
     canvas.addEventListener("pointermove", e => {
       const pt = canvasPoint(e);
       const info = pointers.get(e.pointerId);
-      if (!info) { if (e.pointerType === "mouse") { const h = hitSpeaker(pt); hoverId = h ? h.id : null; canvas.style.cursor = h ? "grab" : "default"; } return; }
+      if (!info) {
+        if (e.pointerType === "mouse") {
+          const t = hitTarget(pt);
+          hoverId = t && t.speaker ? t.speaker.id : null;
+          hoverCharacter = !!(t && t.character);
+          canvas.style.cursor = t ? "grab" : "default";
+        }
+        return;
+      }
       const dx = pt[0] - info.last[0], dy = pt[1] - info.last[1];
       if (!info.moved && Math.hypot(pt[0] - info.start[0], pt[1] - info.start[1]) > 5) { info.moved = true; clearTimeout(info.timer); }
       if (info.longPressed) return;
@@ -1368,12 +1399,14 @@
         canvas.style.cursor = "grabbing";
         if (ok && (p.x !== info.speaker.x || p.z !== info.speaker.z)) { info.speaker.x = p.x; info.speaker.z = p.z; emit("speakers"); }
         if (selectedId !== info.speaker.id) { selectedId = info.speaker.id; renderMenu(); }
-      } else if (info.mode === "joystick" && joy && joy.id === e.pointerId) {
-        const vx = pt[0] - joy.cx, vy = pt[1] - joy.cy, len = Math.hypot(vx, vy);
-        const k = len > 52 ? 52 / len : 1;
-        joy.x = vx * k / 52; joy.y = vy * k / 52;
-        if (len > 52) { joy.cx = pt[0] - vx / len * 52; joy.cy = pt[1] - vy / len * 52; joy.x = vx / len; joy.y = vy / len; }
-        if (Math.hypot(joy.x, joy.y) > 0.15) targetPoint = null;
+      } else if (info.mode === "character" && info.moved) {
+        const g = groundPoint(pt[0], pt[1]);
+        if (!g) return;
+        draggingCharacter = true;
+        canvas.style.cursor = "grabbing";
+        const p = SA.snapSpeaker(g.x + info.offset[0], g.z + info.offset[1], config.env, config.size);
+        dragGhost = { x: p.x, z: p.z, ok: true };
+        moveCharacterTo(p.x, p.z);
       }
     });
     function endPointer(e) {
@@ -1381,8 +1414,9 @@
       if (!info) return;
       pointers.delete(e.pointerId);
       clearTimeout(info.timer);
-      if (info.mode === "joystick") { joy = null; }
+      if (info.mode === "character") { dragGhost = null; draggingCharacter = false; if (info.moved) save(true); }
       if (info.longPressed) { if (!pointers.size) canvas.style.cursor = "default"; return; }
+      if (info.mode === "character") { if (!pointers.size) canvas.style.cursor = "default"; return; }
       if (info.button === 2 && !info.moved && e.type === "pointerup" && info.mode === "orbit") {
         const hitSp = hitSpeaker(info.last);
         if (hitSp) openSpeakerContextMenu(info.last, hitSp); else openContextMenu(info.last);
@@ -1394,20 +1428,14 @@
         if (!info.moved) { selectedId = info.speaker.id; renderMenu(); }
         else save(true);
       } else if (!info.moved && e.type === "pointerup") {
-        // 빈 곳 클릭/탭: 바닥이면 그 위치로 이동, 메뉴는 닫는다.
-        const g = groundPoint(info.last[0], info.last[1]);
+        // 빈 곳 클릭/탭: 스피커 선택만 푼다(캐릭터는 끌어서 옮긴다).
         if (selectedId) { selectedId = null; renderMenu(); }
-        if (g) {
-          const c = SA.clampToMap(g.x, g.z, config.env, config.size);
-          const dx = g.x - c.x, dz = g.z - c.z;
-          if (Math.hypot(dx, dz) < 1.5 && !lockCenter) targetPoint = c;
-        }
       }
       if (!pointers.size) canvas.style.cursor = "default";
     }
     canvas.addEventListener("pointerup", endPointer);
     canvas.addEventListener("pointercancel", endPointer);
-    canvas.addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && !pointers.size) hoverId = null; });
+    canvas.addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && !pointers.size) { hoverId = null; hoverCharacter = false; } });
     canvas.addEventListener("wheel", e => { cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.001), 4, 45); save(); e.preventDefault(); }, { passive: false });
     canvas.addEventListener("contextmenu", e => e.preventDefault());
 
@@ -1433,8 +1461,8 @@
       $("ctxSep2").hidden = true;
       $("ctxMove").hidden = mode === "void" || lockCenter;
       // 이미 중앙(0,0)에서 정면을 보고 있으면 누를 필요가 없으므로 비활성화한다.
-      const Ls = config.listener, yawOff = Math.abs(((Ls.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI);
-      $("ctxLock").disabled = Math.hypot(Ls.x, Ls.z) < 0.01 && yawOff < 0.01;
+      const Ls = config.listener;
+      $("ctxLock").disabled = Math.hypot(Ls.x, Ls.z) < 0.01;
       $("ctxPresets").hidden = mode === "speaker";
       if (mode !== "speaker") buildCtxPresets();
       $("ctxDelete").hidden = mode !== "speaker";
@@ -1482,8 +1510,9 @@
       refreshBar(); renderMenu(); emit("speakers");
     });
     $("ctxMove").addEventListener("click", () => {
-      if (ctxPoint) targetPoint = { x: ctxPoint.x, z: ctxPoint.z };
-      else if (ctxSpeakerId) { const sp = config.speakers.find(x => x.id === ctxSpeakerId); if (sp) targetPoint = { x: sp.x, z: sp.z }; }
+      if (ctxPoint) moveCharacterTo(ctxPoint.cell.x, ctxPoint.cell.z);
+      else if (ctxSpeakerId) { const sp = config.speakers.find(x => x.id === ctxSpeakerId); if (sp) moveCharacterTo(sp.x, sp.z); }
+      save(true);
       closeContextMenu();
     });
     $("ctxDist").addEventListener("click", () => { closeContextMenu(); setAutoDist(!autoDist); });
@@ -1497,51 +1526,17 @@
     });
     ctxBox.addEventListener("pointerdown", e => e.stopPropagation());
 
-    // ---- 이동 루프 ----
-    let raf = 0, last = 0, moving = false;
-    function tryMove(dx, dz) {
-      const L = config.listener;
-      let nx = L.x + dx, nz = L.z;
-      let c = SA.clampToMap(nx, nz, config.env, config.size); nx = c.x;
-      if (config.speakers.some(s => hitsBody(nx, L.z, s)) && !config.speakers.some(s => hitsBody(L.x, L.z, s))) nx = L.x;
-      let tz = L.z + dz;
-      c = SA.clampToMap(nx, tz, config.env, config.size); tz = c.z; nx = c.x;
-      if (config.speakers.some(s => hitsBody(nx, tz, s)) && !config.speakers.some(s => hitsBody(nx, L.z, s))) tz = L.z;
-      const moved = Math.hypot(nx - L.x, tz - L.z);
-      L.x = nx; L.z = tz;
-      return moved;
-    }
+    // ---- 그리기 루프 ----
+    let raf = 0, last = 0;
     function step(now) {
       raf = requestAnimationFrame(step);
       const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
-      let ix = 0, iy = 0; // iy: 앞(+)
-      if (keys.has("up")) iy += 1; if (keys.has("down")) iy -= 1;
-      if (keys.has("right")) ix += 1; if (keys.has("left")) ix -= 1;
-      if (joy && Math.hypot(joy.x, joy.y) > 0.15) { ix += joy.x; iy -= joy.y; }
-      if (lockCenter) { ix = 0; iy = 0; targetPoint = null; config.listener.yaw = 0; }
-      let dirx = 0, dirz = 0, speedScale = 1;
-      if (ix || iy) {
-        const len = Math.hypot(ix, iy); speedScale = Math.min(1, len); ix /= len; iy /= len;
-        const fwd = [-Math.sin(cam.yaw), -Math.cos(cam.yaw)], right = [Math.cos(cam.yaw), -Math.sin(cam.yaw)];
-        dirx = fwd[0] * iy + right[0] * ix; dirz = fwd[1] * iy + right[1] * ix;
-      } else if (targetPoint) {
-        const vx = targetPoint.x - config.listener.x, vz = targetPoint.z - config.listener.z, len = Math.hypot(vx, vz);
-        if (len < 0.06) targetPoint = null; else { dirx = vx / len; dirz = vz / len; speedScale = Math.min(1, len / (SPEED * dt)); }
-      }
       const L = config.listener;
-      if (dirx || dirz) {
-        const want = Math.atan2(dirx, -dirz);
-        let diff = ((want - L.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
-        L.yaw += clamp(diff, -dt * 10, dt * 10);
-        const mdx = dirx * SPEED * speedScale * dt, mdz = dirz * SPEED * speedScale * dt;
-        const moved = tryMove(mdx, mdz);
-        // 스피커·벽에 막혀 이동량이 줄면(옆으로 미끄러지기 시작하면) 그 자리에서 멈춘다.
-        if (targetPoint && moved < Math.hypot(mdx, mdz) * 0.9) targetPoint = null;
-        moving = true; emit("listener");
-      } else if (moving) { moving = false; save(true); }
-      // 카메라가 캐릭터를 부드럽게 따라간다.
-      const k = 1 - Math.exp(-dt * 10);
-      cam.tx += (L.x - cam.tx) * k; cam.tz += (L.z - cam.tz) * k;
+      // 카메라가 캐릭터를 부드럽게 따라간다(캐릭터를 끄는 동안에는 화면이 밀리지 않게 멈춘다).
+      if (!draggingCharacter) {
+        const k = 1 - Math.exp(-dt * 10);
+        cam.tx += (L.x - cam.tx) * k; cam.tz += (L.z - cam.tz) * k;
+      }
       render();
       updateTransport();
     }
@@ -1665,7 +1660,7 @@
       close() {
         if (root.hidden) return;
         rememberMiniRect(); closeContextMenu(); $("dialog").hidden = true;
-        root.hidden = true; keys.clear(); joy = null; pointers.clear(); targetPoint = null; dragGhost = null;
+        root.hidden = true; pointers.clear(); dragGhost = null; draggingCharacter = false;
         cancelAnimationFrame(raf); raf = 0; save(true);
         onVisibility(false);
       },
