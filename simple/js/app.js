@@ -14,7 +14,7 @@
 
   const LOCALE_FILES = Object.freeze({ ko: "ko.js", ja: "ja.js", en: "en.js", "zh-CN": "zh-CN.js", "zh-TW": "zh-TW.js" });
   const LOCALE_VERSION = "5.2.0";
-  const LOCALE_REVISION = "20261218-tp4";
+  const LOCALE_REVISION = "20261222-tut1";
   const localeCache = new Map();
   const localeLoadPromises = new Map();
 
@@ -1292,7 +1292,7 @@
     ui.prev.textContent=t("tutorialPrev"); ui.prev.disabled=simpleTutorialStep===0;
     ui.next.textContent=t(simpleTutorialStep===SIMPLE_TUTORIAL_STEPS.length-1?"tutorialFinish":"tutorialNext");
     ui.image.hidden=false; ui.fallback.hidden=true;
-    ui.image.src=`assets/tutorial/${tutorialLanguageFolder()}/${step.image}?rev=20261117-channel-count2`;
+    ui.image.src=`assets/tutorial/${tutorialLanguageFolder()}/${step.image}?rev=20261222-tutorial-roll`;
     ui.image.alt=t("tutorialImageAlt",[t(step.title)]);
     ui.dots.forEach((button,index)=>{ const active=index===simpleTutorialStep; button.classList.toggle("active",active); button.setAttribute("aria-current",active?"step":"false"); button.setAttribute("aria-label",t("tutorialJump",[index+1])); });
   }

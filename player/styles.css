@@ -10914,7 +10914,7 @@ a[class*="button"]:hover {
 #partSoundDialog .part-sound-preset-control button { min-height: 30px; padding: 4px 10px; font-size: 12.5px; }
 #partSoundDialog .part-sound-rows { gap: 2px; }
 #partSoundDialog .part-sound-row {
-  grid-template-columns: 56px minmax(0, 1fr); gap: 8px; padding: 3px 0; border: 0; border-radius: 0; background: transparent;
+  grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 8px; padding: 3px 0; border: 0; border-radius: 0; background: transparent;
 }
 #partSoundDialog .part-sound-label { font-size: 13px; }
 #partSoundDialog .part-sound-row select, #partSoundDialog .part-sound-preset-row select { min-height: 30px; padding: 4px 8px; }

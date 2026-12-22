@@ -85,21 +85,23 @@
 
     const tools = document.createElement("div");
     tools.className = "v2-roll-tools";
-    const mk = (cls, label, text, onClick) => {
+    // 기호는 글꼴마다 위치가 달라 가운데가 어긋나므로 SVG로 그린다.
+    const icon = path => `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const mk = (cls, label, path, onClick) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = `v2-roll-tool ${cls}`;
       b.dataset.v2Label = label;
       b.title = tr(label);
       b.setAttribute("aria-label", tr(label));
-      b.textContent = text;
+      b.innerHTML = icon(path);
       b.addEventListener("click", onClick);
       return b;
     };
     tools.append(
-      mk("v2-zoom-out", "zoomOut", "−", () => zoomBy(1 / 1.5)),
-      mk("v2-zoom-in", "zoomIn", "+", () => zoomBy(1.5)),
-      mk("v2-zoom-fit", "fit", "⤢", fitAll)
+      mk("v2-zoom-out", "zoomOut", "M3 8H13", () => zoomBy(1 / 1.5)),
+      mk("v2-zoom-in", "zoomIn", "M3 8H13M8 3V13", () => zoomBy(1.5)),
+      mk("v2-zoom-fit", "fit", "M9.5 3H13V6.5M13 3L3 13M6.5 13H3V9.5", fitAll)
     );
     mainWrap = document.createElement("div");
     mainWrap.className = "v2-roll-main";
@@ -333,6 +335,7 @@
     const win = index ? b.temporalWindow(index, viewStart, viewEnd + 0.0001) : { list: notes, start: 0, end: notes.length };
     const noteH = Math.max(2, Math.min(rowH - (rowH > 4 ? 1 : 0), 14));
     const noteOffset = (rowH - noteH) / 2;
+    const links = [];
     ctx.save();
     ctx.beginPath(); ctx.rect(GUTTER, RULER_H, w - GUTTER, rollH); ctx.clip();
     for (let i = win.start; i < win.end; i++) {
@@ -361,6 +364,19 @@
         ctx.stroke();
       }
       hits.push({ x, y, w: nw, h: noteH, note: n });
+      if (n.slurFromMidi != null) links.push({ x, y1: Y(n.slurFromMidi) + rowH / 2, y2: Y(n.midi) + rowH / 2, muted: n.muted });
+    }
+    // 슬러(이음): 앞 노트 끝에서 이 노트 시작으로 잇는 곡선. 노트 위에 보이도록 마지막에 그린다.
+    ctx.strokeStyle = "#ffb52e";
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = "round";
+    const reach = clamp(pps * 0.08, 3, 8);
+    for (const link of links) {
+      ctx.globalAlpha = link.muted ? 0.3 : 0.95;
+      ctx.beginPath();
+      ctx.moveTo(link.x - reach, link.y1);
+      ctx.bezierCurveTo(link.x + reach * 0.6, link.y1, link.x - reach * 0.6, link.y2, link.x + reach, link.y2);
+      ctx.stroke();
     }
     ctx.globalAlpha = 1;
     ctx.restore();
@@ -755,7 +771,7 @@
     }
     const sep = document.createElement("hr");
     menu.append(sep);
-    item(tr("menuPlayHere", [fmtTime(t)]), () => { follow = true; b.beginSeek(); b.seek(t, true); lastCurrent = t; queueDraw(); });
+    item(tr("menuPlayHere", [fmtTime(t)]), () => { follow = true; b.beginSeek(); b.seek(t, true); lastCurrent = t; queueDraw(); if (!b.isPlaying()) document.getElementById("playToggleBtn")?.click(); });
     mainWrap.append(menu);
     const mw = menu.offsetWidth || 180, mh = menu.offsetHeight || 60;
     menu.style.left = `${clamp(x + 4, 4, mainWrap.clientWidth - mw - 4)}px`;
@@ -1079,7 +1095,7 @@
   }
 
   // ---------------------------------------------------------------- 재생 막대(채널·볼륨·배속·3D 한 덩어리)
-  // [🔊 100% / 채널] [⏱️ 1.00x] [🎧 3D] 를 에디터 재생 막대처럼 한 틀로 묶는다. 이모지는 볼륨·채널 상태를 합쳐 하나만 보인다.
+  // 🔊 100% · 채널 | ⏱️ 1.00x | 🎧 3D 를 에디터 재생 막대처럼 한 틀로 묶는다. 이모지는 볼륨·채널 상태를 합쳐 하나만 보이고, 볼륨 버튼 안에 둔다.
   function buildPlaybar() {
     if (document.querySelector(".v2-playbar")) return;
     const muteButton = document.getElementById("muteControlButton");
@@ -1098,12 +1114,13 @@
     const icon = document.createElement("span");
     icon.className = "v2-playbar-icon";
     icon.setAttribute("aria-hidden", "true");
-    const slash = document.createElement("span");
-    slash.className = "v2-playbar-slash";
-    slash.setAttribute("aria-hidden", "true");
-    slash.textContent = "/";
+    const dot = document.createElement("span");
+    dot.className = "v2-playbar-dot";
+    dot.setAttribute("aria-hidden", "true");
+    dot.textContent = "·";
     quick.insertBefore(bar, muteWrap.parentElement === quick ? muteWrap : volumeWrap);
-    audio.append(icon, volumeWrap, slash, muteWrap);
+    volumeButton.prepend(icon);
+    audio.append(volumeWrap, dot, muteWrap);
     bar.append(audio);
     if (speedWrap) { speedWrap.classList.add("v2-playbar-seg"); bar.append(speedWrap); }
     if (spatial) { spatial.classList.add("v2-playbar-seg"); bar.append(spatial); }

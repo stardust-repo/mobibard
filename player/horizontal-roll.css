@@ -44,22 +44,29 @@
   display: flex;
   gap: 4px;
 }
-.v2-roll-tool {
+/* 소리 버튼과 같은 파란색을 반투명하게(뒤의 노트가 비친다). 다른 버튼 기본 크기 규칙을 이겨서 정원으로 둔다. */
+.v2-roll-tools > .v2-roll-tool {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--wb4-line, #cbd5e1) 90%, transparent);
+  flex: 0 0 28px;
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  min-height: 28px !important;
+  padding: 0 !important;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--accent, #4f46e5) 55%, transparent);
   border-radius: 50%;
-  background: transparent;
-  color: var(--wb4-text, inherit);
-  font-size: 15px;
-  font-weight: 800;
-  line-height: 1;
+  background: color-mix(in srgb, var(--accent, #4f46e5) 16%, transparent);
+  color: var(--accent, #4f46e5);
+  line-height: 0;
   cursor: pointer;
 }
-.v2-roll-tool:hover { border-color: var(--accent, #4f46e5); color: var(--accent, #4f46e5); background: color-mix(in srgb, var(--accent, #4f46e5) 8%, transparent); }
+.v2-roll-tools > .v2-roll-tool:hover { background: color-mix(in srgb, var(--accent, #4f46e5) 30%, transparent); }
+.v2-roll-tool > svg { display: block; }
+
+.v2-roll-menu button.is-danger:not(:disabled) { color: #e11d48; }
+.v2-roll-menu button.is-danger:hover:not(:disabled) { background: color-mix(in srgb, #e11d48 12%, transparent); }
 
 /* 트랙바를 끄는 동안 위치(시간 · 마디) */
 .v2-roll-tip {
@@ -158,44 +165,6 @@ html body .wb8-midi-instrument-row > canvas.v2-inst-lane {
   cursor: pointer;
 }
 
-/* 재생 막대: 채널·볼륨·배속·3D를 한 틀로(에디터 재생 막대처럼) */
-.v2-playbar {
-  display: inline-flex;
-  align-items: stretch;
-  min-height: 36px;
-  border: 1px solid var(--wb4-line, var(--line, #d1d5db));
-  border-radius: 10px;
-  background: var(--wb4-surface, #fff);
-  overflow: visible;
-}
-.v2-playbar > .v2-playbar-seg {
-  display: inline-flex;
-  align-items: center;
-  margin: 0 !important;
-}
-.v2-playbar > .v2-playbar-seg + .v2-playbar-seg { border-left: 1px solid var(--wb4-line, var(--line, #d1d5db)); }
-.v2-playbar .compact-value-button {
-  min-height: 34px !important;
-  height: 34px !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
-.v2-playbar > .v2-playbar-seg:first-child .compact-value-button,
-.v2-playbar > .v2-playbar-seg:first-child { border-top-left-radius: 9px; border-bottom-left-radius: 9px; }
-.v2-playbar > .v2-playbar-seg:last-child,
-.v2-playbar > button.v2-playbar-seg:last-child { border-top-right-radius: 9px !important; border-bottom-right-radius: 9px !important; }
-.v2-playbar .compact-value-button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent, #4f46e5) 9%, transparent) !important; }
-.v2-playbar-audio { padding-left: 10px; gap: 0; }
-.v2-playbar-icon { font-size: 15px; line-height: 1; margin-right: 2px; }
-.v2-playbar-audio #volumeControlIcon,
-.v2-playbar-audio #muteControlIcon { display: none !important; }
-.v2-playbar-audio .compact-value-button { padding-inline: 6px !important; min-width: 0 !important; }
-.v2-playbar-slash { color: var(--wb4-muted, #94a3b8); font-weight: 700; padding: 0 1px; }
-.v2-playbar button:disabled,
-.v2-playbar .is-disabled { opacity: .45; cursor: not-allowed; }
-
 /* 소리 팝업: 채널마다 [소리 선택][↺ 자동][듣기] */
 #partSoundDialog .part-sound-control,
 .part-sound-control { grid-template-columns: minmax(0, 1fr) auto auto !important; }
@@ -208,94 +177,82 @@ html body .wb8-midi-instrument-row > canvas.v2-inst-lane {
   font-weight: 800;
 }
 .part-sound-reset-btn:disabled { opacity: .35; cursor: default; }
-.v2-playbar > *, .v2-playbar-audio > * { order: 0 !important; }
-/* 롤 틀 아래 재생 버튼 줄과의 구분선은 없앤다(롤이 자기 틀을 가짐). */
-.play-layout.v2-roll-on > .transport-row { border-top: 0 !important; padding-top: 4px !important; }
-/* 버튼 줄이 칸(grid)으로 나뉘는 좁은 화면에서도 재생 막대가 한 칸에 눌리지 않게 한 줄로 늘인다. */
-.player-ui .quick-controls:has(> .v2-playbar),
-.quick-controls:has(> .v2-playbar) {
-  display: flex !important;
-  grid-template-columns: none !important;
+
+/* 재생 버튼 줄: 롤 틀 바로 아래에 붙이고 구분선은 두지 않는다. */
+.player-ui .v2-roll { margin-bottom: 9px; }
+.player-ui .wb4-preview-block .play-layout.v2-roll-on > .transport-row { min-height: 0; padding-top: 0; border-top: 0; }
+
+/* 재생 막대: 🔊 100% · 채널 | 배속 | 3D 를 한 틀로. 값이 바뀌어도 폭은 그대로다.
+   styles.css가 버튼 폭(76px · 100%)을 id로 고정해 두어, 폭은 같은 수준의 선택자로 덮는다. */
+.player-ui .wb4-preview-block .quick-controls:has(> .v2-playbar) {
+  display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px !important;
-  min-width: 0;
+  gap: 6px;
 }
-.quick-controls > .v2-playbar { flex: 0 1 auto; min-width: 0; }
-.v2-playbar .compact-control-wrap,
-.v2-playbar .compact-value-button,
-.v2-playbar .spatial-room-btn { width: auto !important; min-width: 0 !important; flex: 0 1 auto !important; }
-.v2-playbar .compact-value-button { padding-inline: 8px !important; white-space: nowrap; }
-@media (max-width: 620px) {
-  .quick-controls > .v2-playbar { flex: 1 1 auto; justify-content: space-between; }
-  .v2-playbar > .v2-playbar-seg { flex: 1 1 auto; justify-content: center; }
-  .v2-playbar .compact-value-button { padding-inline: 5px !important; font-size: 12px; }
-  .v2-playbar-audio { padding-left: 6px; }
+.player-ui .quick-controls > .v2-playbar {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 36px;
+  box-sizing: border-box;
+  border: 1px solid var(--wb4-line, var(--line, #d1d5db));
+  border-radius: 10px;
+  background: var(--wb4-surface, #fff);
 }
-.player-ui .quick-controls > .v2-playbar,
-.quick-controls > .v2-playbar { width: auto !important; max-width: none !important; min-width: 0 !important; flex: 0 1 auto !important; grid-column: auto !important; }
-.player-ui .v2-playbar > *,
-.v2-playbar > * { width: auto !important; max-width: none !important; flex: 0 0 auto !important; grid-column: auto !important; }
-@media (max-width: 620px) {
-  .player-ui .v2-playbar > *,
-  .v2-playbar > * { flex: 0 0 auto !important; }
+.player-ui .v2-playbar .v2-playbar-seg { position: relative; flex: 0 0 auto; margin: 0; }
+.player-ui .v2-playbar .v2-playbar-audio { display: inline-flex; align-items: center; }
+.player-ui .v2-playbar .wb19-mute-wrap { order: 0; }
+/* 칸 사이 짧은 구분선 */
+.player-ui .v2-playbar > .v2-playbar-seg + .v2-playbar-seg::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 14px;
+  background: color-mix(in srgb, var(--wb4-text, #1e293b) 28%, transparent);
+  transform: translateY(-50%);
+  pointer-events: none;
 }
-/* 옆의 "소리" 버튼이 남은 폭을 다 가져가 재생 막대가 줄어들던 것을 막는다. */
-.player-ui .quick-controls > .v2-playbar,
-.quick-controls > .v2-playbar { flex: 0 0 auto !important; }
-.player-ui .quick-controls:has(> .v2-playbar) > .tab-sound-btn { flex: 0 0 auto !important; width: auto !important; }
-@media (max-width: 620px) {
-  .player-ui .quick-controls > .v2-playbar,
-  .quick-controls > .v2-playbar { flex: 0 0 auto !important; }
-}
-/* 기존 규칙이 버튼 폭(76px·100%)을 id로 고정해 두어 같은 수준으로 덮는다. */
 .player-ui .wb4-preview-block .quick-controls .v2-playbar :is(#muteControlButton, #volumeControlButton, #speedControlButton, #spatialRoomBtn) {
   width: auto !important;
   min-width: 0 !important;
   max-width: none !important;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none;
+  white-space: nowrap;
 }
+.player-ui .wb4-preview-block .quick-controls .v2-playbar :is(#muteControlButton, #volumeControlButton, #speedControlButton, #spatialRoomBtn):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent, #4f46e5) 9%, transparent);
+}
+.player-ui .v2-playbar button:disabled { opacity: .45; cursor: not-allowed; }
+.player-ui .v2-playbar :is(#volumeControlIcon, #muteControlIcon) { display: none !important; }
+.v2-playbar-icon { width: 1.35em; font-size: 15px; line-height: 1; text-align: center; }
+.v2-playbar-dot { color: var(--wb4-muted, #94a3b8); font-size: 16px; font-weight: 900; line-height: 1; }
+.player-ui .v2-playbar #volumeValue { display: inline-block; min-width: 5.2ch !important; text-align: center; font-variant-numeric: tabular-nums; }
+.player-ui .v2-playbar #speedValue { display: inline-block; min-width: 5ch !important; text-align: left; font-variant-numeric: tabular-nums; }
+.v2-playbar #muteControlLabel { display: inline-block; min-width: 2.2em; text-align: center; }
+/* 소리 버튼은 화면이 좁아져도 작아지지 않는다. */
 .player-ui .wb4-preview-block .quick-controls:has(> .v2-playbar) > #partSoundBtn {
+  flex: 0 0 auto;
   width: auto !important;
   min-width: 0 !important;
   max-width: none !important;
-  flex: 0 0 auto !important;
-}
-
-/* 재생 막대 폭이 값(볼륨 %, 배속)에 따라 바뀌지 않게 글자 칸을 고정한다. */
-.v2-playbar #volumeValue { display: inline-block; min-width: 4.4ch; text-align: right; font-variant-numeric: tabular-nums; }
-.v2-playbar #speedValue { display: inline-block; min-width: 4.6ch; text-align: left; font-variant-numeric: tabular-nums; }
-.v2-playbar #muteControlLabel { display: inline-block; min-width: 2.6em; text-align: center; }
-/* 소리 버튼은 화면이 좁아져도 작아지지 않는다. */
-.player-ui .wb4-preview-block .quick-controls:has(> .v2-playbar) > #partSoundBtn {
-  min-height: 36px !important;
-  padding: 0 14px !important;
-  font-size: 13px !important;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
   white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .player-ui .wb4-preview-block .quick-controls .v2-playbar :is(#muteControlButton, #volumeControlButton, #speedControlButton, #spatialRoomBtn) { padding: 0 6px; }
 }
 /* 중간 폭(521~760px): 자리가 남으면 재생 버튼과 같은 줄에 둔다(넘칠 때만 아래로). */
 @media (min-width: 521px) and (max-width: 760px) {
-  .player-ui .wb4-preview-block .quick-controls:has(> .v2-playbar) { flex: 0 1 auto !important; }
+  .player-ui .wb4-preview-block .quick-controls:has(> .v2-playbar) { flex: 0 1 auto; }
 }
-.v2-playbar #volumeValue { min-width: 5.2ch !important; }
-.v2-playbar #speedValue { min-width: 5ch !important; }
-.v2-playbar-icon { display: inline-block; width: 1.35em; text-align: center; }
-/* 확대·축소·전체 보기: 다른 버튼 기본 크기(최소 높이·안쪽 여백)를 이겨서 정원으로 */
-.v2-roll-tools > .v2-roll-tool {
-  width: 28px !important;
-  height: 28px !important;
-  min-width: 28px !important;
-  min-height: 28px !important;
-  max-width: 28px !important;
-  max-height: 28px !important;
-  padding: 0 !important;
-  aspect-ratio: 1 / 1;
-  border-radius: 50% !important;
-  flex: 0 0 28px !important;
-  box-sizing: border-box !important;
-}
-/* 우클릭 메뉴: 지우는 항목은 빨간색 */
-.v2-roll-menu button.is-danger:not(:disabled) { color: #e11d48; }
-.v2-roll-menu button.is-danger:hover:not(:disabled) { background: color-mix(in srgb, #e11d48 12%, transparent); }
-/* 확대·축소·전체 보기: 노트 위에서도 보이게 살짝 불투명한 바탕 */
-.v2-roll-tools > .v2-roll-tool { background: color-mix(in srgb, var(--wb4-surface, #fff) 62%, transparent) !important; }
-.v2-roll-tools > .v2-roll-tool:hover { background: color-mix(in srgb, var(--wb4-surface, #fff) 80%, transparent) !important; }
