@@ -12006,6 +12006,13 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     const mainRows = section("arrange.main_inst", "arrange.main_desc");
     const mainLabel = arrange.mainCount === 1 ? PART_LABELS[offset] : `${PART_LABELS[offset]}~${PART_LABELS[offset + arrange.mainCount - 1]}`;
     const mainRow = makeRow(offset, mainLabel);
+    if (arrange.mainCount > 1) {
+      // "멜로디~화음2": 뒤 채널 이름은 그 채널 색으로 보인다.
+      const lastChannel = offset + arrange.mainCount - 1;
+      const last = Object.assign(document.createElement("span"), { textContent: PART_LABELS[lastChannel] });
+      last.style.color = `var(--part${lastChannel})`;
+      mainRow.querySelector(".wb15-arr-row-name").replaceChildren(PART_LABELS[offset], Object.assign(document.createElement("span"), { className: "wb15-arr-row-range", textContent: "~" }), last);
+    }
     mainRow.append(
       renderArrangeModeSegmented(arrange.mainMode, value => updateArrangeSetting(next => { next.mainMode = value; }), `${i18nText("arrange.mode")} · ${i18nText("arrange.main_inst")}`),
       renderArrangeSelect(

@@ -707,6 +707,7 @@ window.__MOBIBARD_LOCALES__["zh-CN"] = {
     "channel.select_edit_delete": "请选择要删除的编辑频道。",
     "nav.player": "详细生成器",
     "file.new": "新建文件",
+    "import.add_needs_content": "当前是空白新文件，没有可追加的乐曲。请使用“新建项目”。",
     "ui.open_new": "新建项目",
     "ui.color": "颜色",
     "tool.select": "选择",

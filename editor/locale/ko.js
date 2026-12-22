@@ -707,6 +707,7 @@ window.__MOBIBARD_LOCALES__["ko"] = {
     "channel.select_edit_delete": "삭제할 편집 채널을 선택하세요.",
     "nav.player": "상세 생성기",
     "file.new": "새 파일",
+    "import.add_needs_content": "빈 새 파일에는 더할 곡이 없습니다. 새로 열기를 눌러 주세요.",
     "ui.open_new": "새로 열기",
     "ui.color": "색상",
     "tool.select": "선택",

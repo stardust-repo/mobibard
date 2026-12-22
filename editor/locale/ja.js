@@ -707,6 +707,7 @@ window.__MOBIBARD_LOCALES__["ja"] = {
     "channel.select_edit_delete": "削除する編集チャンネルを選択してください。",
     "nav.player": "詳細ジェネレーター",
     "file.new": "新規作成",
+    "import.add_needs_content": "空の新規ファイルには追加先の曲がありません。「新規で開く」を使ってください。",
     "ui.open_new": "新規で開く",
     "ui.color": "色",
     "tool.select": "選択",

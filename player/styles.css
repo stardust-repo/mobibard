@@ -10412,6 +10412,7 @@ a[class*="button"]:hover {
 .player-ui #midiConvertDialog .wb15-arr-section .wb15-arr-row > .wb15-arr-select { grid-column: 3; grid-row: 1; }
 .player-ui #midiConvertDialog .wb15-arr-mode .wb4-segment { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: nowrap; }
 .player-ui #midiConvertDialog .wb15-arr-row-name { color: var(--wb15-channel-color); font-size: 11px; font-weight: 800; }
+.player-ui #midiConvertDialog .wb15-arr-row-range { color: var(--wb4-muted); }
 .player-ui #midiConvertDialog .wb15-arr-row .wb15-arr-select { border-color: color-mix(in srgb, var(--wb15-channel-color) 45%, var(--wb4-line)); }
 
 /* 정리에 넣을 악기: 제목 줄 */

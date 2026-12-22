@@ -16103,6 +16103,8 @@
 
   function enterImportPreview() {
     if (importPreviewState.active) return;
+    // 미리보기 동안 state.channels는 불러올 데이터로 바뀌므로, 새 파일 상태인지는 들어올 때 정해 둔다.
+    importPreviewState.pristine = isPristineProject();
     const stash = { values: {}, sets: {}, midiDocument: state.activeMidiDocumentId != null ? getActiveMidiDocument() : null, midiReference: state.midiReference };
     for (const key of IMPORT_PREVIEW_VALUE_KEYS) stash.values[key] = state[key];
     for (const key of IMPORT_PREVIEW_SET_KEYS) stash.sets[key] = new Set(state[key] || []);
@@ -16351,7 +16353,12 @@
 
   function updateMidiImportApplyState() {
     const ready = !state.midiImport.busy && importTreeSelectedIds.size > 0;
-    if (elements.midiImportApplyButton) elements.midiImportApplyButton.disabled = !ready;
+    // 새 파일 그대로면 더할 곡이 없으므로 "추가"를 막고 "새로 열기"만 쓴다.
+    const pristine = importPreviewState.active ? importPreviewState.pristine === true : isPristineProject();
+    if (elements.midiImportApplyButton) {
+      elements.midiImportApplyButton.disabled = !ready || pristine;
+      elements.midiImportApplyButton.title = pristine ? i18nText("import.add_needs_content") : "";
+    }
     if (elements.midiImportNewButton) elements.midiImportNewButton.disabled = !ready;
   }
 
@@ -16368,6 +16375,18 @@
     if (tempos.length > 1 || (tempos[0] && Math.round(Number(tempos[0].bpm) || 120) !== 120)) return false;
     const signatures = state.timeSignatures || [];
     return !signatures.length || (signatures.length === 1 && signatures[0].numerator === 4 && signatures[0].denominator === 4);
+  }
+
+  // 새 파일 그대로인지: 손대지 않은 기본 채널 하나뿐이고 노트 · 오디오 · 참조 MIDI · 그룹 · 타임라인 표시가 없다.
+  function isPristineProject() {
+    if (!isProjectEmptyForImportTempo()) return false;
+    const channels = state.channels || [];
+    if (channels.length !== CONFIG.defaultChannelCount) return false;
+    const untouched = channels.every((channel, index) => {
+      const base = createDefaultChannel(channel.id, index);
+      return channel.name === base.name && Number(channel.instrumentProgram || 0) === base.instrumentProgram && Number(channel.instrumentBank || 0) === base.instrumentBank;
+    });
+    return untouched && ![state.channelGroups, state.midiDocuments, state.timelineParts, state.timelineMarkers, state.timelineFades].some((list) => (list || []).length);
   }
 
   function buildImportTimeSignatureList(events) {
@@ -16543,8 +16562,6 @@
       elements.midiImportTextInput.value = state.midiImport.text || "";
     }
     syncImportColorModeButtons();
-    if (elements.midiImportApplyButton) elements.midiImportApplyButton.disabled = !ready;
-    if (elements.midiImportNewButton) elements.midiImportNewButton.disabled = !ready;
     if (elements.midiImportPreviewAllButton) {
       const previewReady = isMidi ? midiReady : Boolean(textParsed?.noteCount && !state.midiImport.busy);
       elements.midiImportPreviewAllButton.disabled = !previewReady;
