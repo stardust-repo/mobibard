@@ -64,9 +64,9 @@ Simple·Player·Editor·MobiTheater·MobiBeats는 같은 공용 MML 파서(`plug
 ## 소리
 
 - SF2·SF3·DLS 해석과 샘플 준비는 공용 SoundBank 계층(`plugins/formats/soundbank/soundbank.js`)이 맡습니다.
-- 내장 기본 음원은 자체 제작 `MobiBard_Instruments` v2.0(`assets/default_sf3.js`)이며, Piano·Chalumeau·Flute·Harp·Lute·Mandolin·Violin·Xylophone·MusicBox·Guitar·Harmonica·Cat Harmonica·BigDrum·Cymbals·Gramophone의 15개 프리셋(0~14)을 제공합니다. 페이지에 직접 넣지 않고 처음 필요할 때 `loadEmbeddedSoundBank()`가 불러오며(MobiBeats는 시작 즉시), 0.25초 넘게 걸리면 `mobibard:default-soundbank` 이벤트로 "내려받는 중" → "준비 완료" 토스트를 띄웁니다.
+- 내장 기본 음원은 자체 제작 `MobiBard_Instruments` v3.0(`assets/default_sf3.js`)이며, Piano·Chalumeau·Flute·Harp·Lute·Mandolin·Violin·Xylophone·MusicBox·Guitar·Harmonica·Cat Harmonica·BigDrum·Cymbals·Gramophone의 15개 프리셋(0~14)을 제공합니다. 페이지에 직접 넣지 않고 처음 필요할 때 `loadEmbeddedSoundBank()`가 불러오며(MobiBeats는 시작 즉시), 0.25초 넘게 걸리면 `mobibard:default-soundbank` 이벤트로 "내려받는 중" → "준비 완료" 토스트를 띄웁니다.
 - **사운드폰트 목록**: 공용 `plugins/common/soundbank-stack.js`가 사용자 사운드폰트를 여러 개 쌓아 모든 제품이 함께 씁니다. 위에 있는 사운드폰트가 우선이고, 맞는 악기가 없으면 다음 사운드폰트를 찾으며, 내장 음원은 항상 맨 아래에 남습니다. MobiBard 호환 표식이 있는 사운드폰트는 마비노기 악기 배치로 연결합니다.
-- 공개 다운로드는 버전이 파일명에 들어간 ZIP입니다: `assets/MobiBard_Instruments_v2.0_sf3.zip`·`assets/MobiBard_Instruments_v2.0_dls.zip`(이전 버전 `..._v1.0_*.zip` 유지). DLS가 원본이고 SF3는 이를 Ogg Vorbis(q8)로 변환한 파일로, 내장 기본 음원과 같습니다. MobiBard Instruments는 **startdust-io**가 제작했으며 **MIT License**로 배포합니다. 각 ZIP에 `LICENSE.txt`와 `README_KO.md`가 들어 있고, 전문은 `assets/MobiBard_Instruments_LICENSE.txt`에 있습니다.
+- 공개 다운로드는 버전이 파일명에 들어간 ZIP입니다: `assets/MobiBard_Instruments_v3.0_sf3.zip`·`assets/MobiBard_Instruments_v3.0_dls.zip`(이전 버전 `..._v2.0_*.zip`·`..._v1.0_*.zip` 유지). DLS가 원본이고 SF3는 이를 Ogg Vorbis(q8)로 변환한 파일로, 내장 기본 음원과 같습니다. MobiBard Instruments는 **startdust-io**가 제작했으며 **MIT License**로 배포합니다. 각 ZIP에 `LICENSE.txt`와 `README_KO.md`가 들어 있고, 전문은 `assets/MobiBard_Instruments_LICENSE.txt`에 있습니다.
 - Wave2MIDI 모델(`plugins/ai/wave2midi/model/`)은 **startdust-io** 제작 **CC BY-NC 4.0 (비상업 이용 전용)**이며 안내문은 `plugins/ai/wave2midi/model/LICENSE`에 있습니다.
 - **공간 사운드(3D)**: Player·Editor·MobiTheater는 공용 `plugins/common/spatial-audio.js`(HRTF 거리·방향, 돔·사각 방 잔향)와 `plugins/common/spatial-room.js`(스피커·캐릭터 배치 화면)를 씁니다. 채널마다 스피커를 두고, 캐릭터를 끌어 칸 단위로 옮기며 들을 수 있습니다(정면 고정, 스피커와 겹쳐 서서 연주자 자리에서도 들을 수 있음).
 

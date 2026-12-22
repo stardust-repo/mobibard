@@ -5,10 +5,10 @@
   if (!utils) throw new Error("utils.js must be loaded before soundbank.js");
 
   const VERSION = "5.1.0";
-  // The embedded default SF3 (assets/default_sf3.js, ~5.4 MB of base64) is fetched on first use
+  // The embedded default SF3 (assets/default_sf3.js, ~2.7 MB of base64) is fetched on first use
   // instead of as a blocking <script> on every page. Resolved relative to this file so it works
   // from editor/, player/, simple/, rollscriptor/ and veloscriptor/ alike.
-  const DEFAULT_SOUND_BANK_ASSET_VERSION = "20261120-env9";
+  const DEFAULT_SOUND_BANK_ASSET_VERSION = "20261222-sf3v3";
   const DEFAULT_SOUND_BANK_ASSET_URL = (() => {
     try {
       const own = document.currentScript?.src;
@@ -1001,8 +1001,23 @@
       return Math.abs(endValue - startValue) + Math.abs(endSlope - startSlope) * 0.35;
     };
 
+    // 루프 끝 바로 앞의 파형이 루프 시작 바로 앞과 같으면(오차 -20dB 이하) 이미 매끄럽게 이어지는 루프다.
+    // 이런 루프를 옮기면 오히려 주기가 어긋나므로 파일에 적힌 위치를 그대로 쓴다.
+    const loopIsContinuous = (start, end) => {
+      const span = Math.min(64, start, end - start);
+      if (span < 16) return false;
+      let error = 0;
+      let energy = 0;
+      for (let k = 1; k <= span; k += 1) {
+        const before = Number(channel[start - k]) || 0;
+        error += (before - (Number(channel[end - k]) || 0)) ** 2;
+        energy += before * before;
+      }
+      return energy > 0 && error <= energy * 0.01;
+    };
+
     const initialScore = boundaryScore(startFrame, endFrame);
-    const searchNeeded = Number.isFinite(initialScore) && initialScore > 0.008;
+    const searchNeeded = Number.isFinite(initialScore) && initialScore > 0.008 && !loopIsContinuous(startFrame, endFrame);
     let bestScore = initialScore;
     let bestStart = startFrame;
     let bestEnd = endFrame;

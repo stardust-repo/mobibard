@@ -363,8 +363,8 @@
 
   // ------------------------------------------------------------------- UI
   const DL = {
-    sf3: [["v2.0", "assets/MobiBard_Instruments_v2.0_sf3.zip"], ["v1.0", "assets/MobiBard_Instruments_v1.0_sf3.zip"]],
-    dls: [["v2.0", "assets/MobiBard_Instruments_v2.0_dls.zip"], ["v1.0", "assets/MobiBard_Instruments_v1.0_dls.zip"]],
+    sf3: [["v3.0", "assets/MobiBard_Instruments_v3.0_sf3.zip"], ["v2.0", "assets/MobiBard_Instruments_v2.0_sf3.zip"], ["v1.0", "assets/MobiBard_Instruments_v1.0_sf3.zip"]],
+    dls: [["v3.0", "assets/MobiBard_Instruments_v3.0_dls.zip"], ["v2.0", "assets/MobiBard_Instruments_v2.0_dls.zip"], ["v1.0", "assets/MobiBard_Instruments_v1.0_dls.zip"]],
   };
   function assetBase() {
     const s = Array.from(document.scripts).find((x) => /plugins\/common\/soundbank-stack\.js/.test(x.src));

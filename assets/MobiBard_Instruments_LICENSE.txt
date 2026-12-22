@@ -1,23 +1,22 @@
-MobiBard Instruments v2.0 - License
+MobiBard Instruments v3.0 - License
 ====================================
 
 제작: startdust-io
 라이선스: MIT License
 
 적용 대상:
-- MobiBard_Instruments_v2.0.dls
-- WAV/ 폴더의 샘플 67개
-- source/ 폴더의 합성·빌드 스크립트
-- MobiBard_v2.0_preview.mp3
+- MobiBard_Instruments_v3.0.dls
+- MobiBard_Instruments_v3.0.sf3
+(이전 버전 v1.0·v2.0은 각 ZIP에 들어 있는 LICENSE.txt를 따릅니다. 역시 MIT License입니다.)
 
 개인·상업적 이용, 복사, 수정, 변환, 병합, 게시, 배포, 재라이선스, 판매를
 모두 허용합니다. 파일이나 그 상당 부분을 복사·재배포할 때는 아래 저작권 고지와
 허가 문구를 함께 포함해야 합니다. 파일은 어떠한 보증 없이 "있는 그대로"
 제공됩니다. 법적 효력은 아래 영문 MIT License 원문을 따릅니다.
 
-출처: 모든 오디오는 source/ 의 수학적 모델(가산·모달 합성, 필터링한 노이즈)로
-새로 생성했습니다. 게임 오디오, 녹음, 타사 샘플, 임펄스 응답, 학습된 오디오 모델은
-사용하지 않았습니다.
+출처: 모든 샘플은 사인파와 필터링한 노이즈를 더해 새로 합성했습니다. 게임 오디오,
+녹음, 타사 샘플의 파형은 들어 있지 않습니다. 음색·음량·감쇠는 게임 속 악기 소리를
+측정한 수치(배음 비율, 레벨, 감쇠 시간 등)를 참고해 정했습니다.
 
 ---
 

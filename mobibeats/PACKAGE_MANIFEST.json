@@ -4,7 +4,7 @@
   "version": "6.4.0",
   "type": "repository-integrated-static-webpage",
   "deployment_root": "repository-root",
-  "updated_utc": "2026-12-22T06:03:18Z",
+  "updated_utc": "2026-12-22T11:28:15Z",
   "entry": "index.html",
   "files": [
     {
@@ -19,8 +19,8 @@
     },
     {
       "path": "index.html",
-      "size": 29157,
-      "sha256": "d396028fae29ab28a041a7ca317ecfb1bfd1dce963cd96c7187099f30ea8ec50"
+      "size": 29158,
+      "sha256": "af37ad5a253e686b522dcedffe989e8de456f1d5cceca01dca5d5b3aafd9d7d2"
     },
     {
       "path": "js/game.js",
@@ -56,8 +56,8 @@
     },
     {
       "path": "../assets/default_sf3.js",
-      "size": 2879710,
-      "sha256": "6324bbd766b1100d6f7607685ee5a39ae344353bf31b9a1aa06bdea3cf314869"
+      "size": 2659760,
+      "sha256": "c079ec61b0617ce23d41ae4c48b08aed9aec89e12c271015a4d35093707db65d"
     },
     {
       "path": "../assets/favicon.ico",
@@ -121,8 +121,8 @@
     },
     {
       "path": "../plugins/common/soundbank-stack.js",
-      "size": 33862,
-      "sha256": "dc91e4d9b5cc946cae869d697169c0794b8cc025348c4911a47cc37c4449784e"
+      "size": 33970,
+      "sha256": "a716dd45936d9ff3ae2c4e7d34d1cb791470e4d93e93f6d3de982752a49e1cb9"
     },
     {
       "path": "../plugins/common/supported-files-ui.js",
@@ -286,8 +286,8 @@
     },
     {
       "path": "../plugins/formats/soundbank/soundbank.js",
-      "size": 64860,
-      "sha256": "9b875cc3e3ed268ef80494fd2dfe0ca20e914d7ca9658becf37d12930fecc663"
+      "size": 65609,
+      "sha256": "6a71225cf172491cb020609f473e62c3de57667fba54d9792de72bf3567d4a67"
     },
     {
       "path": "../plugins/formats/tracker/format-tracker.js",
