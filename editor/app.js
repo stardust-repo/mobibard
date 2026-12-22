@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION_LABEL = "v6.0";
+  const APP_VERSION_LABEL = "v6.5";
 
   const CONFIG = {
     defaultChannelCount: 1,

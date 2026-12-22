@@ -2,7 +2,7 @@ export default {
   "code": "en",
   "htmlLang": "en",
   "strings": {
-    "site.title": "Mobibard v6.0",
+    "site.title": "Mobibard v6.5",
     "ui.brand": "Mobibard",
     "ui.recommended": "Recommended",
     "ui.select_recommended": "Select a recommended site",

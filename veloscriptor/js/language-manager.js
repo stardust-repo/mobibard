@@ -45,7 +45,7 @@ function initialLanguage() {
 async function loadLocale(language) {
   const normalized = SUPPORTED[language] ? language : DEFAULT_LANGUAGE;
   if (cache.has(normalized)) return cache.get(normalized);
-  const module = await import(`../locale/${SUPPORTED[normalized].file}?v=20261024f-sf3-notice`);
+  const module = await import(`../locale/${SUPPORTED[normalized].file}?v=20261222-v65`);
   const locale = module.default || module;
   if (!locale?.strings) throw new Error(`Invalid VeloScriptor locale: ${normalized}`);
   cache.set(normalized, locale);
