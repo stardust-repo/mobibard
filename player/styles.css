@@ -10985,10 +10985,18 @@ a[class*="button"]:hover {
 
 /* 하위 탭 막대는 작업 탭 바로 아래(패널 밖)에 둔다. 양자화·간소화·슬러 줄은 오른쪽 여백 없이 꽉 채운다. */
 .player-ui .wb6-overview-block > .wb16-subtabs[hidden] { display: none !important; }
-.player-ui .wb16-volume-simplify-feature .wb9-option-list-row { grid-template-columns: minmax(104px, 140px) minmax(0, 1fr) !important; }
+.player-ui .wb16-volume-simplify-feature .wb9-option-list-row { grid-template-columns: minmax(124px, 162px) minmax(0, 1fr) !important; }
 .player-ui .wb16-volume-simplify-feature .wb9-option-list-row > .wb9-option-list-control { width: 100%; }
 .player-ui .wb16-quantize-feature .wb9-option-list-control,
 .player-ui .wb16-volume-simplify-feature .wb9-option-list-control { width: 100%; min-width: 0; }
+/* 좁은 화면(외국어 채널명 기준: 가장 긴 이름 약 50px, 배지 약 49px)
+   - 볼륨 간소화: 채널명과 삭제 개수 배지를 한 줄에 두고, 이름 칸을 넓힌 만큼 켬/끔 버튼을 좁힌다.
+   - 슬러: 이름 칸은 74px 그대로, 연결 개수 배지를 채널명 아래로 내린다. */
+@media (max-width: 620px) {
+  .player-ui .wb16-volume-simplify-feature .wb9-option-list-row { grid-template-columns: 112px minmax(0, 1fr) !important; }
+  .player-ui .wb16-slur-feature .wb9-option-list-label { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
+  .player-ui .wb16-slur-feature .wb9-option-channel-name { max-width: 100%; }
+}
 .player-ui .wb16-common-feature { padding: 0; }
 
 /* 노트 > 트랙: 내부 구분선 없음, 정보 칸 */
