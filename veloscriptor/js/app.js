@@ -122,7 +122,7 @@ function loadPreviewScript(relativeUrl) {
 
 async function ensurePreviewEngine() {
   if (globalThis.MobibardEditorSoundBank?.Player) return globalThis.MobibardEditorSoundBank;
-  await loadPreviewScript('../../plugins/formats/soundbank/soundbank.js?v=5.1.0&rev=20261222-sf3v3b');
+  await loadPreviewScript('../../plugins/formats/soundbank/soundbank.js?v=5.1.0&rev=20261222-sf3v3c');
   await loadPreviewScript('../../plugins/common/soundbank-stack.js?v=20261222-14');
   await loadPreviewScript('../../plugins/common/default-instrument-map.js?v=1.0.0&rev=20260906-mobibard14');
   await loadPreviewScript('../../editor/js/soundbank-player.js?v=6.0.0&rev=20261120-stack6');
