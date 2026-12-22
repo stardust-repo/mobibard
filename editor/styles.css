@@ -5117,6 +5117,8 @@ button {
   font-weight: 900;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  white-space: nowrap;
+  letter-spacing: -0.02em;
 }
 .sidebar-rail-channel:hover {
   background: color-mix(in srgb, var(--channel-color) 15%, var(--control-hover));

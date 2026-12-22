@@ -11976,6 +11976,19 @@
     if (elements.channelMuteBackdrop) elements.channelMuteBackdrop.hidden = true;
   }
 
+  // 접힌 채널 목록 버튼 글자: 채널명 앞 2글자(이모지·합성 문자도 한 글자로 센다). 이름이 비면 채널 번호.
+  const channelRailSegmenter = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+  function getChannelRailLabel(channel, index) {
+    const name = String(channel?.name ?? "").trim();
+    if (!name) return String(index + 1);
+    const chars = channelRailSegmenter
+      ? Array.from(channelRailSegmenter.segment(name), (part) => part.segment)
+      : Array.from(name);
+    return chars.slice(0, 2).join("");
+  }
+
   function renderCollapsedChannelRail() {
     if (itemTreeDrag?.dragging) return;
     const list = elements.collapsedChannelList;
@@ -11988,7 +12001,7 @@
       button.type = "button";
       button.className = `sidebar-rail-channel${groupChild ? " is-group-child" : ""}${active ? " active" : ""}${isChannelEffectivelyMuted(channel) ? " is-muted" : ""}${!isChannelEffectivelyVisible(channel) ? " is-hidden" : ""}${isChannelSolo(channel) ? " is-solo" : ""}`;
       button.style.setProperty("--channel-color", getChannelColor(channel, index));
-      button.textContent = String(index + 1);
+      button.textContent = getChannelRailLabel(channel, index);
       button.title = channel.name;
       button.setAttribute("role", "option");
       button.setAttribute("aria-selected", String(active));
