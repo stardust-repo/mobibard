@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>이용 설문 결과 - 모비바드</title>
+  <meta name="description" content="모비바드 이용 설문에서 남겨 주신 의견과 공유해 주신 악보를 소개합니다.">
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://stardust-repo.github.io/mobibard/survey/">
+  <link rel="icon" href="../assets/favicon.ico">
+  <link rel="stylesheet" href="../home.css?v=6.0.0&amp;rev=20261224-sv1">
+  <link rel="stylesheet" href="../plugins/common/site-navigation.css?v=20261220-kit1">
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem('mobibard.player.theme');
+        const theme = saved === 'light' || saved === 'dark'
+          ? saved
+          : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.dataset.theme = theme;
+      } catch (_) {}
+    })();
+  </script>
+  <style>
+    :root { --line: var(--border); --surface: var(--panel); --hover: var(--panel-hover); }
+    .sv-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 26px; }
+    .sv-top .brand-site-map .brand-mark { display: inline-block; }
+    .sv-top select { height: 36px; border: 1px solid var(--border); border-radius: 9px; padding: 0 10px; background: var(--panel); color: var(--text); }
+    .sv-card { padding: 24px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); }
+    .sv-card + .sv-card, .sv-grid { margin-top: 14px; }
+    .sv-hero { box-shadow: var(--shadow); }
+    .sv-hero h1 { margin: 0 0 10px; font-size: clamp(24px, 3.4vw, 34px); line-height: 1.2; }
+    .sv-lead { margin: 0; color: var(--muted); line-height: 1.65; }
+    .sv-stats { margin: 14px 0 0; font-weight: 700; line-height: 1.6; }
+    .sv-card h2, .sv-section { margin: 0 0 12px; font-size: 18px; }
+    .sv-section { margin: 30px 0 0; }
+    .sv-section + .sv-note { margin-top: 4px; }
+    .sv-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .sv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .sv-grid ul { margin: 0; padding-left: 18px; line-height: 1.65; }
+    .sv-grid li + li { margin-top: 6px; }
+    .sv-person { margin-top: 14px; }
+    .sv-person h3 { margin: 0 0 10px; font-size: 17px; }
+    .sv-person blockquote { margin: 0; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
+    .sv-person blockquote + blockquote { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .sv-scores { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 10px; margin-top: 16px; }
+    .sv-score { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); text-decoration: none; }
+    .sv-score:hover { border-color: var(--accent); background: var(--panel-hover); }
+    .sv-score img { flex: 0 0 auto; width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: var(--accent-soft); }
+    .sv-score strong, .sv-score span { display: block; overflow-wrap: anywhere; }
+    .sv-score strong { font-size: 14px; line-height: 1.45; }
+    .sv-score span span { margin-top: 4px; color: var(--accent); font-size: 12px; font-weight: 700; }
+    @media (max-width: 760px) { .sv-grid { grid-template-columns: 1fr; } .sv-card { padding: 18px; } }
+  </style>
+</head>
+<body>
+  <main class="home-shell" data-current-site="survey">
+    <div class="sv-top">
+      <details class="brand-site-map" data-current-site="survey"><summary class="brand-site-map-trigger brand">
+        <span aria-hidden="true" class="brand-mark"></span>
+        <span class="brand-site-map-name" id="brandName">모비바드</span>
+        <svg aria-hidden="true" class="brand-site-map-chevron" viewBox="0 0 16 16"><path d="M3.5 6 8 10.5 12.5 6"></path></svg></summary><nav aria-label="사이트 맵" class="brand-site-map-popover site-map-popover" data-common-site-map=""></nav></details>
+      <select id="languageSelect" aria-label="언어">
+        <option value="ko">한국어</option><option value="ja">日本語</option><option value="en">English</option><option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option>
+      </select>
+    </div>
+
+    <section class="sv-card sv-hero">
+      <h1 id="title"></h1>
+      <p class="sv-lead" id="lead"></p>
+      <p class="sv-stats" id="stats"></p>
+    </section>
+
+    <div class="sv-grid" id="summary"></div>
+
+    <h2 class="sv-section" id="peopleTitle"></h2>
+    <p class="sv-note" id="peopleNote"></p>
+    <div id="people"></div>
+
+    <footer class="home-footer">
+      <span>© MobiBard</span>
+      <span id="footerText"></span>
+    </footer>
+  </main>
+
+  <script>
+  (() => {
+    'use strict';
+    const LANGUAGE_KEY = 'mobibard.player.language';
+    const supported = ['ko', 'ja', 'en', 'zh-CN', 'zh-TW'];
+    const normalize = value => {
+      const raw = String(value || '').trim();
+      if (/^zh[-_](cn|hans)/i.test(raw)) return 'zh-CN';
+      if (/^zh[-_](tw|hant)/i.test(raw)) return 'zh-TW';
+      if (/^ja/i.test(raw)) return 'ja';
+      if (/^en/i.test(raw)) return 'en';
+      return 'ko';
+    };
+    // 의견은 응답 원문 그대로 둔다(번역·맞춤법 수정 없음). 같은 닉네임의 응답은 한 칸에 모은다.
+    const people = [
+      {
+        "name": "미새/메이븐",
+        "comments": [
+          "MML을 간편하게 생성할 수 있어 좋았습니다"
+        ],
+        "scores": []
+      },
+      {
+        "name": "실피예현",
+        "comments": [
+          "아직까지 익숙하지 않아서 많이 써보지는 않았지만 가끔 쓰긴 합니다 MP3를 미디로 변환시키는 이른바\"딸깍\"이 가능한것은 악보제작 진입장벽이 낮아지기에 좋은 기능이라 생각합니다 다만 아직 마비꼬를 주로 쓰는 이유는 적응의 차이입니다..ㅠㅠ 인터페이스를 아직도 잘 모르겠어요 ^^"
+        ],
+        "scores": [
+          [
+            "qK_yZNrCCDM",
+            "[マビノギ演奏] 비발디 조화의영감op 3 6번"
+          ]
+        ]
+      },
+      {
+        "name": "은유화",
+        "comments": [
+          "전체적인밸런싱은좋지만  조금아쉬운점은 포인트부분이제대로살리기엔 아직부족한부분이많긴해요 처음음악에입문하거나 노래를만들어서 연주할수있는부분에서는편리하고좋지만  글자수도무시못하는부분이있어서 내심아쉽더라구용  지인분한테많이추천해드렷는데   개선되야할점이 일단글자수와  3화음악보를대부분많이찾긴해요  6화음도좋지만 기본글자수초과가 ai로만드시는분들한해서는  좀불편한요소이기도해서이점을 좀 중점으루 개선됬으면하는바램입니다"
+        ],
+        "scores": [
+          [
+            "MTSaE3QmoZY",
+            "[마비노기 모바일 뮤비]아스트로 피아졸라 -리베르탱고"
+          ]
+        ]
+      },
+      {
+        "name": "웨/새콤달콤",
+        "comments": [
+          "재즈를 넣으면 엉킨다이"
+        ],
+        "scores": []
+      },
+      {
+        "name": "너구",
+        "comments": [
+          "1. 변환 설정에서 (원본편집), (설정 반영 보기)로 나뉘었는데 하나일때가 더 나았던거 같습니다. \n재생하면서 어디에 재생되는지 가시성이 좋았고 즉시 그 위치를 수정할수 있었습니다.\n나뉘고 난 이후 계속 적응해봤지만 솔직히 나뉜게 더 불편해졌습니다. \n\n2. 1번에서 작은 아이디어로 기능변경을 생각했습니다.\n(원본편집) -> 코드 보기 (예시: V13C16RA4RE2) 글자들이 건반에 표시되게 하면 \n신규 유입분들이 '이 위치의 음이 C16상태구나' 하고 깨닫거나 배우는 자리가 될것같습니다.\n(설정 반영 보기)는 (설정 반영 보기 및 편집)으로 통일하는게 어떨까 합니다.\n\n3. 무선가 편집하는 도중에 더 지워버렸을때 실행취소 기능이 있었으면 좋겠습니다.\n어쩌면 유입분들중 수동제어를 위해 메뉴얼 기능을 사용하는 분들이 생겨날텐데 \n실행취소 기능은 어쩌면 편리한 도구가 될것같습니다."
+        ],
+        "scores": []
+      },
+      {
+        "name": "마녀히즈",
+        "comments": [
+          "악보제작을 위한 좋은 솔루션 너무 감사합니다.",
+          "링크 하나더 추가해요"
+        ],
+        "scores": [
+          [
+            "pKTI5no71Dk",
+            "세상의 끝 (모비바드 V5.5)"
+          ],
+          [
+            "ovYj3a2gGpU",
+            "T.B OST (모비바드 V5.5)"
+          ]
+        ]
+      },
+      {
+        "name": "Penni/메이븐",
+        "comments": [
+          "화이팅입니다"
+        ],
+        "scores": []
+      }
+    ];
+    const copy = {
+      ko: {
+        brand: '모비바드', title: '이용 설문 결과',
+        lead: '모비바드 이용 설문에 참여해 주신 모든 분께 감사드립니다. 남겨 주신 의견과 자랑해 주신 악보를 소개합니다.',
+        stats: '설문 기간 2026년 11월 25일 ~ 12월 23일 · 참여 7명 · 악보 4곡',
+        groups: [
+          ['좋았던 점', ['MML을 간편하게 만들 수 있다', 'MP3를 MIDI로 바꿀 수 있어 악보 제작의 진입장벽이 낮아진다', '처음 입문하는 사람도 편리하게 연주곡을 만들 수 있다']],
+          ['아쉬웠던 점', ['인터페이스가 아직 익숙하지 않다', '글자 수가 부담되고, 6화음은 기본 글자 수를 넘기 쉽다', '곡의 포인트를 제대로 살리기에는 부족하다', '재즈를 넣으면 엉킨다', '원본 편집과 설정 반영 보기가 나뉘어 불편하다']],
+          ['제안', ['글자 수와 3화음 악보 중심의 개선', '건반(롤)에 V13 · C16 같은 코드를 함께 표시', '설정 반영 보기에서 바로 편집', '실행 취소 기능']]
+        ],
+        peopleTitle: '남겨 주신 의견과 악보', peopleNote: '의견은 적어 주신 원문 그대로 실었습니다.', watch: 'YouTube에서 보기 ↗', footer: '참여해 주셔서 감사합니다.'
+      },
+      ja: {
+        brand: 'MobiBard', title: '利用アンケート結果',
+        lead: 'MobiBardの利用アンケートにご参加いただいた皆さま、ありがとうございます。お寄せいただいたご意見と楽譜をご紹介します。',
+        stats: '実施期間 2026年11月25日〜12月23日 · 参加7名 · 楽譜4曲',
+        groups: [
+          ['良かった点', ['MMLを手軽に作れる', 'MP3をMIDIに変換でき、楽譜制作のハードルが下がる', '初心者でも演奏曲を作りやすい']],
+          ['気になった点', ['インターフェースにまだ慣れない', '文字数が負担で、6和音は基本の文字数を超えやすい', '曲の聴かせどころを十分に活かしきれない', 'ジャズを入れると絡まる', '原本編集と設定反映表示が分かれていて不便']],
+          ['提案', ['文字数と3和音楽譜を中心とした改善', '鍵盤(ロール)にV13・C16などのコードを表示', '設定反映表示のまま編集', '元に戻す機能']]
+        ],
+        peopleTitle: 'いただいたご意見と楽譜', peopleNote: 'ご意見は韓国語の原文のまま掲載しています。', watch: 'YouTubeで見る ↗', footer: 'ご参加ありがとうございました。'
+      },
+      en: {
+        brand: 'MobiBard', title: 'Survey results',
+        lead: 'Thank you to everyone who took part in the MobiBard survey. Here are the comments you left and the scores you shared.',
+        stats: 'Nov 25 – Dec 23, 2026 · 7 participants · 4 scores',
+        groups: [
+          ['What people liked', ['MML is easy to create', 'Converting MP3 to MIDI lowers the barrier to making scores', 'Beginners can make playable songs conveniently']],
+          ['What fell short', ['The interface still feels unfamiliar', 'Character counts are a burden, and 6-part scores easily exceed the basic limit', 'Highlights of a song are not brought out well enough', 'Jazz gets tangled', 'Splitting source editing and the applied-settings view is inconvenient']],
+          ['Suggestions', ['Improvements focused on character count and 3-part scores', 'Show codes such as V13 and C16 on the keyboard (roll)', 'Edit directly in the applied-settings view', 'An undo feature']]
+        ],
+        peopleTitle: 'Comments and scores', peopleNote: 'Comments are shown in the original Korean, exactly as written.', watch: 'Watch on YouTube ↗', footer: 'Thank you for taking part.'
+      },
+      'zh-CN': {
+        brand: 'MobiBard', title: '使用问卷结果',
+        lead: '感谢所有参与MobiBard使用问卷的朋友。在此介绍大家留下的意见和分享的乐谱。',
+        stats: '问卷期间 2026年11月25日 – 12月23日 · 7人参与 · 4首乐谱',
+        groups: [
+          ['喜欢的地方', ['可以轻松制作MML', '能把MP3转换为MIDI，降低了制作乐谱的门槛', '初学者也能方便地制作演奏曲']],
+          ['不足之处', ['还不熟悉界面', '字数有压力，6和音容易超过基本字数', '难以充分表现乐曲的亮点', '放入爵士乐会乱', '原始编辑与设置应用视图分开，不方便']],
+          ['建议', ['以字数和3和音乐谱为重点进行改进', '在键盘(卷帘)上显示V13、C16等代码', '在设置应用视图中直接编辑', '撤销功能']]
+        ],
+        peopleTitle: '大家的意见与乐谱', peopleNote: '意见按韩语原文刊登。', watch: '在YouTube观看 ↗', footer: '感谢您的参与。'
+      },
+      'zh-TW': {
+        brand: 'MobiBard', title: '使用問卷結果',
+        lead: '感謝所有參與MobiBard使用問卷的朋友。在此介紹大家留下的意見與分享的樂譜。',
+        stats: '問卷期間 2026年11月25日 – 12月23日 · 7人參與 · 4首樂譜',
+        groups: [
+          ['喜歡的地方', ['可以輕鬆製作MML', '能將MP3轉換為MIDI，降低了製作樂譜的門檻', '初學者也能方便地製作演奏曲']],
+          ['不足之處', ['還不熟悉介面', '字數有壓力，6和音容易超過基本字數', '難以充分表現樂曲的亮點', '放入爵士樂會亂', '原始編輯與設定套用檢視分開，不方便']],
+          ['建議', ['以字數和3和音樂譜為重點進行改善', '在鍵盤(捲簾)上顯示V13、C16等代碼', '在設定套用檢視中直接編輯', '復原功能']]
+        ],
+        peopleTitle: '大家的意見與樂譜', peopleNote: '意見依韓語原文刊登。', watch: '在YouTube觀看 ↗', footer: '感謝您的參與。'
+      }
+    };
+    const $ = id => document.getElementById(id);
+    const el = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text != null) node.textContent = text;
+      return node;
+    };
+    const select = $('languageSelect');
+    function initialLanguage() {
+      const params = new URLSearchParams(location.search);
+      if (params.has('lang')) return normalize(params.get('lang'));
+      try { const saved = localStorage.getItem(LANGUAGE_KEY); if (saved) return normalize(saved); } catch (_) {}
+      return normalize(navigator.language);
+    }
+    function scoreCard([id, title], t) {
+      const link = el('a', 'sv-score');
+      link.href = `https://www.youtube.com/watch?v=${id}`;
+      link.target = '_blank'; link.rel = 'noopener noreferrer';
+      const img = el('img');
+      img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+      img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+      const text = el('span');
+      text.append(el('strong', '', title), el('span', '', t.watch));
+      link.append(img, text);
+      return link;
+    }
+    function render(lang) {
+      const t = copy[lang];
+      document.documentElement.lang = lang;
+      document.title = `${t.title} - ${t.brand}`;
+      select.value = lang;
+      $('brandName').textContent = t.brand;
+      for (const id of ['title', 'lead', 'stats', 'peopleTitle', 'peopleNote']) $(id).textContent = t[id];
+      $('footerText').textContent = t.footer;
+      $('summary').replaceChildren(...t.groups.map(([title, items]) => {
+        const card = el('section', 'sv-card');
+        const list = el('ul');
+        list.append(...items.map(item => el('li', '', item)));
+        card.append(el('h2', '', title), list);
+        card.style.marginTop = '0';
+        return card;
+      }));
+      $('people').replaceChildren(...people.map(person => {
+        const card = el('article', 'sv-card sv-person');
+        card.append(el('h3', '', person.name));
+        for (const comment of person.comments) { const quote = el('blockquote', '', comment); quote.lang = 'ko'; card.append(quote); }
+        if (person.scores.length) {
+          const scores = el('div', 'sv-scores');
+          scores.append(...person.scores.map(score => scoreCard(score, t)));
+          card.append(scores);
+        }
+        return card;
+      }));
+    }
+    select.addEventListener('change', () => {
+      const next = normalize(select.value);
+      try { localStorage.setItem(LANGUAGE_KEY, next); } catch (_) {}
+      const url = new URL(location.href); url.searchParams.set('lang', next); history.replaceState(null, '', url);
+      render(next);
+    });
+    render(initialLanguage());
+  })();
+  </script>
+  <script src="../plugins/common/site-navigation.js?v=20261221-nobeta1"></script>
+</body>
+</html>
