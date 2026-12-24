@@ -4064,6 +4064,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     { image: "02-note-tab.webp", title: "tutorial.step2.title", body: "tutorial.step2.body", note: "tutorial.step2.note" },
     { image: "03-sound-instrument.webp", title: "tutorial.step3.title", body: "tutorial.step3.body", note: "tutorial.step3.note" },
     { image: "04-sound-slur.webp", title: "tutorial.step4.title", body: "tutorial.step4.body", note: "tutorial.step4.note" },
+    { image: "04-sound-style.webp", title: "tutorial.stepStyle.title", body: "tutorial.stepStyle.body", note: "tutorial.stepStyle.note" },
     { image: "05-volume-tab.webp", title: "tutorial.step5.title", body: "tutorial.step5.body", note: "tutorial.step5.note" },
     { image: "06-preview.webp", title: "tutorial.step6.title", body: "tutorial.step6.body", note: "tutorial.step6.note" },
     { image: "07-copy.webp", title: "tutorial.step7.title", body: "tutorial.step7.body", note: "tutorial.step7.note" }
@@ -4100,7 +4101,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     );
     if (state.ui.tutorialImage) {
       state.ui.tutorialImage.hidden = false;
-      state.ui.tutorialImage.src = `assets/tutorial/${folder}/${step.image}?rev=20261222-tutorial-roll`;
+      state.ui.tutorialImage.src = `assets/tutorial/${folder}/${step.image}?rev=20261224-tutorial-style`;
       state.ui.tutorialImage.alt = tutorialFormat("tutorial.image_alt", [title], `${title} screen example`);
     }
     if (state.ui.tutorialImageFallback) state.ui.tutorialImageFallback.hidden = true;
@@ -4121,7 +4122,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     const next = TUTORIAL_STEPS[tutorialStepIndex + 1];
     if (next) {
       const preload = new Image();
-      preload.src = `assets/tutorial/${folder}/${next.image}?rev=20261222-tutorial-roll`;
+      preload.src = `assets/tutorial/${folder}/${next.image}?rev=20261224-tutorial-style`;
     }
   }
 
