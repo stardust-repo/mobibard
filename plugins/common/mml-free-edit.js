@@ -127,7 +127,7 @@
     }
   }
 
-  function invertPart(sourceText, baseText, editedText, index) {
+  function invertPart(sourceText, baseText, editedText, index, sourcePitch = null) {
     const S = readPart(sourceText, index);
     const R = readPart(baseText, index);
     const E = readPart(editedText, index);
@@ -152,7 +152,7 @@
       for (let k = from; k < ops.length; k++) if (ops[k].type === "keep") return deltaOf(ops[k].r);
       return null;
     };
-    const deltaOf = r => ({ midi: S.seq[r].midi - R.seq[r].midi, vol: S.seq[r].vol - R.seq[r].vol });
+    const deltaOf = r => ({ midi: S.seq[r].midi - R.seq[r].midi, vol: S.seq[r].vol - R.seq[r].vol, from: S.seq[r].midi, to: R.seq[r].midi });
     ops.forEach((op, k) => {
       if (op.type === "delete") {
         carryTempos = carryTempos.concat(tempoAnchor.get(op.r) || []);
@@ -174,7 +174,9 @@
       } else {
         const e = E.seq[op.e];
         const delta = lastDelta || nextDelta(k) || { midi: 0, vol: 0 };
-        item = { midi: e.midi + delta.midi, dur: e.dur, vol: clamp(e.vol + delta.vol, 0, 15), gap: e.gap, slur: e.slur };
+        // 음계 바꾸기처럼 음마다 차이가 다른 설정은 부르는 쪽이 "이 결과 음이 나오는 원본 음"을 알려 준다.
+        const midi = sourcePitch ? sourcePitch(e.midi, delta.from ?? null, delta.to ?? null, index) : e.midi + delta.midi;
+        item = { midi, dur: e.dur, vol: clamp(e.vol + delta.vol, 0, 15), gap: e.gap, slur: e.slur };
       }
       if (carryTempos.length) { temposBefore.set(out.length, carryTempos); carryTempos = []; }
       out.push(item);
@@ -200,7 +202,7 @@
       // 원본과 기준이 같은 채널(설정·수정이 없는 채널)은 고친 내용을 그대로 쓴다.
       if (String(sourceParts[index]).trim() === String(baseParts[index]).trim()) { nextParts[index] = editedParts[index]; continue; }
       try {
-        const result = invertPart(sourceParts[index], baseParts[index], editedParts[index], index);
+        const result = invertPart(sourceParts[index], baseParts[index], editedParts[index], index, options.sourcePitch);
         nextParts[index] = result.text;
         tempoEdited = tempoEdited || result.tempoEdited;
       } catch (error) {

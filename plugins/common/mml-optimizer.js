@@ -1224,6 +1224,120 @@
   }
 
 
+  // 음높이만 바꾼다(음계 바꾸기). mapPitch: midi → midi, parts: 채널별 적용 여부(없으면 모두).
+  // 원문에서 음 이름과 옥타브 글자만 고쳐 쓰므로 길이 · 쉼표 · 볼륨 · 템포 글자는 그대로 남는다.
+  // &로 이어진 두 음이 같은 음이 되면 저절로 붙임줄(한 음)이 된다. collapsedMml은 그 자리만 앞 음과 같게 하고 나머지 음높이는 원래대로 둔 원본이다(자유 편집 역계산용).
+  function mapPitchesMml(text, options = {}) {
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
+    const sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
+    while (sourceParts.length < partCount) sourceParts.push("");
+    const source = String(text || "");
+    let changedNotes = 0;
+    let joined = false;
+    const mapped = sourceParts.slice();
+    const collapsed = sourceParts.slice();
+    sourceParts.forEach((part, index) => {
+      if (!part || (Array.isArray(options.parts) && !options.parts[index])) return;
+      const plan = readPitchTokens(part, options.mapPitch);
+      if (!plan.changed) return;
+      changedNotes += plan.changed;
+      joined = joined || plan.joined;
+      mapped[index] = writePitchTokens(plan.tokens, note => note.to);
+      if (options.collapsed && plan.joined) collapsed[index] = writePitchTokens(plan.tokens, note => note.collapsed);
+    });
+    if (!changedNotes) return { mml: source, collapsedMml: source, changedNotes: 0 };
+    return {
+      mml: composeMml(mapped, { preserveEmpty: true, partCount }),
+      collapsedMml: options.collapsed && joined ? composeMml(collapsed, { preserveEmpty: true, partCount }) : source,
+      changedNotes
+    };
+  }
+
+  // 채널 글자를 음 · 옥타브 · 이음표 · 그 밖으로 나누고, 음마다 실제 음높이(from)와 바꿀 음높이(to)를 붙인다.
+  function readPitchTokens(part, mapPitch) {
+    const tokens = [];
+    const pattern = /o\s*(\d+)|([<>])|n\s*(\d+)|([a-g])([+#-]?)|(&)|[^]/gi;
+    let octave = DEFAULT_OCTAVE;
+    let tie = null;
+    let last = null;       // 바로 앞 음
+    let chainFrom = null;  // 이어진 묶음의 첫 음(원래 · 바꾼 뒤)
+    let chainTo = null;
+    let changed = 0;
+    let joined = false;
+    for (const match of part.matchAll(pattern)) {
+      if (match[1] != null) { octave = Number(match[1]); tokens.push({ type: "octave" }); continue; }
+      if (match[2]) { octave += match[2] === ">" ? 1 : -1; tokens.push({ type: "shift" }); continue; }
+      if (match[6]) { tie = { type: "tie", keep: true }; tokens.push(tie); continue; }
+      const code = match[3] != null ? Number(match[3]) : null;
+      if (code == null && !match[4] || code === 0) {
+        if (/r/i.test(match[0]) || code === 0) { last = null; tie = null; }
+        tokens.push({ type: "text", text: match[0] });
+        continue;
+      }
+      const accidental = match[5] === "-" ? -1 : match[5] ? 1 : 0;
+      let from = code != null ? Math.min(127, window.MabiUtils.nCodeToMidi(code)) : (octave + 1) * 12 + NOTE_BASE[match[4].toLowerCase()] + accidental;
+      const note = { type: "note", linked: false };
+      if (tie && last && window.MabiUtils.isTiePitch(last.from, from)) {
+        // 원래부터 붙임줄: 앞 음을 그대로 잇는다.
+        Object.assign(note, { linked: true, from: last.from, to: last.to, collapsed: last.collapsed });
+      } else {
+        if (tie && last) from = window.MabiUtils.slurFoldMidi(chainFrom, from);
+        let to = clamp(Math.round(mapPitch(from)), 12, 127);
+        if (to !== from) changed++;
+        Object.assign(note, { from, to, collapsed: from });
+        if (tie && last && to === last.to) { note.linked = true; note.collapsed = last.collapsed; joined = true; }
+        else if (tie && last && window.MabiUtils.canSlurMidi(chainTo, to)) note.linked = true;
+        else {
+          // 옮긴 음이 슬러 범위를 벗어나면 이음표를 빼고 새로 울린다(옥타브가 튀지 않게).
+          if (tie && last) tie.keep = false;
+          chainFrom = from;
+          chainTo = to;
+        }
+      }
+      tokens.push(note);
+      last = note;
+      tie = null;
+    }
+    return { tokens, changed, joined };
+  }
+
+  function writePitchTokens(tokens, pitchOf) {
+    const octaveOf = midi => Math.floor(midi / 12) - 1;
+    const first = tokens.find(token => token.type === "note");
+    const start = first ? octaveOf(pitchOf(first)) : DEFAULT_OCTAVE;
+    const firstIndex = tokens.indexOf(first);
+    const headIndex = tokens.findIndex(token => token.type === "octave");
+    const inHeader = headIndex >= 0 && headIndex < firstIndex;
+    const nameOnly = Boolean(window.MabiUtils?.isMabinogiMmlRule?.()); // 게임은 이어진 동안 옥타브를 무시하므로 음 이름만 쓴다
+    let out = "";
+    let current = null;
+    let afterLink = false;
+    let chain = null;
+    tokens.forEach((token, index) => {
+      if (token.type === "text") { out += token.text; return; }
+      if (token.type === "tie") { if (token.keep) out += "&"; return; }
+      if (token.type !== "note") {
+        if (inHeader && index === headIndex) { out += `O${start}`; current = start; }
+        return;
+      }
+      const midi = pitchOf(token);
+      const octave = octaveOf(midi);
+      if (token.linked && (nameOnly || midi === chain)) {
+        if (midi !== chain) afterLink = true;
+      } else if (current == null || afterLink) {
+        out += `O${octave}`;
+        current = octave;
+        afterLink = false;
+      } else if (octave !== current) {
+        out += octave === current + 1 ? ">" : octave === current - 1 ? "<" : `O${octave}`;
+        current = octave;
+      }
+      chain = midi;
+      out += NOTE_NAMES[midi % 12];
+    });
+    return out;
+  }
+
   function addLeadingSilenceMml(text, options = {}) {
     const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const beats = Math.max(0, Number(options.beats ?? 8));
@@ -3238,5 +3352,5 @@
     return Array.from(parts || []).reduce((sum, part) => sum + String(part || "").trim().length, 0);
   }
 
-  window.MabiOptimizer = Object.freeze({ version: "5.1.1", optimizeMml, applySlurRulesMml, generateDynamicsMml, simplifyTemposMml, countShortRestsMml, trimShortRestsMml, addLeadingSilenceMml, adjustVolumesMml, setVolumesMml, simplifyVolumesMml, applyFadeMml, transposeOctavesMml, splitMmlPages, getMmlTimeline, trimTimeRangeMml });
+  window.MabiOptimizer = Object.freeze({ version: "5.1.1", optimizeMml, applySlurRulesMml, generateDynamicsMml, simplifyTemposMml, countShortRestsMml, trimShortRestsMml, addLeadingSilenceMml, adjustVolumesMml, setVolumesMml, simplifyVolumesMml, applyFadeMml, transposeOctavesMml, mapPitchesMml, splitMmlPages, getMmlTimeline, trimTimeRangeMml });
 })();

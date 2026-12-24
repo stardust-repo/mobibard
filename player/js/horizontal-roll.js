@@ -1013,7 +1013,7 @@
     if (!data) return NO_GHOSTS;
     const drums = b.getDrumPartKinds?.() || [];
     const options = layout()?.options || {};
-    const key = `${drums.join(",")}|${Number(options.trim?.startSeconds) || 0}|${Number(options.leading?.beats) || 0}|${b.getDuration()}`;
+    const key = `${drums.join(",")}|${Number(options.trim?.startSeconds) || 0}|${Number(options.leading?.beats) || 0}|${b.getDuration()}|${window.MobibardPlayerScale?.()?.key || ""}`;
     const version = b.getVersion();
     if (ghostCache.version !== version || ghostCache.data !== data || ghostCache.key !== key) {
       let list = NO_GHOSTS;
@@ -1029,9 +1029,12 @@
     const TOL = 0.14; // 양자화로 밀릴 수 있는 폭(박)
     const tempoMap = b.getTempoMap();
     const pcOf = midi => ((midi % 12) + 12) % 12;
+    // 음계를 바꾼 채널의 음은, 원본 음을 같은 규칙으로 옮긴 음높이와 견준다.
+    const scale = window.MobibardPlayerScale?.() || null;
+    const pitchFor = (item, part) => (scale?.parts[part] ? item.scaled : item.n.midi);
     const outs = (b.getNotes() || []).map(n => ({ beat: b.secondsToBeat(n.start, tempoMap), midi: n.midi, part: n.part, drum: drums[n.part] || "" }));
     const source = [];
-    for (const [groupId, list] of data.byGroup) for (const n of list) source.push({ groupId, n, covered: false });
+    for (const [groupId, list] of data.byGroup) for (const n of list) source.push({ groupId, n, covered: false, scaled: scale && !n.drumKind && !n.beat ? scale.map(n.midi) : n.midi });
     source.sort((a, c) => a.n.b0 - c.n.b0);
     if (!outs.length || !source.length) return NO_GHOSTS;
 
@@ -1039,8 +1042,14 @@
     const trimStart = Number(options.trim?.startSeconds) || 0;
     const leading = Number(options.leading?.beats) || 0;
     const expected = leading - (trimStart > 0 ? data.secToBeat(trimStart) : 0);
-    const byPc = Array.from({ length: 12 }, () => []);
-    for (const item of source) if (!item.n.drumKind) byPc[pcOf(item.n.midi)].push(item.n.b0);
+    const pcTable = pitchOf => {
+      const table = Array.from({ length: 12 }, () => []);
+      for (const item of source) if (!item.n.drumKind) table[pcOf(pitchOf(item))].push(item.n.b0);
+      return table;
+    };
+    const plainPc = pcTable(item => item.n.midi);
+    const scaledPc = scale ? pcTable(item => item.scaled) : plainPc;
+    const beatsLike = o => (scale?.parts[o.part] ? scaledPc : plainPc)[pcOf(o.midi)];
     const melodic = outs.filter(o => !o.drum);
     let shift = expected;
     if (melodic.length) {
@@ -1049,7 +1058,7 @@
       const votes = new Map();
       for (const o of sample) {
         const seen = new Set();
-        for (const beat of byPc[pcOf(o.midi)]) seen.add(Math.round((o.beat - beat) * 8));
+        for (const beat of beatsLike(o)) seen.add(Math.round((o.beat - beat) * 8));
         for (const k of seen) votes.set(k, (votes.get(k) || 0) + 1);
       }
       const score = k => (votes.get(k) || 0) + 0.5 * ((votes.get(k - 1) || 0) + (votes.get(k + 1) || 0));
@@ -1062,7 +1071,7 @@
       const diffs = [];
       for (const o of sample) {
         let near = null;
-        for (const beat of byPc[pcOf(o.midi)]) { const d = o.beat - beat; if (Math.abs(d - best / 8) <= 0.19 && (near == null || Math.abs(d - best / 8) < Math.abs(near - best / 8))) near = d; }
+        for (const beat of beatsLike(o)) { const d = o.beat - beat; if (Math.abs(d - best / 8) <= 0.19 && (near == null || Math.abs(d - best / 8) < Math.abs(near - best / 8))) near = d; }
         if (near != null) diffs.push(near);
       }
       diffs.sort((a, c) => a - c);
@@ -1081,7 +1090,7 @@
     for (const o of outs) {
       if (o.drum) continue;
       const seen = new Set();
-      near(o.beat, item => { const d = o.midi - item.n.midi; if (!item.n.drumKind && d % 12 === 0) seen.add(d); });
+      near(o.beat, item => { const d = o.midi - pitchFor(item, o.part); if (!item.n.drumKind && d % 12 === 0) seen.add(d); });
       if (!octave.has(o.part)) octave.set(o.part, new Map());
       const m = octave.get(o.part);
       for (const d of seen) m.set(d, (m.get(d) || 0) + 1);
@@ -1099,16 +1108,16 @@
         continue;
       }
       const target = o.midi - (octaveOf.get(o.part) || 0);
-      near(o.beat, item => { if (!item.n.drumKind && item.n.midi === target) { item.covered = true; found = true; } });
+      near(o.beat, item => { if (!item.n.drumKind && pitchFor(item, o.part) === target) { item.covered = true; found = true; } });
       if (!found) rest.push(o);
     }
     for (const o of rest) {
       let best = null, bestScore = Infinity;
       near(o.beat, (item, dist) => {
-        if (item.covered || pcOf(item.n.midi) !== pcOf(o.midi)) return;
+        if (item.covered || pcOf(pitchFor(item, o.part)) !== pcOf(o.midi)) return;
         // 드럼은 메뉴얼 모드에서 일반 악기와 한 채널에 섞어 고른 경우에만 여기 온다(음높이가 그대로일 때만).
         if (item.n.drumKind && item.n.midi !== o.midi) return;
-        const score = dist + Math.abs(item.n.midi - o.midi) / 100 + (item.n.drumKind ? 10 : 0);
+        const score = dist + Math.abs(pitchFor(item, o.part) - o.midi) / 100 + (item.n.drumKind ? 10 : 0);
         if (score < bestScore) { best = item; bestScore = score; }
       });
       if (best) best.covered = true;
@@ -1125,7 +1134,7 @@
       // 자르기 경계에 걸쳐 앞이 잘린 음은 짝을 확인할 수 없어 그리지 않는다.
       if (b0 < firstBeat - TOL || b0 >= lastBeat - 1e-6) continue;
       const start = b.beatToSeconds(Math.max(firstBeat, b0), tempoMap);
-      result.push({ ghost: true, groupId: item.groupId, midi: item.n.midi, part: -1, start, durationSec: Math.max(0.02, b.beatToSeconds(b1, tempoMap) - start) });
+      result.push({ ghost: true, groupId: item.groupId, midi: item.scaled, part: -1, start, durationSec: Math.max(0.02, b.beatToSeconds(b1, tempoMap) - start) });
     }
     return result.sort((a, c) => a.start - c.start);
   }
