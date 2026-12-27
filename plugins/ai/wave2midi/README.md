@@ -25,7 +25,7 @@ plugins/ai/wave2midi/
   (ONNX Runtime 사본은 공용 모듈 `plugins/vendor/onnxruntime-web/`에 있습니다. 모든 환경이 `1.31.1`을 씁니다. 폰(CPU 전용)은 1.31.1의 CPU 전용 빌드입니다. 없으면 jsDelivr의 같은 버전을 사용합니다)
 ```
 
-`lib/*.mjs` 중 dsp·velocity·midi·tempo는 학습 저장소의 web export와 동일한 파일입니다. `w2m_web.mjs`는 export에 MobiBard 변경(창 동시 실행, 출력 선택, 진행 콜백)을 얹은 것이라 학습 쪽에서 갱신되면 그 변경을 다시 적용하세요. 노트당 악기 1개 정책은 `meta.json`의 `thresholds.multi = 1.01`로 유지합니다.
+`lib/*.mjs` 중 dsp·velocity는 학습 저장소의 web export와 동일한 파일입니다. midi·tempo는 정수 BPM과 못갖춘마디 처리를 더한 것입니다. `w2m_web.mjs`는 export에 MobiBard 변경(창 동시 실행, 출력 선택, 진행 콜백)을 얹은 것이라 학습 쪽에서 갱신되면 그 변경을 다시 적용하세요. 노트당 악기 1개 정책은 `meta.json`의 `thresholds.multi = 1.01`로 유지합니다.
 
 ## 라이선스
 
@@ -61,7 +61,7 @@ const midiFile = MobibardWave2Midi.toMidiFile(result, file.name); // File("곡.m
 
 - `result.notes`: `[pitch, program, onset초, offset초, confidence]` 배열. program 128은 드럼(MIDI 채널 10)입니다.
 - `result.midi`: 480 PPQ 표준 MIDI(Uint8Array). 추정한 템포 변화와 박자표가 들어가며(`result.tempo`), program별 트랙, 드럼은 채널 10입니다.
-  - 템포는 정수 BPM만 씁니다(에디터·MML이 정수 BPM만 지원). 곡에서 잡은 박 간격이 121.3BPM처럼 소수점이면 정수 하나로는 표현할 수 없어 곡이 진행될수록 재생 시각이 밀리므로(180초에 약 450ms), 8박마다 바로 아래/위 정수 템포(121, 122)를 골라 누적 오차를 15ms 안으로 묶습니다(`lib/tempo.mjs`의 `integerTempoPath`, 설정 `integer_block_beats`·`integer_tolerance`). 템포가 정수에 가까운 곡은 템포 변경 없이 하나로 남고, 소수점이 있는 곡은 템포 변경이 곡 전체에 여러 개 생깁니다. 노트의 시간은 건드리지 않으므로 MIDI를 재생한 시각은 오디오와 1ms 안으로 맞습니다. 가상 곡으로만 시험했고 실제 곡에서는 확인하지 못했습니다.
+  - 템포는 정수 BPM만 씁니다(에디터·MML이 정수 BPM만 지원). 곡에서 잡은 박 간격이 121.3BPM처럼 소수점이면 정수 하나로는 표현할 수 없어 곡이 진행될수록 재생 시각이 밀리므로(180초에 약 450ms), 8박마다 바로 아래/위 정수 템포(121, 122)를 골라 누적 오차를 15ms 안으로 묶습니다(`lib/tempo.mjs`의 `integerTempoPath`, 설정 `integer_block_beats`·`integer_tolerance`). 템포가 정수에 가까운 곡은 템포 변경 없이 하나로 남고, 소수점이 있는 곡은 템포 변경이 곡 전체에 여러 개 생깁니다. 템포 맵을 만들 때는 노트의 시간을 건드리지 않습니다(그 뒤 박자 맞춤이 켜지면 노트 시작을 최대 40ms 옮깁니다). 가상 곡으로만 시험했고 실제 곡에서는 확인하지 못했습니다.
 - 진행 단계 `stage`: `decode` → `runtime` → `model-check` → (`model-download` → `model-store`) → `model-init` → `analyze`(done/total 창) → `velocity` → `midi`
 - 오류 `error.code`: `unsupported`, `decode-failed`, `too-long`, `runtime-unavailable`, `model-unavailable`, `model-corrupt`, `model-init-failed`, `out-of-memory`, `aborted`
 - 기본 최대 길이는 30분입니다(`maxSeconds`). 곡 전체 확률 맵(state 3 + drum 1 + inst 16채널 × 88음높이 × 100프레임/초, float32)이 오디오 1분당 약 42 MB라서 30분이면 이 맵만 약 1.27 GB입니다(메모리가 모자라면 `out-of-memory` 오류).
@@ -110,6 +110,22 @@ sha256sum model/wave2mid_v2_1_w16.onnx
 sha256이 바뀌면 사용자 브라우저에 있던 이전 모델은 다음 사용 때 새 모델로 교체됩니다. `meta.json`만 고친 경우에는 manifest를 바꿀 필요가 없습니다.
 
 `lib/*.mjs`나 `worker.js`를 고치면 `wave2midi.js`의 `VERSION`을 올려 브라우저 캐시를 무효화하세요.
+
+## v2.1.2 마무리 규칙
+
+모델은 v2.1과 같고, 디코더 뒤의 정리 단계가 늘었습니다. 값은 `meta.json`의 `thresholds`와 `tempo`에 있습니다.
+
+- **화음 시작 맞춤** `chord_snap` 0.03 (두 디코더): 30 ms 안에 잇따라 시작하는 음들의 시작 시각을 하나로 맞춥니다(확신도 가중 평균). 0이면 끕니다.
+- **최소 음 길이** `min_note` 0.06 (두 디코더): 60 ms보다 짧은 음을 늘립니다. 같은 음높이의 다음 시작은 넘지 않습니다. 0이면 끕니다.
+- **박자 맞춤** `tempo.quantize` (두 디코더, 자동 템포일 때): 음 시작을 16분음표나 8분 셋잇단 격자 중 가까운 쪽으로 옮깁니다. `quantize_max_ms`(40)보다 먼 음은 그대로 두고, 템포 맵 적합도(`grid_fit`)가 `quantize_min_fit`(0.7)보다 낮으면 곡 전체를 건드리지 않습니다. 옮긴 음의 시각은 원곡과 최대 40 ms 다를 수 있습니다.
+- **두 디코더 합의 완화** `state_agree` 2 (peak 디코더): state 디코더가 그 음높이를 울리는 중으로 본 곳에서 다시 치는 음도 남깁니다. 1이면 v2.1.1 규칙입니다.
+- state 디코더 결과에는 `worker.js`가 `finishNotes()`를 불러 적용합니다. peak 디코더(`decodeNotes`)는 안에서 적용합니다.
+
+업스트림 패치와 다른 점(파일을 교체할 때 유지하세요):
+
+- `quantizeNotes`는 못갖춘마디(`pickup_beats`) 뒤부터 격자를 셉니다. MobiBard는 tick 0이 오디오 0초라 박 위가 아닐 수 있습니다.
+- `gridFit`도 같은 기준으로 잽니다. 예전에는 못갖춘마디가 있는 곡의 적합도가 낮게 나와 맞는 템포가 다른 템포(예: 96 → 144 BPM)로 바뀌었습니다.
+- `trimOverlaps`: 시작을 옮기면서 같은 악기 · 같은 음높이의 앞 음과 겹치면 앞 음의 끝을 새 음의 시작에 맞춥니다.
 
 ## v2.1.1 디코더
 

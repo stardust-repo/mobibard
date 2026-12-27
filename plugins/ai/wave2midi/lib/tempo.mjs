@@ -7,6 +7,7 @@ export const DEFAULT_TEMPO = {
   mode: 'auto', min: 32, max: 255, prefer: 120.0, changes: true, change_penalty: 8.0,
   min_segment_beats: 16, align_bars: true, integer_bpm: true, follow_beats: true,
   integer_block_beats: 8, integer_tolerance: 0.015,
+  quantize: true, quantize_max_ms: 40, quantize_min_fit: 0.7,   // v2.1.2, see quantizeNotes
 };
 const KICK = [35, 36], SNARE = [37, 38, 39, 40], HATS = [42, 44, 46];
 
@@ -333,11 +334,36 @@ export function beatTime(b, tm) {
 /** seconds (audio time) -> beats from MIDI tick 0 */
 export function beatPosition(t, tm) { return absPos(t, tm) - absPos(tm.offset_seconds ?? 0.0, tm); }
 
-export function gridFit(notes, tm, tol = 0.035, rel = 0.15) {
+/** v2.1.2 (tempo.quantize_notes): note starts move onto the beat grid of the tempo map: the nearer of the 16th grid and
+ *  (triplets) the 8th-triplet grid when it is at most maxMove seconds away; the note keeps its length. Nothing moves
+ *  when the map does not fit the song (tm.grid_fit < minFit: free or swung timing) or the tempo is fixed.
+ *  MobiBard: tick 0 is audio time 0, which need not be on a beat, so the grid is counted from the end of the pickup bar
+ *  (tm.pickup_beats); a start is never moved before time 0.
+ *  -> { notes (same order), moved (share of notes moved) } */
+export function quantizeNotes(notes, tm, maxMove = 0.04, minFit = 0.7, triplets = true) {
+  if (!tm || !notes.length || tm.mode === 'fixed' || !tm.beat_times || (tm.grid_fit ?? 0) < minFit) return { notes, moved: 0 };
+  const up = Number(tm.pickup_beats) || 0, base = absPos(tm.offset_seconds ?? 0.0, tm) + up;
+  let n = 0;
+  const out = notes.map(nt => {
+    const on = nt[2], b = beatPosition(on, tm) - up;
+    let best = roundHalfEven(b * 4.0) / 4.0;
+    if (triplets) { const c = roundHalfEven(b * 3.0) / 3.0; if (Math.abs(c - b) < Math.abs(best - b) - 1e-9) best = c; }
+    const t = beatTime(best + base, tm);
+    if (t < 0 || !(Math.abs(t - on) <= maxMove)) return nt.slice();
+    n++;
+    const q = nt.slice();
+    q[3] = Math.fround(Math.max(nt[3] + (t - on), t + 0.03)); q[2] = Math.fround(t);
+    return q;
+  });
+  return { notes: out, moved: n / notes.length };
+}
+
+// up: beats from tick 0 to the first bar line (pickup), so that the grid lies on the beats
+export function gridFit(notes, tm, tol = 0.035, rel = 0.15, up = Number(tm.pickup_beats) || 0) {
   if (!notes.length) return 0.0;
   let ok = 0;
   for (const nt of notes) {
-    const on = nt[2], q = beatPosition(on, tm) * 4.0;
+    const on = nt[2], q = (beatPosition(on, tm) - up) * 4.0;
     const d = Math.max(beatPosition(on + 0.01, tm) - beatPosition(on - 0.01, tm), 1e-6);
     const sixteenth = 0.02 / d / 4.0, off = Math.abs(q - roundHalfEven(q));
     if (off * sixteenth <= tol && off <= rel) ok++;

@@ -41,7 +41,7 @@ function useNpu(options, caps) {
   return !!caps?.webnn && options?.executionProvider !== "cpu";
 }
 // Model outputs the decoders use (fetching only these keeps the read-back from the GPU small).
-// peak decoder (decoderMode "peak"): onset/frame/offset maps, plus the state map so v2.1.1 keeps only the notes the
+// peak decoder (decoderMode "peak"): onset/frame/offset maps, plus the state map so v2.1.1+ keeps only the notes the
 // state decoder also finds (meta.thresholds.state_agree; without the state map that step is skipped).
 // NOTE_LAYER_OUTPUTS: v2.1 per-note candidates (instrument, "is a note" score), small, needed by both decoders.
 const DEFAULT_TEMPO_FALLBACK = { integer_tolerance: 0.015, integer_block_beats: 8 };
@@ -485,7 +485,8 @@ async function finishTranscription(job, options, progress, started = performance
     notes = w2m.decodeNotes(maps, { ...meta, thresholds: peakThresholds });
     decoder = { mode: "peak", onset: peakThresholds.onset, frame: peakThresholds.frame, offset: peakThresholds.offset, minFrames: peakThresholds.min_frames, noteGate: gate };
   } else {
-    notes = w2m.decodeStates(maps, { ...meta, thresholds }, bias);
+    // v2.1.2: chord snap / minimum length for the state decoder too (decodeNotes applies them itself).
+    notes = w2m.finishNotes(w2m.decodeStates(maps, { ...meta, thresholds }, bias), thresholds);
     decoder = { mode: "state", bias, noteGate: gate };
   }
   let velocities = null;
@@ -530,6 +531,12 @@ async function finishTranscription(job, options, progress, started = performance
       tempoMap = null;
     }
   }
+  // v2.1.2: note starts onto the beat grid (automatic tempo only; velocities were taken at the decoded times, same note order).
+  if (tempoMap && tempoMap.mode !== "fixed") {
+    const cfg = { ...tempo.DEFAULT_TEMPO, ...(meta.tempo || {}) };
+    if (cfg.quantize) notes = tempo.quantizeNotes(notes, tempoMap, Number(cfg.quantize_max_ms) / 1000, Number(cfg.quantize_min_fit)).notes;
+  }
+  notes = w2m.trimOverlaps(notes);
   progress("midi", 0, 0);
   const midiBytes = midi.midiBytes(notes, velocities ?? (fixedVelocity || 100), 480, 120, tempoMap);
   return {

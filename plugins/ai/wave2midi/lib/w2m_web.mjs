@@ -277,9 +277,75 @@ export function decodeNotes(pr, meta) {
   }
   let res = suppressGhosts(out, th.ghost_ratio ?? 0.5);
   res = mergeRestrikes(res, th.restrike_merge ?? 0.5);
-  if ((th.state_agree ?? 1) && pr.state) res = keepStateAgreed(res, decodeStates(pr, meta, th.state_start_bias ?? 0), 0.05, th.state_agree_keep ?? 1.01);
+  const agree = th.state_agree ?? 2;
+  if (agree && pr.state) res = keepStateAgreed(res, decodeStates(pr, meta, th.state_start_bias ?? 0), 0.05, th.state_agree_keep ?? 1.01, agree >= 2);
+  res = minNoteLength(chordSnap(res, th.chord_snap ?? 0.03), th.min_note ?? 0.06);
   res.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
   return res;
+}
+
+/** v2.1.2 finishing rules on any decoded notes (labels.finish_notes + sort): decodeNotes applies them itself, the app
+ *  calls this for the state decoder's notes. */
+export function finishNotes(notes, th = {}) {
+  const res = minNoteLength(chordSnap(notes, th.chord_snap ?? 0.03), th.min_note ?? 0.06);
+  res.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
+  return res;
+}
+
+// v2.1.2 finishing rules (labels.chord_snap / labels.min_note_length): how the MIDI sounds, neutral for the score.
+// chordSnap: melodic starts that follow each other within tol s (a run no longer than 2 x tol) share one start time,
+// the confidence-weighted mean of the run; a note that would become shorter than 20 ms keeps its start.
+function chordSnap(notes, tol) {
+  if (!(tol > 0) || notes.length < 2) return notes;
+  const o = notes.map((n, i) => i).filter(i => notes[i][1] !== DRUM);
+  if (o.length < 2) return notes;
+  o.sort((x, y) => notes[x][2] - notes[y][2] || x - y);
+  const out = notes.map(n => n.slice()), t = o.map(i => notes[i][2]), w = o.map(i => notes[i][4] + 1e-3);
+  let s = 0;
+  for (let i = 1; i <= o.length; i++) {
+    if (i === o.length || t[i] - t[i - 1] > tol || t[i] - t[s] > 2 * tol) {
+      if (i - s > 1) {
+        let a = 0, b = 0; for (let k = s; k < i; k++) { a += t[k] * w[k]; b += w[k]; }
+        const m = Math.fround(a / b);
+        for (let k = s; k < i; k++) if (out[o[k]][3] - m >= 0.02) out[o[k]][2] = m;
+      }
+      s = i;
+    }
+  }
+  return out;
+}
+// minNoteLength: a melodic note shorter than sec is lengthened to sec, but not past the next start of the same pitch
+function minNoteLength(notes, sec) {
+  if (!(sec > 0) || !notes.length) return notes;
+  const o = notes.map((n, i) => i).filter(i => notes[i][1] !== DRUM);
+  if (!o.length) return notes;
+  o.sort((x, y) => notes[x][0] - notes[y][0] || notes[x][2] - notes[y][2] || x - y);
+  const out = notes.map(n => n.slice());
+  for (let k = 0; k < o.length; k++) {
+    const j = o[k], on = out[j][2], end = out[j][3];
+    if (end - on >= sec) continue;
+    let lim = on + sec;
+    for (let q = k + 1; q < o.length; q++) {
+      const n2 = out[o[q]];
+      if (n2[0] !== out[j][0]) break;
+      if (n2[2] > on) { lim = Math.min(lim, n2[2]); break; }
+    }
+    if (lim > end) out[j][3] = Math.fround(lim);
+  }
+  return out;
+}
+
+/** MobiBard: moving starts (chordSnap, tempo.mjs quantizeNotes) can put a start before the end of the previous note with the
+ *  same pitch and instrument; its note-off would then cut the new note in many MIDI readers. The earlier note ends there. */
+export function trimOverlaps(notes) {
+  const last = new Map(), out = notes.map(n => n.slice());
+  const order = out.map((n, i) => i).filter(i => out[i][1] !== DRUM).sort((a, b) => out[a][2] - out[b][2] || a - b);
+  for (const i of order) {
+    const n = out[i], key = n[1] * 128 + n[0], prev = last.get(key);
+    if (prev && prev[2] < n[2] && prev[3] > n[2]) prev[3] = n[2];
+    last.set(key, n);
+  }
+  return out;
 }
 
 // labels.merge_restrikes: a weak re-start (confidence < ratio x the note still sounding at that pitch) joins that note
@@ -301,10 +367,15 @@ function mergeRestrikes(notes, ratio) {
   return notes.map((n, i) => newEnd.has(i) ? [n[0], n[1], n[2], newEnd.get(i), n[4]] : n).filter((n, i) => !drop.has(i));
 }
 
-// labels.keep_state_agreed: keep the melodic notes the state decoder also starts at that pitch within 50 ms, one to one
-function keepStateAgreed(notes, st, tol = 0.05, keepConf = 1.01) {
-  const byP = new Map();
-  for (const n of st) if (n[1] !== DRUM) { if (!byP.has(n[0])) byP.set(n[0], []); byP.get(n[0]).push(n[2]); }
+// labels.keep_state_agreed: keep the melodic notes the state decoder also starts at that pitch within 50 ms, one to one;
+// sounding (state_agree 2, v2.1.2): also the notes that start while the state decoder has that pitch sounding (a state
+// note that began more than tol earlier and is still on 20 ms later) - re-struck ringing strings stay
+function keepStateAgreed(notes, st, tol = 0.05, keepConf = 1.01, sounding = false) {
+  const byP = new Map(), spans = new Map();
+  for (const n of st) if (n[1] !== DRUM) {
+    if (!byP.has(n[0])) { byP.set(n[0], []); spans.set(n[0], []); }
+    byP.get(n[0]).push(n[2]); spans.get(n[0]).push([n[2], n[3]]);
+  }
   for (const v of byP.values()) v.sort((a, b) => a - b);
   const mel = notes.map((n, i) => i).filter(i => notes[i][1] !== DRUM);
   const groups = new Map();
@@ -321,10 +392,13 @@ function keepStateAgreed(notes, st, tol = 0.05, keepConf = 1.01) {
         if (!used[j] && (best < 0 || Math.abs(so[j] - t) < Math.abs(so[best] - t))) best = j;
       if (best >= 0) { used[best] = true; keep.add(i); }
     }
+    if (sounding && so.length) {
+      const sp = spans.get(p);
+      for (const i of idx) if (!keep.has(i)) { const t = notes[i][2]; if (sp.some(([a, b]) => a < t - tol && b > t + 0.02)) keep.add(i); }
+    }
   }
   return notes.filter((n, i) => n[1] === DRUM || keep.has(i));
 }
-
 
 // ---------------------------------------------------------------- state decoder (labels.decode_states): no onset/frame/offset thresholds
 function statePath(st, T, P, bias) {
