@@ -1013,7 +1013,7 @@
     if (!data) return NO_GHOSTS;
     const drums = b.getDrumPartKinds?.() || [];
     const options = layout()?.options || {};
-    const key = `${drums.join(",")}|${Number(options.trim?.startSeconds) || 0}|${Number(options.leading?.beats) || 0}|${b.getDuration()}|${window.MobibardPlayerScale?.()?.key || ""}`;
+    const key = `${drums.join(",")}|${Number(options.trim?.startSeconds) || 0}|${Number(options.leading?.beats) || 0}|${b.getDuration()}|${window.MobibardPlayerScale?.()?.key || ""}|${window.MobibardPlayerStrumParts?.()?.map(Number).join("") || ""}`;
     const version = b.getVersion();
     if (ghostCache.version !== version || ghostCache.data !== data || ghostCache.key !== key) {
       let list = NO_GHOSTS;
@@ -1080,9 +1080,12 @@
 
     // 2) 짝 찾기
     const starts = source.map(item => item.n.b0 + shift);
-    const near = (beat, fn) => {
+    // late: 화음을 굴려 친 채널은 음이 원본보다 반 박까지 늦을 수 있다.
+    const strumParts = window.MobibardPlayerStrumParts?.() || null;
+    const lateOf = o => (strumParts?.[o.part] ? 0.5 : 0);
+    const near = (beat, fn, late = 0) => {
       let lo = 0, hi = starts.length;
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid] < beat - TOL) lo = mid + 1; else hi = mid; }
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid] < beat - TOL - late) lo = mid + 1; else hi = mid; }
       for (let i = lo; i < starts.length && starts[i] <= beat + TOL; i++) fn(source[i], Math.abs(starts[i] - beat));
     };
     // 채널 전체가 옥타브만큼 옮겨진 경우(옥타브 옵션 · 음역 맞춤)를 먼저 알아낸다.
@@ -1108,7 +1111,7 @@
         continue;
       }
       const target = o.midi - (octaveOf.get(o.part) || 0);
-      near(o.beat, item => { if (!item.n.drumKind && pitchFor(item, o.part) === target) { item.covered = true; found = true; } });
+      near(o.beat, item => { if (!item.n.drumKind && pitchFor(item, o.part) === target) { item.covered = true; found = true; } }, lateOf(o));
       if (!found) rest.push(o);
     }
     for (const o of rest) {
@@ -1119,7 +1122,7 @@
         if (item.n.drumKind && item.n.midi !== o.midi) return;
         const score = dist + Math.abs(pitchFor(item, o.part) - o.midi) / 100 + (item.n.drumKind ? 10 : 0);
         if (score < bestScore) { best = item; bestScore = score; }
-      });
+      }, lateOf(o));
       if (best) best.covered = true;
     }
 

@@ -11437,3 +11437,22 @@ body:not(.wb-parallel-score) .wb19-all-b-channel-tab { display: none !important;
   .player-ui .wb20-scale-row { grid-template-columns: minmax(0, 1fr) !important; gap: 5px !important; }
   .player-ui .wb20-scale-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* 소리 > 주법 */
+/* 언어를 바꾸면 탭 글자를 다시 쓰므로 딱지는 CSS로 붙인다. */
+.player-ui .wb16-subtabs .wb8-feature-tab[data-option-feature="technique"]::after {
+  content: "BETA"; display: inline-block; margin-left: 5px; padding: 2px 5px; vertical-align: 1px;
+  border-radius: 999px; background: var(--wb4-accent); color: #fff; font-size: 9px; font-weight: 700; line-height: 1.2; letter-spacing: 0.03em;
+}
+@media (max-width: 640px) {
+  .player-ui .wb16-subtabs .wb8-feature-tab[data-option-feature="technique"]::after { margin-left: 3px; padding: 1px 4px; font-size: 8px; }
+}
+.player-ui .wb21-technique-row { align-items: start !important; padding-block: 8px !important; }
+.player-ui .wb21-technique-label { display: grid !important; justify-items: start; gap: 3px; }
+.player-ui .wb21-technique-desc { font-size: 10px; line-height: 1.35; color: var(--wb4-muted); white-space: normal; }
+.player-ui .wb21-technique-body { display: grid !important; gap: 6px; }
+.player-ui .wb21-technique-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.player-ui .wb21-technique-row.is-off .wb20-scale-targets { opacity: 0.55; }
+@media (max-width: 640px) {
+  .player-ui .wb21-technique-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

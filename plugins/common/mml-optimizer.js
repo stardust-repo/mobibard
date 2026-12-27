@@ -1520,6 +1520,204 @@
     return { notes, durationSeconds };
   }
 
+  // 주법: 악보 제작자들이 자주 쓰는 연주 방법을 채널에 넣는다. 전체 길이와 다른 채널의 박자는 바뀌지 않는다.
+  //  strum    화음 굴려 치기   여러 채널에서 함께 시작하는 음을 낮은 음부터 조금씩 늦게 친다(악보 A · B는 따로).
+  //  echo     빈 자리 메아리   음 뒤의 쉼표에 같은 음을 여리게 한두 번 되풀이한다.
+  //  restrike 긴 음 다시 치기  길게 끄는 음을 정한 간격마다 다시 친다(게임은 한 번 친 음이 3초에서 끊긴다).
+  // options.techniques = { strum: { mode, parts }, echo: { mode, parts }, restrike: { mode, parts } } (parts: 채널별 true/false)
+  // 메아리는 볼륨을 원래 음에 맞춰 정하므로 볼륨 단계가 모두 끝난 뒤에 부른다.
+  const STRUM_STEP_CELLS = Object.freeze({ fast: 3, slow: 6 });
+  const STRUM_MAX_CELLS = 24;
+  const STRUM_MIN_CELLS = 24;
+  const ECHO_CELLS = Object.freeze({ short: 12, long: 24 });
+  const ECHO_VOLUME_DROP = 4;
+  const RESTRIKE_BEATS = Object.freeze({ half: 2, bar: 4 });
+  const TECHNIQUE_BEAT_CELLS = MabiTime.CELLS_PER_WHOLE / 4;
+
+  function applyTechniquesMml(text, options = {}) {
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
+    const source = String(text || "");
+    const none = { mml: source, strummed: 0, echoes: 0, restruck: 0, addedChars: 0 };
+    const pick = (name, modes) => {
+      const item = options.techniques?.[name];
+      return item && Object.hasOwn(modes, item.mode) && item.parts?.some(Boolean) ? item : null;
+    };
+    const strum = pick("strum", STRUM_STEP_CELLS);
+    const echo = pick("echo", ECHO_CELLS);
+    const restrike = pick("restrike", { over3: 0, ...RESTRIKE_BEATS });
+    if (!strum && !echo && !restrike) return none;
+
+    const sourceParts = splitMmlPartsStrict(source).slice(0, partCount);
+    while (sourceParts.length < partCount) sourceParts.push("");
+    const parsedParts = sourceParts.map((part, index) => parsePart(part, index, { mergeRests: false }));
+    const tempoMap = normalizeTempoEvents(parsedParts.flatMap(part => part.tempos));
+    const index = buildTempoSecondIndex(tempoMap);
+    const seconds = (from, to) => secondsAtUnits(index, to) - secondsAtUnits(index, from);
+    const originals = parsedParts.map(part => mergeAdjacentRests(part.events
+      .filter(ev => ev.type === "note" || ev.type === "rest")
+      .map(ev => { const copy = { ...ev }; delete copy.preTempos; delete copy.postTempos; return copy; })));
+    let parts = originals;
+    const counts = { strummed: 0, echoes: 0, restruck: 0 };
+    const touched = new Set();
+    const rewrite = (item, build) => {
+      parts = parts.map((events, partIndex) => {
+        if (!item.parts[partIndex] || !events.length) return events;
+        const out = build(events, partIndex);
+        if (!out) return events;
+        touched.add(partIndex);
+        return mergeAdjacentRests(out);
+      });
+    };
+    if (strum) {
+      const delays = strumDelays(parts, strum, counts);
+      rewrite(strum, (events, partIndex) => (delays[partIndex].size ? delayNotes(events, delays[partIndex]) : null));
+    }
+    if (echo) rewrite(echo, events => echoIntoRests(events, ECHO_CELLS[echo.mode] * CELL_UNITS, counts));
+    if (restrike) {
+      const phase = beatPhaseOf(parts);
+      rewrite(restrike, events => restrikeLongNotes(events, RESTRIKE_BEATS[restrike.mode] || 0, phase, seconds, counts));
+    }
+    if (!touched.size) return none;
+
+    // 템포가 첫 채널 밖에도 적혀 있으면 모든 채널을 다시 써서 첫 채널로 모은다. 아니면 바뀐 채널만 다시 쓴다.
+    const renderAll = parsedParts.some((part, partIndex) => !isScoreHead(partIndex) && part.tempos.length);
+    const render = (events, partIndex) => renderPart(isScoreHead(partIndex) ? injectTempoEvents(events, tempoMap) : events, {
+      isMelody: isScoreHead(partIndex),
+      startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO,
+      tempoMap,
+      forceHeader: isScoreHead(partIndex) && Boolean(events.length || parsedParts[partIndex].tempos.length),
+      partIndex
+    });
+    let addedChars = 0;
+    const outputParts = parts.map((events, partIndex) => {
+      if (!touched.has(partIndex)) return renderAll ? render(events, partIndex) : sourceParts[partIndex];
+      const rendered = render(events, partIndex);
+      addedChars += rendered.length - render(originals[partIndex], partIndex).length;
+      return rendered;
+    });
+    return { mml: composeMml(outputParts, { preserveEmpty: true, partCount }), ...counts, addedChars };
+  }
+
+  // 앞뒤 어느 쪽과도 슬러로 이어지지 않은, 소리 나는 음
+  function isFreeNote(events, at) {
+    const ev = events[at];
+    return ev.type === "note" && ev.volume > 0 && !ev.slurFromPrev && !events[at + 1]?.slurFromPrev;
+  }
+
+  function strumDelays(parts, strum, counts) {
+    const delays = parts.map(() => new Map());
+    const chords = new Map();
+    parts.forEach((events, partIndex) => {
+      if (!strum.parts[partIndex]) return;
+      events.forEach((ev, at) => {
+        if (!isFreeNote(events, at) || ev.duration < STRUM_MIN_CELLS * CELL_UNITS) return;
+        const key = `${Math.floor(partIndex / 6)}:${ev.start}`;
+        if (!chords.has(key)) chords.set(key, []);
+        chords.get(key).push({ partIndex, at, midi: ev.midi });
+      });
+    });
+    for (const chord of chords.values()) {
+      const pitches = [...new Set(chord.map(note => note.midi))].sort((a, b) => a - b);
+      if (pitches.length < 2) continue;
+      const step = Math.min(STRUM_STEP_CELLS[strum.mode], Math.floor(STRUM_MAX_CELLS / (pitches.length - 1) / 3) * 3);
+      let latest = 0;
+      for (const note of chord) latest = Math.max(latest, pitches.indexOf(note.midi) * step);
+      // 가장 늦는 음도 원래 길이의 절반은 울려야 한다.
+      if (chord.some(note => parts[note.partIndex][note.at].duration < latest * 2 * CELL_UNITS)) continue;
+      for (const note of chord) {
+        const delay = pitches.indexOf(note.midi) * step;
+        if (delay > 0) delays[note.partIndex].set(note.at, delay * CELL_UNITS);
+      }
+      counts.strummed++;
+    }
+    return delays;
+  }
+
+  function delayNotes(events, delays) {
+    const out = [];
+    events.forEach((ev, at) => {
+      const delay = delays.get(at);
+      if (!delay) { out.push({ ...ev }); return; }
+      const prev = out[out.length - 1];
+      // 앞 음이 붙어 있으면 그만큼 더 끌고, 슬러 묶음 뒤나 쉼표 뒤에서는 쉰다.
+      if (prev?.type === "note" && !prev.slurFromPrev) prev.duration += delay;
+      else out.push({ type: "rest", start: ev.start, duration: delay });
+      out.push({ ...ev, duration: ev.duration - delay });
+    });
+    return out;
+  }
+
+  function echoIntoRests(events, echoUnits, counts) {
+    const out = [];
+    let placed = 0;
+    let volume = 0; // 이어진 묶음은 첫 음 볼륨으로 들린다
+    events.forEach((ev, at) => {
+      if (ev.type === "note" && !ev.slurFromPrev) volume = ev.volume;
+      const prev = events[at - 1];
+      if (ev.type !== "rest" || prev?.type !== "note") { out.push({ ...ev }); return; }
+      let left = ev.duration;
+      const first = Math.round(volume) - ECHO_VOLUME_DROP;
+      const times = left >= echoUnits * 4 ? 2 : left >= echoUnits * 2 ? 1 : 0;
+      for (let n = 0; n < times; n++) {
+        const echoVolume = first - n * ECHO_VOLUME_DROP;
+        if (echoVolume < 2) break;
+        out.push({ type: "note", midi: prev.midi, volume: echoVolume, start: 0, duration: echoUnits });
+        left -= echoUnits;
+        placed++;
+      }
+      if (left > 0) out.push({ ...ev, duration: left });
+    });
+    counts.echoes += placed;
+    return placed ? out : null;
+  }
+
+  // 박이 시작되는 자리: 한 박 이상 울리는 음이 가장 많이 시작하는 위치(못갖춘마디로 시작한 곡은 0이 아닐 수 있다).
+  function beatPhaseOf(parts) {
+    const beat = TECHNIQUE_BEAT_CELLS * CELL_UNITS;
+    const votes = new Map([[0, 0]]);
+    for (const events of parts) for (const ev of events) {
+      if (ev.type === "note" && ev.duration >= beat) votes.set(ev.start % beat, (votes.get(ev.start % beat) || 0) + 1);
+    }
+    let best = 0;
+    for (const [phase, count] of votes) if (count > votes.get(best)) best = phase;
+    return best;
+  }
+
+  function restrikeLongNotes(events, everyBeats, phase, seconds, counts) {
+    const limit = Number(window.MabiUtils?.MABI_MAX_SUSTAIN_SECONDS) || 3;
+    const beat = TECHNIQUE_BEAT_CELLS * CELL_UNITS;
+    const out = [];
+    let added = 0;
+    events.forEach((ev, at) => {
+      const total = isFreeNote(events, at) ? seconds(ev.start, ev.start + ev.duration) : 0;
+      let step = everyBeats * beat;
+      if (!step) {
+        // 3초를 넘는 음만: 고르게 나누되 박 · 반 박 · 1/4박 순으로 맞는 단위를 쓴다.
+        if (total <= limit + 0.05) { out.push({ ...ev }); return; }
+        const pieces = Math.ceil(total / limit - EPS);
+        for (const unit of [beat, beat / 2, beat / 4]) {
+          step = Math.ceil(ev.duration / pieces / unit - EPS) * unit;
+          if (seconds(ev.start, ev.start + step) <= limit + 0.05) break;
+        }
+      } else {
+        // 느린 곡에서는 간격이 3초를 넘지 않게 줄인다.
+        while (step > beat && seconds(ev.start, ev.start + step) > limit + 0.05) step /= 2;
+      }
+      const cuts = [];
+      if (total > 0) {
+        // 박에서 벗어나 시작한 음도 다시 치는 자리는 박 위에 둔다.
+        const offBeat = (((phase - ev.start) % beat) + beat) % beat;
+        const lead = everyBeats && step + offBeat < ev.duration && seconds(ev.start, ev.start + step + offBeat) <= limit + 0.05 ? offBeat : 0;
+        const tail = everyBeats ? beat : beat / 4;
+        for (let cut = step + lead; ev.duration - cut >= tail; cut += step) cuts.push(cut);
+      }
+      [0, ...cuts].forEach((from, n) => out.push({ ...ev, start: ev.start + from, duration: (cuts[n] ?? ev.duration) - from }));
+      added += cuts.length;
+    });
+    counts.restruck += added;
+    return added ? out : null;
+  }
+
   // 시작·종료(초) 사이만 남긴다. 걸친 음은 경계에서 자르고, 시작 지점의 템포를 첫 템포로 쓴다.
   function trimTimeRangeMml(text, options = {}) {
     const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
@@ -3352,5 +3550,5 @@
     return Array.from(parts || []).reduce((sum, part) => sum + String(part || "").trim().length, 0);
   }
 
-  window.MabiOptimizer = Object.freeze({ version: "5.1.1", optimizeMml, applySlurRulesMml, generateDynamicsMml, simplifyTemposMml, countShortRestsMml, trimShortRestsMml, addLeadingSilenceMml, adjustVolumesMml, setVolumesMml, simplifyVolumesMml, applyFadeMml, transposeOctavesMml, mapPitchesMml, splitMmlPages, getMmlTimeline, trimTimeRangeMml });
+  window.MabiOptimizer = Object.freeze({ version: "5.1.1", optimizeMml, applySlurRulesMml, generateDynamicsMml, simplifyTemposMml, countShortRestsMml, trimShortRestsMml, addLeadingSilenceMml, adjustVolumesMml, setVolumesMml, simplifyVolumesMml, applyFadeMml, transposeOctavesMml, mapPitchesMml, applyTechniquesMml, splitMmlPages, getMmlTimeline, trimTimeRangeMml });
 })();

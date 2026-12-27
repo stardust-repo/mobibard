@@ -105,6 +105,8 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     return DYNAMICS_STRENGTHS.includes(text) ? text : "normal";
   }
 
+  // 소리 > 주법의 방법과 고를 수 있는 세기(state보다 먼저 있어야 한다)
+  const TECHNIQUES = Object.freeze([["restrike", ["over3", "bar", "half"]], ["echo", ["short", "long"]], ["strum", ["fast", "slow"]]]);
   const state = {
     lastLang: lang(),
     sourceMml: "",
@@ -171,6 +173,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       volumeSimplify: true,
       volumeSimplifyChannels: Array(12).fill(true),
       scale: defaultScaleOption(),
+      technique: defaultTechniqueOption(),
       dynamics: { genre: "" },
       split: { maxChars: 2400, searchPercent: 50 }
     }
@@ -188,6 +191,22 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       key: /^(?:\d|1[01]):(?:major|minor)$/.test(key) ? key : "auto",
       channels: base.channels.map((on, index) => raw?.channels?.[index] !== false)
     };
+  }
+
+  // 소리 > 주법: 방법마다 세기(mode, 빈 값이면 끔)와 넣을 채널을 정한다(공용 applyTechniquesMml).
+  // 메아리는 멜로디(채널 1 · 7)만, 화음 굴려 치기는 멜로디를 뺀 채널을 처음에 켜 둔다.
+  function defaultTechniqueOption() {
+    const channels = { restrike: () => true, echo: index => index % 6 === 0, strum: index => index % 6 !== 0 };
+    return Object.fromEntries(TECHNIQUES.map(([name]) => [name, { mode: "", channels: Array.from({ length: 12 }, (_, index) => channels[name](index)) }]));
+  }
+  function normalizeTechniqueOption(raw) {
+    const base = defaultTechniqueOption();
+    TECHNIQUES.forEach(([name, modes]) => {
+      const saved = raw?.[name];
+      if (modes.includes(saved?.mode)) base[name].mode = saved.mode;
+      if (Array.isArray(saved?.channels)) base[name].channels = base[name].channels.map((on, index) => (saved.channels[index] == null ? on : Boolean(saved.channels[index])));
+    });
+    return base;
   }
 
   const FADE_SECOND_OPTIONS = Object.freeze([0, 1, 2, 4]);
@@ -247,7 +266,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
   const WORKSPACE_TAB_NAMES = ["note", "sound", "volume", "code"];
   const OPTION_FEATURE_GROUPS = {
     note: ["track", "quantize", "rest"],
-    sound: ["instrument", "slur", "octave", "scale"],
+    sound: ["instrument", "slur", "technique", "octave", "scale"],
     volume: ["simplify", "volume", "dynamics"]
   };
   function normalizeWorkspaceTabName(name) {
@@ -469,6 +488,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     state.options.channels = Array.from({ length: PART_SLOT_MAX }, (_, index) => makeChannelOptions(index));
     state.options.dynamics = { genre: "" };
     state.options.scale = defaultScaleOption();
+    state.options.technique = defaultTechniqueOption();
     state.options.split = { maxChars: 2400, searchPercent: 50 };
     state.options.trim = { startSeconds: 0, endSeconds: null };
     state.tempoOverrides = [];
@@ -986,6 +1006,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       volumeSimplifyChannels: state.options.volumeSimplifyChannels,
       tempoOverrides: state.tempoOverrides,
       scale: getScalePlan(),
+      technique: getTechniquePlan(),
       dynamics: state.options.dynamics
     };
     return `${state.sourceVersion}|${JSON.stringify(transformOptions)}`;
@@ -1108,6 +1129,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       volumeSimplify: Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels.slice(0, PART_SLOT_MAX).some(Boolean) : saved.volumeSimplify === true,
       volumeSimplifyChannels: Array.from({ length: PART_SLOT_MAX }, (_, index) => Array.isArray(saved.volumeSimplifyChannels) ? saved.volumeSimplifyChannels[index] === true : saved.volumeSimplify === true),
       scale: normalizeScaleOption(saved.scale),
+      technique: normalizeTechniqueOption(saved.technique),
       dynamics: cloneDynamicsOption(saved.dynamics),
       split: {
         maxChars: Math.max(200, Math.min(5000, Math.round(Number(saved.split?.maxChars) || 2400))),
@@ -1127,6 +1149,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     syncMidiQuantizeControl();
     syncVolumeSimplifyControls();
     syncScaleControls();
+    syncTechniqueControls();
   }
 
   function markPlayerEdited() {
@@ -1821,7 +1844,23 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     return plan ? { map: window.MabiScale.createMap(plan), parts: plan.parts, key: JSON.stringify(plan) } : null;
   };
 
-  function transformPreviewSource(sourceMml, channelOptions, dynamicsOption) {
+  // 켜 둔 주법만 공용 applyTechniquesMml의 techniques 모양으로 바꾼다. 드럼이 든 채널은 늘 뺀다. 켠 것이 없으면 null.
+  function getTechniquePlan(pending = false) {
+    const option = state.options.technique;
+    if (!option || !window.MabiOptimizer?.applyTechniquesMml) return null;
+    const skip = getScaleSkipMask(pending);
+    const used = TECHNIQUES.map(([name]) => [name, { mode: option[name].mode, parts: option[name].channels.map((on, index) => on && !skip[index] && index < partSlots()) }])
+      .filter(([, item]) => item.mode && item.parts.some(Boolean));
+    return used.length ? Object.fromEntries(used) : null;
+  }
+  function applyTechniquePlan(input, plan) {
+    if (!plan) return { mml: input };
+    return window.MabiOptimizer.applyTechniquesMml(input, { partCount: partSlots(), techniques: plan });
+  }
+  // 롤의 "빠진 노트"가 굴려 쳐서 늦어진 음도 원본 음과 짝지을 수 있게 한다.
+  window.MobibardPlayerStrumParts = () => getTechniquePlan()?.strum?.parts || null;
+
+  function transformPreviewSource(sourceMml, channelOptions, dynamicsOption, { technique = true } = {}) {
     const optimizer = window.MabiOptimizer;
     let out = String(sourceMml || "");
     if (!optimizer || !out) return out;
@@ -1874,6 +1913,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
         partOctaves: previewOctaveDeltas
       }), out);
     }
+    if (technique) out = applyTechniquePlan(out, getTechniquePlan(Boolean(state.instrumentDirty))).mml;
 
     if (state.options.drumSimplify && window.MabiUtils?.simplifyDrumMml) out = window.MabiUtils.simplifyDrumMml(out, getDrumSimplifyMask()).mml;
     const leadingBeats = Math.max(0, Math.round((Number(state.options.leading.beats) || 0) * 2) / 2);
@@ -2097,6 +2137,19 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       }, diagnostics);
       out = stage.output;
       previousKey = stage.key;
+
+      // 주법: 메아리는 볼륨을, 굴려 치기는 음높이 순서를 보고 정하므로 볼륨 · 옥타브 단계 뒤에 한다.
+      const techniquePlan = getTechniquePlan();
+      if (!techniquePlan) state.techniqueResult = null;
+      stage = pipelineStage(stageIndex++, previousKey, "technique", techniquePlan, out, input => {
+        if (!techniquePlan) return input;
+        const result = applyTechniquePlan(input, techniquePlan);
+        state.techniqueResult = { strum: result.strummed, echo: result.echoes, restrike: result.restruck, addedChars: result.addedChars };
+        return result.mml;
+      }, diagnostics);
+      out = stage.output;
+      previousKey = stage.key;
+      syncTechniqueControls();
 
       // 드럼 간소화: 드럼 채널(MIDI 드럼, 마비노기 북 · 심벌즈)의 옥타브 코드를 지우고 첫 음 앞에 o2만 둔다(공용 MabiUtils).
       const drumMask = state.options.drumSimplify ? getDrumSimplifyMask() : [false, false, false, false, false, false];
@@ -2744,6 +2797,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     syncVolumeSimplifyControls();
     syncSlurControls();
     syncScaleControls();
+    syncTechniqueControls();
     updateTrackInfo();
     document.querySelectorAll(".wb13-octave-range").forEach(node => {
       if (!/^O\d/.test(node.textContent)) node.textContent = t("noNotes");
@@ -2855,7 +2909,8 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       button.textContent = localeText("ui.all", [], "All");
     });
     syncMuteControlLabel();
-    document.querySelectorAll(".wb9-target-channel").forEach((button, index) => {
+    document.querySelectorAll(".wb9-target-channel").forEach(button => {
+      const index = [...button.parentElement.children].indexOf(button);
       const normalized = Math.max(0, Math.min(PART_SLOT_MAX - 1, index));
       button.textContent = shortLabels[normalized];
       button.title = button.getAttribute("aria-disabled") === "true" ? t("unavailableDynamics") : channelLabel(normalized);
@@ -3850,11 +3905,16 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     const api = window.MabiFreeEdit;
     const mainMml = $("mainMml");
     const edited = String(mainMml?.value || "");
-    const base = String(state.lastResultMml || state.sourceMml || "");
+    let base = String(state.lastResultMml || state.sourceMml || "");
     if (!api || !mainMml || !base || edited === base) { freeEditDirty = false; return; }
+    const shown = base;
+    // 주법은 음을 늘리므로 결과의 음이 원본 음과 하나씩 짝지어지지 않는다.
+    // 주법을 뺀 결과와 견줘 늘어난 음까지 원본에 넣고, 두 번 들어가지 않게 주법은 끈다.
+    const bakeTechnique = Boolean(getTechniquePlan());
     let result;
     try {
       // 음계를 바꾼 상태: 이어진 음이 합쳐진 원본과 견주고, 새로 쓴 음은 그 음이 나오는 원본 음으로 되돌린다.
+      if (bakeTechnique) base = transformPreviewSource(state.sourceMml, state.options.channels, state.options.dynamics, { technique: false });
       const plan = getScalePlan();
       const collapsed = plan ? applyScalePlan(state.sourceMml, plan, { collapsed: true }).collapsedMml : state.sourceMml;
       result = api.invert(collapsed, base, edited, plan ? { sourcePitch: scaleSourcePitch(plan) } : {});
@@ -3870,13 +3930,14 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       }
       freeEditDirty = false;
       showToast(t("codeFreeUnmapped"), "error", 3200);
-      writeResultMml(base);
+      writeResultMml(shown);
       return;
     }
     freeEditDirty = false;
     if (!result.changedParts.length) return;
     const active = document.activeElement;
     const selection = active && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
+    if (bakeTechnique) TECHNIQUES.forEach(([name]) => { state.options.technique[name] = { ...state.options.technique[name], mode: "" }; });
     setSourceAndReapply(composeSourceMml(result.parts));
     if (selection && active === document.activeElement) {
       const length = String(active.value || "").length;
@@ -3885,6 +3946,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     const missed = api.countMismatches(edited, state.lastResultMml, result.changedParts);
     if (result.tempoEdited) showToast(t("codeFreeTempo"), "info", 3200);
     else if (missed > 0) showToast(t("codeFreeMismatch", [missed]), "info", 3200);
+    else if (bakeTechnique) showToast(t("techniqueBaked"), "info", 3200);
   }
 
   async function revertAllToOriginal() {
@@ -5129,6 +5191,83 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     ui.status.textContent = lines.join("  ·  ");
   }
 
+  // 소리 > 주법: 고르면 바로 적용한다(적용 버튼 없음).
+  function buildTechniqueFeaturePanel() {
+    const panel = el("section", "wb8-feature-panel wb9-feature-panel wb20-scale-feature wb21-technique-feature", { role: "tabpanel", hidden: true, "data-option-feature-panel": "technique" });
+    const status = el("span", "wb11-pending-apply-text");
+    const hint = el("div", "wb11-pending-apply wb11-channel-apply is-idle wb20-scale-hint", { role: "status" });
+    hint.append(status);
+    panel.append(hint);
+    const items = {};
+    TECHNIQUES.forEach(([name, modes]) => {
+      const change = patch => {
+        state.options.technique = { ...state.options.technique, [name]: { ...state.options.technique[name], ...patch } };
+        syncTechniqueControls();
+        queueApply();
+      };
+      const row = el("div", "wb8-option-list-row wb9-option-list-row wb8-option-list-all wb9-option-list-all wb20-scale-row wb21-technique-row", { style: "--wb8-channel-color:var(--wb4-accent)" });
+      const label = el("div", "wb8-option-list-label wb9-option-list-label wb21-technique-label");
+      const count = el("span", "wb9-option-count wb21-technique-count");
+      label.append(keyedText(`technique_${name}`, "wb9-option-channel-name", "strong"), keyedText(`techniqueDesc_${name}`, "wb21-technique-desc"), count);
+      const body = el("div", "wb8-option-list-control wb9-option-list-control wb21-technique-body");
+      const choices = el("div", "wb20-scale-choices wb21-technique-choices", { role: "group" });
+      const buttons = ["", ...modes].map(mode => {
+        const button = el("button", "wb20-scale-choice", { type: "button", "data-technique-mode": mode });
+        button.append(el("strong"), el("span"));
+        button.addEventListener("click", () => change({ mode }));
+        choices.append(button);
+        return button;
+      });
+      const channels = state.options.technique[name].channels.slice();
+      const targets = createTargetChannelButtons(channels, values => change({ channels: values }), "wb20-scale-targets");
+      body.append(choices, targets);
+      row.append(label, body);
+      panel.append(row);
+      items[name] = { row, choices, buttons, channels, targets, count };
+    });
+    state.ui.techniqueControls = { items, status };
+    syncTechniqueControls();
+    return panel;
+  }
+  function syncTechniqueControls() {
+    const ui = state.ui.techniqueControls;
+    if (!ui) return;
+    const locale = document.documentElement.lang || undefined;
+    const skip = getScaleSkipMask();
+    const result = state.techniqueResult;
+    TECHNIQUES.forEach(([name]) => {
+      const item = ui.items[name];
+      const option = state.options.technique[name];
+      item.choices.setAttribute("aria-label", t(`technique_${name}`));
+      item.buttons.forEach(button => {
+        const mode = button.dataset.techniqueMode;
+        button.children[0].textContent = t(mode ? `technique_${name}_${mode}` : "dynamicsOff");
+        button.children[1].textContent = t(mode ? `techniqueDesc_${name}_${mode}` : "scaleOffDesc");
+        button.classList.toggle("active", option.mode === mode);
+        button.setAttribute("aria-pressed", option.mode === mode ? "true" : "false");
+      });
+      option.channels.forEach((on, index) => { item.channels[index] = on; });
+      item.targets.sync();
+      item.targets._buttons.forEach((button, index) => {
+        setUnavailableReason(button, skip[index], "techniqueDrumLocked");
+        if (skip[index]) { button.classList.remove("active"); button.classList.add("is-inactive"); button.setAttribute("aria-pressed", "false"); }
+        else button.title = channelLabel(index);
+      });
+      item.row.classList.toggle("is-off", !option.mode);
+      item.count.hidden = !option.mode;
+      item.count.textContent = option.mode ? t(`techniqueCount_${name}`, [Number(result?.[name] || 0).toLocaleString(locale)]) : "";
+    });
+    const lines = [];
+    if (!TECHNIQUES.some(([name]) => state.options.technique[name].mode)) lines.push(t("idleTechnique"));
+    else {
+      const added = Number(result?.addedChars || 0);
+      lines.push(t("techniqueChars", [`${added < 0 ? "-" : "+"}${Math.abs(added).toLocaleString(locale)}`]));
+    }
+    const drums = skip.slice(0, partSlots()).map((on, index) => (on ? channelLabel(index) : "")).filter(Boolean);
+    if (drums.length) lines.push(t("scaleDrumKept", [drums.join(" · ")]));
+    ui.status.textContent = lines.join("  ·  ");
+  }
+
   // 노트 → 소리 → 볼륨 순서로 이어 붙인 하위 탭 목록에서 한 칸 옮긴다.
   function subtabSequence() {
     return ["note", "sound", "volume"].flatMap(tab => OPTION_FEATURE_GROUPS[tab].map(feature => [tab, feature]));
@@ -5183,7 +5322,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     syncSubtabNav();
     if (next === "rest" || next === "volume" || next === "octave") scheduleOptionMetricsUpdate();
     // 양자화·간소화는 채널 초안과 무관한 전체 옵션이라 적용 막대를 숨긴다.
-    if (state.ui.channelApplyBar) state.ui.channelApplyBar.hidden = next === "track" || next === "scale";
+    if (state.ui.channelApplyBar) state.ui.channelApplyBar.hidden = next === "track" || next === "scale" || next === "technique";
     scheduleSessionPersist();
     setChannelOptionsDirty(Boolean(state.channelOptionsDirty));
   }
@@ -5196,7 +5335,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     });
     const definitions = [
       ["track", "trackFeature"], ["quantize", "quantize"], ["rest", "rest"],
-      ["instrument", "instrumentFeature"], ["slur", "slur"], ["octave", "octave"], ["scale", "scaleFeature"],
+      ["instrument", "instrumentFeature"], ["slur", "slur"], ["technique", "techniqueFeature"], ["octave", "octave"], ["scale", "scaleFeature"],
       ["simplify", "simplify"], ["volume", "volumeAdjust"], ["dynamics", "dynamics"]
     ];
     const tabs = el("div", "wb8-feature-tabs wb9-feature-tabs wb16-subtabs", { role: "tablist" });
@@ -5244,6 +5383,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       buildQuantizeFeaturePanel(),
       buildRestFeaturePanel(),
       buildOctaveFeaturePanel(),
+      buildTechniqueFeaturePanel(),
       buildScaleFeaturePanel(),
       buildSlurFeaturePanel()
     ];
