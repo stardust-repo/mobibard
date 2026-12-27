@@ -21,8 +21,9 @@
 
   const TICKS_PER_BEAT = 96;          // MabiIcco 기본 해상도(4분음표당 틱)
   const PART_ROLES = ["Melody", "Chord 1", "Chord 2", "Song"];
-  const DEFAULT_MIN_TEMPO = 1;
-  const DEFAULT_MAX_TEMPO = 1000;
+  // 마비노기 MML 의 템포 범위. 마비꼬는 이보다 느리거나 빠른 템포도 저장하므로 읽을 때 이 안으로 맞춘다.
+  const DEFAULT_MIN_TEMPO = 32;
+  const DEFAULT_MAX_TEMPO = 255;
 
   const clampInt = (value, min, max, fallback) => {
     const number = Math.round(Number(value));
@@ -96,13 +97,12 @@
 
   // ───────────────────────── 읽기 ─────────────────────────
 
-  // 옛/비표준 길이(l38, c34, 64. …)를 마비노기에서 쓸 수 있는 길이로 바꾼다.
+  // 옛/비표준 길이(l38, c34, 64. …)를 마비노기에서 쓸 수 있는 길이로 바꾼다. 셋잇단(3·6·12·24·48)은 그대로 둔다.
   // MabiIcco 처럼 온음표 = 384틱, 길이 n 의 틱 = floor(384 / n)(점은 절반씩, 버림)으로 정확한 위치를 계산하고,
-  // 64분음표(6틱) 칸에 "누적 위치"로 맞춘다(끝 위치는 버림). 음 하나하나를 반올림하면 오차가 쌓여 뒤가 다 밀리므로,
-  // 비표준 음 뒤에 오는 음이 정박에서 어긋나 있으면 그 음 길이를 늘리거나 줄여서 원래 박자로 되돌린다.
-  // 64분음표보다 짧은 칸(64. 의 반 칸 등)은 지원하지 않고 버린다.
+  // 공용 192칸 격자(MabiTime, 1칸 = 2틱)에서 쓸 수 있는 가장 가까운 "누적 위치"로 맞춘다. 음 하나하나를 반올림하면
+  // 오차가 쌓여 뒤가 다 밀리므로, 비표준 음 뒤의 음이 어긋나 있으면 그 음 길이를 늘리거나 줄여서 원래 박자로 되돌린다.
   const WHOLE_TICKS = 384;
-  const GRID_TICKS = 6;   // 64분음표
+  const TICKS_PER_CELL = 2;
   function normalizeLegacyLengths(value) {
     const source = String(value || "");
     let index = 0;
@@ -122,7 +122,8 @@
       while (source[index] === ".") index += 1;
       return index - start;
     };
-    const isNativeLength = (length) => [1, 2, 4, 8, 16, 32, 64].includes(length);
+    const time = window.MabiTime;
+    const isNative = (length, dots) => Number.isFinite(time.lengthCells(length, dots));
     const ticksOf = (length, dots) => {
       const base = Math.floor(WHOLE_TICKS / Math.max(1, length));
       let total = base;
@@ -130,15 +131,7 @@
       for (let count = 0; count < dots; count += 1) { add = Math.floor(add / 2); total += add; }
       return total;
     };
-    const decomposeQuanta = (quanta) => {
-      let remaining = Math.max(1, Math.floor(quanta));
-      const result = [];
-      for (const entry of [[1, 64], [2, 32], [4, 16], [8, 8], [16, 4], [32, 2], [64, 1]]) {
-        while (remaining >= entry[1]) { result.push(entry[0]); remaining -= entry[1]; }
-      }
-      return result;
-    };
-    const defaultIsNative = () => isNativeLength(defaultLength) && ticksOf(defaultLength, defaultDots) % GRID_TICKS === 0;
+    const defaultIsNative = () => isNative(defaultLength, defaultDots);
     let defaultEmitted = true;   // 지금 기본 길이가 출력 MML 에도 l 명령으로 들어가 있는지
 
     // 음/쉼표 하나를 처리한다. originalText 는 그대로 쓸 수 있을 때 쓰는 원문.
@@ -148,26 +141,25 @@
       const dotCount = explicit ? dots : defaultDots + dots;
       const ticks = ticksOf(length, dotCount);
       const exactEnd = exactTick + ticks;
-      const native = isNativeLength(length) && ticks % GRID_TICKS === 0 && (explicit ? true : defaultEmitted);
+      const native = isNative(length, dotCount) && (explicit ? true : defaultEmitted);
       if (native && exactTick === emittedTick) {
         output += originalText;
         emittedTick = exactEnd;
         exactTick = exactEnd;
         return;
       }
-      let quantizedEnd = Math.floor(exactEnd / GRID_TICKS) * GRID_TICKS;
-      if (quantizedEnd <= emittedTick) quantizedEnd = emittedTick + GRID_TICKS;
-      const lengths = decomposeQuanta((quantizedEnd - emittedTick) / GRID_TICKS);
       const rest = kind === "rest";
+      const cells = time.nearestWritableCells((exactEnd - emittedTick) / TICKS_PER_CELL, { minimum: rest ? 0 : time.MIN_NOTE_CELLS });
+      const lengths = time.lengthTokens(cells) || [];
       if (kind === "n") {
         // n 은 길이를 붙일 수 없어 l 명령으로 바꾼 뒤, 원래 기본 길이를 되돌린다.
-        output += lengths.map((len) => `l${len}${head}`).join(rest ? "" : "&");
+        if (lengths.length) output += lengths.map((len) => `l${len}${head}`).join(rest ? "" : "&");
         if (defaultIsNative()) output += `l${defaultLength}${".".repeat(defaultDots)}`;
         else defaultEmitted = false;
       } else {
         output += lengths.map((len) => `${head}${len}`).join(rest ? "" : "&");
       }
-      emittedTick = quantizedEnd;
+      emittedTick += cells * TICKS_PER_CELL;
       exactTick = exactEnd;
     };
 
@@ -228,6 +220,14 @@
   }
 
 
+  // 범위 밖 템포(t21, t300 …)를 가장 가까운 쓸 수 있는 템포로 바꾼다. 그대로 두면 MML 파서가 채널 전체를 거부한다.
+  function clampTempos(value) {
+    return String(value || "").replace(/t(\d+)/gi, (token, digits) => {
+      const bpm = clampInt(digits, DEFAULT_MIN_TEMPO, DEFAULT_MAX_TEMPO, 120);
+      return bpm === Number(digits) ? token : `${token[0]}${bpm}`;
+    });
+  }
+
   function cleanupMmlValue(value) {
     let source = String(value == null ? "" : value);
     source = source.replace(/^\s*<!\[CDATA\[/i, "").replace(/\]\]>\s*$/i, "");
@@ -250,7 +250,7 @@
   }
 
   function checkMmlPart(value, options) {
-    const source = normalizeLegacyLengths(cleanupMmlValue(value));
+    const source = normalizeLegacyLengths(clampTempos(cleanupMmlValue(value)));
     if (!source) return false;
     return (typeof options?.isMmlPart === "function" ? options.isMmlPart : defaultIsMmlPart)(source);
   }
@@ -421,7 +421,7 @@
       const parts = mmlBody.split(",");
 
       for (let partIndex = 0; partIndex < Math.max(4, parts.length); partIndex += 1) {
-        const cleaned = normalizeLegacyLengths(cleanupMmlValue(parts[partIndex] || ""));
+        const cleaned = normalizeLegacyLengths(clampTempos(cleanupMmlValue(parts[partIndex] || "")));
         if (!cleaned || !checkMmlPart(cleaned, options)) continue;
         const role = PART_ROLES[partIndex] || `Part ${partIndex + 1}`;
         const displayTrackName = trackName || `Track ${trackNumber}`;
@@ -473,7 +473,7 @@
       if (!cleaned) return;
       const parts = cleaned.includes(",") ? cleaned.split(",") : [cleaned];
       for (const part of parts) {
-        const candidate = normalizeLegacyLengths(cleanupMmlValue(part));
+        const candidate = normalizeLegacyLengths(clampTempos(cleanupMmlValue(part)));
         if (!candidate || !checkMmlPart(candidate, options)) continue;
         const key = candidate.toLowerCase();
         if (seen.has(key)) continue;
@@ -601,6 +601,7 @@
     resolveMabiIccoInstrument,
     PARTS_PER_TRACK,
     normalizeLegacyLengths,
+    clampTempos,
     cleanupMmlValue,
     cleanupNameValue,
     extractNameMarkers,

@@ -17047,7 +17047,7 @@
 
   function detectCompatibleTextFormat(fileName, text) {
     const extension = (String(fileName || "").match(/\.([^.]+)$/)?.[1] || "").toLowerCase();
-    if (extension === "mmi") return "mmi";
+    if (extension === "mmi" && !window.MabiThreeMle?.isThreeMleText(text)) return "mmi";
     if (extension === "3mle" || (!/^\s*MML\s*@/i.test(text) && /^\s*\[Channel\s*\d+\]\s*$/im.test(text))) return "3mle";
     return "mml";
   }
@@ -29163,7 +29163,7 @@
       const volume = numeric > 15 ? velocityToMmlVolume(Math.min(127, numeric)) : clamp(Math.round(numeric), 0, 15);
       return `v${volume}`;
     });
-    source = source.replace(/[^cdefgabronltv<>+#\-&.0-9\s]/gi, "");
+    source = source.replace(/[^cdefgabronltv<>+#\-&.0-9*,\s]/gi, "");
     return source.replace(/\s+/g, "").trim();
   }
 
@@ -29203,13 +29203,13 @@
     return "";
   }
 
-  function extractThreeMleChannelMmlCode(block) {
+  function extractThreeMleChannelMmlParts(block) {
     const parts = [];
     for (const line of String(block || "").split(/\r?\n/)) {
       const cleaned = cleanupThreeMleMmlLine(line);
       if (cleaned) parts.push(cleaned);
     }
-    return cleanupThreeMleMmlCode(parts.join(""));
+    return window.MabiThreeMle.splitChannelParts(cleanupThreeMleMmlCode(parts.join("")));
   }
 
   // MabiIcco(.mmi) 읽기/정리는 공용 플러그인(plugins/formats/mmi/format-mmi.js)이 맡습니다. 이 파일에는 앱 고유 설정만 둡니다.
@@ -29282,6 +29282,7 @@
     while ((match = headerPattern.exec(source))) {
       headers.push({ title: String(match[1] || "").trim(), index: match.index, end: headerPattern.lastIndex });
     }
+    const channelInfo = window.MabiThreeMle?.readChannelInfo(source);
     const candidates = [];
     for (let index = 0; index < headers.length; index += 1) {
       const header = headers[index];
@@ -29289,16 +29290,18 @@
       if (!channelMatch) continue;
       const channelNumber = Number(channelMatch[1]) || candidates.length + 1;
       const block = source.slice(header.end, headers[index + 1]?.index ?? source.length);
-      const rawCode = extractThreeMleChannelMmlCode(block);
-      if (!rawCode || !/[cdefgabn]/i.test(rawCode)) continue;
-      const name = extractThreeMleChannelName(block);
-      const code = normalizeMmiLegacyLengthsInPart(rawCode);
-      candidates.push({
+      const codes = extractThreeMleChannelMmlParts(block).filter((code) => /[cdefgabn]/i.test(code));
+      const info = channelInfo?.get(channelNumber);
+      const name = extractThreeMleChannelName(block) || cleanupThreeMleName(info?.name || "");
+      const label = name ? `Ch ${channelNumber} · ${name}` : `Ch ${channelNumber}`;
+      codes.forEach((code, partIndex) => candidates.push({
         channelNumber,
-        label: name ? `Ch ${channelNumber} · ${name}` : `Ch ${channelNumber}`,
+        label: codes.length > 1 ? `${label} (${partIndex + 1})` : label,
         name,
-        value: code,
-      });
+        value: normalizeMmiLegacyLengthsInPart(code),
+        // 악기를 고른 파일이면 MabiIcco 와 같은 필드로 넘겨 같은 음색 연결을 탄다.
+        ...(info?.target ? { mmiPartProgram: info.program, mmiGmProgram: info.program, mmiTarget: info.target } : {}),
+      }));
     }
     const tempo = extractThreeMleGlobalTempo(source);
     if (!tempo) return candidates;

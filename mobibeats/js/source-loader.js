@@ -219,7 +219,7 @@
   function readMmi(text) {
     const api = window.MabiMmi;
     const nameOptions = { isMmlPart: looksLikeMmlPart };
-    const raw = api.extractCandidates(text, { isMmlPart: looksLikeMmlPart, minTempo: 1, maxTempo: 1000, nameOptions });
+    const raw = api.extractCandidates(text, { isMmlPart: looksLikeMmlPart, nameOptions });
     const globalTempo = raw.find((c) => Array.isArray(c.mmiGlobalTempoEvents) && c.mmiGlobalTempoEvents.length)?.mmiGlobalTempoEvents || [];
     const candidates = raw.map((candidate) => {
       let value = api.normalizeLegacyLengths(api.cleanupMmlValue(candidate.value || ""));
@@ -272,7 +272,7 @@
       const scaled = n > 15 ? Math.round(Math.min(127, n) * 15 / 127) : n;
       return `v${Math.max(0, Math.min(15, scaled))}`;
     });
-    s = s.replace(/[^cdefgabronltv<>+#\-&.0-9\s]/gi, "");
+    s = s.replace(/[^cdefgabronltv<>+#\-&.0-9*,\s]/gi, "");
     return s.replace(/\s+/g, "").trim();
   }
 
@@ -317,13 +317,16 @@
     const headerRe = /^\s*\[([^\]]+)\]\s*$/gim;
     let m;
     while ((m = headerRe.exec(source))) headers.push({ title: String(m[1] || "").trim(), index: m.index, end: headerRe.lastIndex });
+    const channelInfo = window.MabiThreeMle?.readChannelInfo(source);
     const records = [];
     for (let i = 0; i < headers.length; i++) {
-      if (!/^Channel\s*\d+$/i.test(headers[i].title)) continue;
+      const channel = /^Channel\s*(\d+)$/i.exec(headers[i].title);
+      if (!channel) continue;
       const block = source.slice(headers[i].end, headers[i + 1]?.index ?? source.length);
-      const code = cleanupThreeMleCode(block.split(/\r?\n/).map(cleanupThreeMleLine).filter(Boolean).join(""));
-      if (!code || !hasNotes(code) || !looksLikeMmlPart(code)) continue;
-      records.push({ value: code, name: threeMleChannelName(block) });
+      const codes = window.MabiThreeMle.splitChannelParts(cleanupThreeMleCode(block.split(/\r?\n/).map(cleanupThreeMleLine).filter(Boolean).join("")))
+        .filter((code) => hasNotes(code) && looksLikeMmlPart(code));
+      const info = channelInfo?.get(Number(channel[1]));
+      for (const code of codes) records.push({ value: code, name: threeMleChannelName(block) || info?.name || "", target: info?.target || "" });
       if (records.length >= MAX_DETECTED_PARTS) break;
     }
     if (!records.length) throw new Error(tr("3MLE 파일에서 채널을 찾지 못했습니다."));
@@ -334,7 +337,7 @@
     }));
     return {
       mml: composeParts(chosen.map((record) => record.value)),
-      instruments: chosen.map(() => "piano"),
+      instruments: chosen.map((record) => normalizeInstrumentId(record.target || "piano")),
       channelNames: chosen.map((record) => record.name),
       skippedChannels: Math.max(0, records.length - chosen.length),
       sourceLabel: "3MLE",
@@ -465,12 +468,12 @@
     const bytes = new Uint8Array(await file.arrayBuffer());
     let result = null;
     if (ext === "mmi") {
-      result = readMmi(decodeText(bytes).replace(/^\uFEFF/, ""));
+      const text = decodeText(bytes).replace(/^\uFEFF/, "");
+      result = window.MabiThreeMle?.isThreeMleText(text) ? readThreeMle(text) : readMmi(text);
     } else if (ext === "txt" || ext === "mml" || ext === "3mle") {
       const text = decodeText(bytes).replace(/^\uFEFF/, "");
-      if (findMmlBlock(text)) result = readMmlText(text);
-      else if (/^\s*\[Channel\s*\d+\]\s*$/im.test(text)) result = readThreeMle(text);
-      else result = readMmlText(text);
+      // 3MLE 채널 안에도 MML@ … ; 가 들어 있을 수 있으므로 3MLE 인지 먼저 본다.
+      result = window.MabiThreeMle?.isThreeMleText(text) ? readThreeMle(text) : readMmlText(text);
     } else {
       if (ext === "mmlproj" || ext === "mmlproj.json" || ext === "json") {
         result = readProjectSource(bytes);

@@ -146,7 +146,7 @@
     const M = window.MabiMmi;
     if (!M) throw new Error("MabiIcco module missing");
     const opts = { isMmlPart: looksLikeMmlPart };
-    const cands = M.extractCandidates(text, { isMmlPart: looksLikeMmlPart, minTempo: 1, maxTempo: 1000, nameOptions: opts });
+    const cands = M.extractCandidates(text, { isMmlPart: looksLikeMmlPart, nameOptions: opts });
     const globalTempo = (cands.find(c => Array.isArray(c.mmiGlobalTempoEvents) && c.mmiGlobalTempoEvents.length)?.mmiGlobalTempoEvents) || [];
     return cands.map((c, i) => {
       let value = M.normalizeLegacyLengths(M.cleanupMmlValue(c.value || ""));
@@ -167,7 +167,7 @@
     s = s.replace(/@\s*-?\d+/g, "");
     s = s.replace(/~\s*-?\d+(?:\s*,\s*-?\d+)*/g, "");
     s = s.replace(/[Vv]\s*(\d+)/g, (_, raw) => { const n = Math.max(0, Number(raw) || 0); return `v${clampInt(n > 15 ? Math.min(127, n) * 15 / 127 : n, 0, 15)}`; });
-    s = s.replace(/[^cdefgabronltv<>+#\-&.0-9\s]/gi, "");
+    s = s.replace(/[^cdefgabronltv<>+#\-&.0-9*,\s]/gi, "");
     return s.replace(/\s+/g, "").trim();
   }
   function cleanupLine(line) {
@@ -201,20 +201,23 @@
     const headers = []; const re = /^\s*\[([^\]]+)\]\s*$/gim; let m;
     while ((m = re.exec(text))) headers.push({ title: String(m[1] || "").trim(), index: m.index, end: re.lastIndex });
     const tempo = globalTempo3mle(text);
+    const channelInfo = window.MabiThreeMle?.readChannelInfo(text);
     const out = [];
     for (let i = 0; i < headers.length; i++) {
       const ch = /^Channel\s*(\d+)$/i.exec(headers[i].title);
       if (!ch) continue;
       const block = text.slice(headers[i].end, headers[i + 1]?.index ?? text.length);
-      const code = cleanupCode(block.split(/\r?\n/).map(cleanupLine).filter(Boolean).join(""));
-      if (!code || !/[cdefgabn]/i.test(code) || !looksLikeMmlPart(code)) continue;
+      const codes = window.MabiThreeMle.splitChannelParts(cleanupCode(block.split(/\r?\n/).map(cleanupLine).filter(Boolean).join("")))
+        .map((code) => window.MabiMmi.normalizeLegacyLengths(code))
+        .filter((code) => /[cdefgabn]/i.test(code) && looksLikeMmlPart(code));
       let name = "";
       for (const line of block.split(/\r?\n/)) {
         const nm = /^\s*\/\/\s*(.+?)\s*$/.exec(line);
         if (!nm || /^#/.test(nm[1]) || /^(initialize|init|using_extension|using_channel)$/i.test(nm[1].trim())) continue;
         name = nm[1].trim(); break;
       }
-      out.push({ name: name || `Ch ${Number(ch[1]) || out.length + 1}`, value: tempo && !/^t\s*\d+/i.test(code) ? tempo + code : code, target: "" });
+      const info = channelInfo?.get(Number(ch[1]));
+      for (const code of codes) out.push({ name: name || info?.name || `Ch ${Number(ch[1]) || out.length + 1}`, value: tempo && !/^t\s*\d+/i.test(code) ? tempo + code : code, target: info?.target || "" });
     }
     return out;
   }

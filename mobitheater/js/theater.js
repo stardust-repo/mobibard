@@ -539,6 +539,7 @@
       const bytes = new Uint8Array(item.data);
       const S = window.MobiTheaterSources;
       if (["mml", "txt", "3mle"].includes(ext)) parsed = songFromText(S ? S.decodeText(bytes) : new TextDecoder().decode(bytes), baseName(name));
+      else if (ext === "mmi" && S?.is3mle(S.decodeText(bytes))) parsed = songFromText(S.decodeText(bytes), baseName(name));
       else if (ext === "mmi" && S) parsed = songFromParts(S.readMmi(S.decodeText(bytes)), baseName(name), "MabiIcco", true);
       else if (window.MabiEditorProject?.isProjectName(name)) parsed = songFromProject(window.MabiEditorProject.decode(bytes), baseName(name));
       else if (ext === "json" && window.MabiEditorProject && (() => { try { item.__project = window.MabiEditorProject.decode(bytes); return true; } catch (_) { return false; } })()) {

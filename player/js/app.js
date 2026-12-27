@@ -6316,7 +6316,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     SOUND_BANK_SELECTION_PREF
   ]);
   const GUEST_AVATAR_URL = "../assets/icons/guest-user.svg?v=5.1.0&rev=20260818-205217";
-  const MMI_IMPORT_MAX_CHANNELS = 6;
+  const MMI_IMPORT_MAX_CHANNELS = PART_SLOT_MAX;   // 7번째부터는 악보 B(병렬 악보)로 들어간다
   const MMI_IMPORT_MAX_DETECTED_PARTS = 96;
   const AUDIO_AI_EXTENSIONS = ["wav", "wave", "mp3", "ogg", "oga", "opus", "m4a", "aac", "flac", "webm", "aif", "aiff", "mp4", "m4v", "mov", "ogv", "3gp", "mkv"];
   const SOURCE_FILE_EXTENSIONS = new Set(["txt", "mmi", "mml", ...AUDIO_AI_EXTENSIONS, ...(window.MabiMusicFormats?.inputExtensions?.() || window.MabiMusicFormats?.supportedExtensions?.() || [])]);
@@ -6811,6 +6811,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
           sourceLabel: String(meta?.sourceLabel || ""),
           newSource: meta?.newSource === true,
           fromMidiConvert: meta?.fromMidiConvert === true,
+          instrumentTargets: Array.isArray(meta?.instrumentTargets) ? meta.instrumentTargets : [],
           leadBeats: meta?.leadBeats != null && Number.isFinite(Number(meta.leadBeats)) ? Number(meta.leadBeats) : null
         }
       }));
@@ -9959,13 +9960,14 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       const loaded = await readMabiIccoMmiFile(bytes, name);
       if (!loaded) return;
       try {
-        const normalized = normalizeImportedFullMml(loaded);
+        const normalized = normalizeImportedFullMml(loaded.mml);
         setMainMml(normalized.mml);
       } catch (optErr) {
-        setMainMml(loaded);
+        setMainMml(loaded.mml);
         showToast([i18nText("mml.opt_skip"), i18nText("mml.opt_skip_drive_mmi", [shortError(optErr)])].filter(Boolean).join(": "), "info");
       }
-      notifyPlayerUiSourceBaseline(mainMml.value, { name, sourceType: "mmi", sourceLabel: "MabiIcco", newSource: true });
+      notifyPlayerUiSourceBaseline(mainMml.value, { name, sourceType: "mmi", sourceLabel: "MabiIcco", newSource: true, instrumentTargets: loaded.targets });
+        applyImportedInstruments(loaded.targets);
         googleDriveMmlFileName = "";
       rememberSuggestedMmlSaveFileName(name);
       if (Array.isArray(meta?.parents) && meta.parents[0]) {
@@ -9979,13 +9981,14 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       const loaded = await readThreeMleMmlFile(bytes, name);
       if (!loaded) return;
       try {
-        const normalized = normalizeImportedFullMml(loaded);
+        const normalized = normalizeImportedFullMml(loaded.mml);
         setMainMml(normalized.mml);
       } catch (optErr) {
-        setMainMml(loaded);
+        setMainMml(loaded.mml);
         showToast([i18nText("mml.opt_skip"), i18nText("mml.opt_skip_drive_3mle", [shortError(optErr)])].filter(Boolean).join(": "), "info");
       }
-      notifyPlayerUiSourceBaseline(mainMml.value, { name, sourceType: "mml", sourceLabel: "3MLE", newSource: true });
+      notifyPlayerUiSourceBaseline(mainMml.value, { name, sourceType: "mml", sourceLabel: "3MLE", newSource: true, instrumentTargets: loaded.targets });
+        applyImportedInstruments(loaded.targets);
         googleDriveMmlFileName = "";
       rememberSuggestedMmlSaveFileName(name);
       if (Array.isArray(meta?.parents) && meta.parents[0]) {
@@ -10695,13 +10698,14 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         const loaded = await readMabiIccoMmiFile(bytes, name);
         if (!loaded) return;
         try {
-          const normalized = normalizeImportedFullMml(loaded);
+          const normalized = normalizeImportedFullMml(loaded.mml);
           setMainMml(normalized.mml);
         } catch (optErr) {
-          setMainMml(loaded);
+          setMainMml(loaded.mml);
           showToast([i18nText("mml.opt_skip"), i18nText("mml.opt_skip_mmi", [shortError(optErr)])].filter(Boolean).join(": "), "info");
         }
-        notifyPlayerUiSourceBaseline(mainMml.value, { name, sourceType: "mmi", sourceLabel: "MabiIcco", newSource: true });
+        notifyPlayerUiSourceBaseline(mainMml.value, { name, sourceType: "mmi", sourceLabel: "MabiIcco", newSource: true, instrumentTargets: loaded.targets });
+        applyImportedInstruments(loaded.targets);
         rememberSuggestedMmlSaveFileName(name);
         showLoadedChannelCount(midiLoadBtn, i18nText("st.loaded"), mainMml.value);
       } else if (ext === "mml") {
@@ -10709,13 +10713,14 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
         const loaded = await readThreeMleMmlFile(bytes, name);
         if (!loaded) return;
         try {
-          const normalized = normalizeImportedFullMml(loaded);
+          const normalized = normalizeImportedFullMml(loaded.mml);
           setMainMml(normalized.mml);
         } catch (optErr) {
-          setMainMml(loaded);
+          setMainMml(loaded.mml);
           showToast([i18nText("mml.opt_skip"), i18nText("mml.opt_skip_3mle", [shortError(optErr)])].filter(Boolean).join(": "), "info");
         }
-        notifyPlayerUiSourceBaseline(mainMml.value, { name, sourceType: "mml", sourceLabel: "3MLE", newSource: true });
+        notifyPlayerUiSourceBaseline(mainMml.value, { name, sourceType: "mml", sourceLabel: "3MLE", newSource: true, instrumentTargets: loaded.targets });
+        applyImportedInstruments(loaded.targets);
         rememberSuggestedMmlSaveFileName(name);
         showLoadedChannelCount(midiLoadBtn, i18nText("st.loaded"), mainMml.value);
       } else if (ext === "txt") {
@@ -10908,40 +10913,50 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return stripped;
   }
 
+  // 고른 채널들 → { mml, targets(채널 자리마다 모비바드 악기 id, 모르면 "") }. 7개 이상이면 악보 A · B 12자리를 쓴다.
+  function composeImportedChannels(selected, tempoEvents = []) {
+    const channels = selected.slice(0, MMI_IMPORT_MAX_CHANNELS);
+    const parts = keepMmiTempoInLongestPart(channels.map(channel => channel.value), tempoEvents)
+      .map(part => normalizeMmiLegacyLengthsInPart(part));
+    const partCount = parts.length > 6 ? MMI_IMPORT_MAX_CHANNELS : 6;
+    while (parts.length < partCount) parts.push("");
+    return {
+      mml: normalizeMmlForDisplay(composeMml(parts, { preserveEmpty: true, partCount })),
+      targets: channels.map(channel => channel.target || "")
+    };
+  }
+
+  // 파일에 적힌 악기를 채널 소리(자동)로 쓴다. 악기 정보가 없는 파일이면 지금 소리를 그대로 둔다.
+  function applyImportedInstruments(targets) {
+    if (!targets?.some(Boolean)) return;
+    const list = window.MobibardDefaultInstrumentMap?.targets || [];
+    rememberMidiPartSoundPreset(targets.map(id => list.find(item => item.id === id)?.presetKey || DEFAULT_PART_PRESET_KEY));
+  }
+
   async function readMabiIccoMmiFile(data, name = i18nText("file.mmi")) {
     const text = decodeTextFileBytes(data).replace(/^\uFEFF/, "");
+    // 확장자만 .mmi 이고 내용은 3MLE 인 파일도 있다.
+    if (window.MabiThreeMle?.isThreeMleText(text)) return readThreeMleMmlFile(text, name);
     const candidates = applyMmiTimingToCandidates(extractMabiIccoMmlPartCandidates(text));
     if (!candidates.length) {
       throw new Error(i18nText("mml.code_not_found", [name]));
     }
-    const tempoEvents = candidates[0]?.mmiTempoEvents || [];
-    let selectedParts = await openMmiImportDialog(candidates, name);
-    if (!selectedParts) return null;
-    selectedParts = keepMmiTempoInLongestPart(selectedParts.slice(0, MMI_IMPORT_MAX_CHANNELS), tempoEvents);
-    while (selectedParts.length < MMI_IMPORT_MAX_CHANNELS) selectedParts.push("");
-    const normalizedParts = selectedParts
-      .slice(0, MMI_IMPORT_MAX_CHANNELS)
-      .map(part => normalizeMmiLegacyLengthsInPart(part));
-    return normalizeMmlForDisplay(composeMml(normalizedParts, { preserveEmpty: true, partCount: MMI_IMPORT_MAX_CHANNELS }));
+    const selected = await openMmiImportDialog(candidates, name);
+    return selected ? composeImportedChannels(selected, candidates[0]?.mmiTempoEvents || []) : null;
   }
 
   async function readThreeMleMmlFile(data, name = i18nText("mml.mle3_file")) {
     const text = decodeTextFileBytes(data).replace(/^\uFEFF/, "");
     if (/^\s*MML\s*@/i.test(text)) {
-      return readMmlTextFile(text);
+      return { mml: readMmlTextFile(text), targets: [] };
     }
     const globalTempo = extractThreeMleGlobalTempo(text);
     const candidates = applyThreeMleGlobalTempoToCandidates(extractThreeMleMmlPartCandidates(text), globalTempo);
     if (!candidates.length) {
       throw new Error(i18nText("mml.mle3_channels_not_found", [name]));
     }
-    const selectedParts = await openMmiImportDialog(candidates, name);
-    if (!selectedParts) return null;
-    while (selectedParts.length < MMI_IMPORT_MAX_CHANNELS) selectedParts.push("");
-    const normalizedParts = selectedParts
-      .slice(0, MMI_IMPORT_MAX_CHANNELS)
-      .map(part => normalizeMmiLegacyLengthsInPart(part));
-    return normalizeMmlForDisplay(composeMml(normalizedParts, { preserveEmpty: true, partCount: MMI_IMPORT_MAX_CHANNELS }));
+    const selected = await openMmiImportDialog(candidates, name);
+    return selected ? composeImportedChannels(selected) : null;
   }
 
 
@@ -10950,6 +10965,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       .map((candidate, index) => ({
         label: candidate.label || i18nText("ui.channel_n", [index + 1]),
         value: cleanupMmiMmlValue(candidate.value || ""),
+        target: candidate.mmiTarget || "",
         index
       }))
       .filter(candidate => candidate.value.trim())
@@ -10960,7 +10976,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     }
 
     if (!mmiImportDialog?.showModal || !mmiChannelList) {
-      return Promise.resolve(normalizedCandidates.slice(0, MMI_IMPORT_MAX_CHANNELS).map(candidate => candidate.value));
+      return Promise.resolve(normalizedCandidates.slice(0, MMI_IMPORT_MAX_CHANNELS));
     }
 
     return new Promise(resolve => {
@@ -10969,7 +10985,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       try {
         mmiImportDialog.showModal();
       } catch (_) {
-        resolveMmiImportDialog(normalizedCandidates.slice(0, MMI_IMPORT_MAX_CHANNELS).map(candidate => candidate.value));
+        resolveMmiImportDialog(normalizedCandidates.slice(0, MMI_IMPORT_MAX_CHANNELS));
       }
     });
   }
@@ -11027,12 +11043,16 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       .filter(index => Number.isInteger(index));
   }
 
-  function getSelectedMmiImportParts() {
+  function getSelectedMmiImportCandidates() {
     if (!pendingMmiImport) return [];
     return getSelectedMmiImportIndexes()
       .slice(0, MMI_IMPORT_MAX_CHANNELS)
-      .map(index => pendingMmiImport.candidates[index]?.value || "")
-      .filter(value => value.trim());
+      .map(index => pendingMmiImport.candidates[index])
+      .filter(candidate => candidate?.value.trim());
+  }
+
+  function getSelectedMmiImportParts() {
+    return getSelectedMmiImportCandidates().map(candidate => candidate.value);
   }
 
   function handleMmiImportSelectionChanged() {
@@ -11252,7 +11272,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       await loadDefaultSf2IfNeeded();
       const ctx = await ensureAudioContext();
       const part = normalizeMmiLegacyLengthsInPart(cleanupMmiMmlValue(candidate.value || ""));
-      const mml = composeMml([part, "", "", "", "", ""], { preserveEmpty: true, partCount: MMI_IMPORT_MAX_CHANNELS });
+      const mml = composeMml([part], { preserveEmpty: true, partCount: 1 });
       const parsed = parseMabinogiMml(mml);
       const scheduled = buildSchedule(parsed);
       const notes = Array.isArray(scheduled.notes) ? scheduled.notes : [];
@@ -11295,12 +11315,12 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
 
   function applyMmiImportDialog() {
     if (!pendingMmiImport || !mmiChannelList) return;
-    const selectedParts = getSelectedMmiImportParts();
-    if (!selectedParts.length) {
+    const selected = getSelectedMmiImportCandidates();
+    if (!selected.length) {
       setMmiImportStatus(i18nText("msg.select_one_ch"));
       return;
     }
-    resolveMmiImportDialog(selectedParts);
+    resolveMmiImportDialog(selected);
     if (mmiImportDialog?.open) mmiImportDialog.close("apply");
   }
 
@@ -11396,6 +11416,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       headers.push({ title: String(m[1] || "").trim(), index: m.index, end: headerRe.lastIndex });
     }
 
+    const channelInfo = window.MabiThreeMle?.readChannelInfo(source);
     const records = [];
     for (let i = 0; i < headers.length; i++) {
       const header = headers[i];
@@ -11404,14 +11425,15 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       const channelNo = Number(chMatch[1]) || records.length + 1;
       const nextIndex = headers[i + 1]?.index ?? source.length;
       const block = source.slice(header.end, nextIndex);
-      const code = extractThreeMleChannelMmlCode(block);
-      if (!code || !hasThreeMlePlayableTokens(code) || !looksLikeMmlPart(code)) continue;
-      const name = extractThreeMleChannelName(block);
-      records.push({
-        label: formatMmiChannelLabel(channelNo, name),
+      const codes = extractThreeMleChannelMmlParts(block).filter(code => hasThreeMlePlayableTokens(code) && looksLikeMmlPart(code));
+      const info = channelInfo?.get(channelNo);
+      const name = extractThreeMleChannelName(block) || info?.name || "";
+      codes.forEach((code, index) => records.push({
+        label: formatMmiChannelLabel(channelNo, name) + (codes.length > 1 ? ` (${index + 1})` : ""),
         value: code,
-        name
-      });
+        name,
+        mmiTarget: info?.target || ""
+      }));
       if (records.length >= MMI_IMPORT_MAX_DETECTED_PARTS) break;
     }
     return records;
@@ -11432,14 +11454,14 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return "";
   }
 
-  function extractThreeMleChannelMmlCode(block) {
+  function extractThreeMleChannelMmlParts(block) {
     const lines = String(block || "").split(/\r?\n/);
     const parts = [];
     for (const line of lines) {
       const cleaned = cleanupThreeMleMmlLine(line);
       if (cleaned) parts.push(cleaned);
     }
-    return cleanupThreeMleMmlCode(parts.join(""));
+    return window.MabiThreeMle.splitChannelParts(cleanupThreeMleMmlCode(parts.join("")));
   }
 
   function cleanupThreeMleMmlLine(line) {
@@ -11462,7 +11484,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       const scaled = n > 15 ? Math.round(Math.min(127, n) * 15 / 127) : n;
       return `v${clampInt(scaled, 0, 15)}`;
     });
-    s = s.replace(/[^cdefgabronltv<>+#\-&.0-9\s]/gi, "");
+    s = s.replace(/[^cdefgabronltv<>+#\-&.0-9*,\s]/gi, "");
     return s.replace(/\s+/g, "").trim();
   }
 
@@ -11477,8 +11499,6 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   function extractMabiIccoMmlPartCandidates(text) {
     return MABI_MMI().extractCandidates(text, {
       isMmlPart: looksLikeMmlPart,
-      minTempo: 1,
-      maxTempo: 1000,
       nameOptions: MMI_NAME_OPTIONS,
     });
   }
@@ -11523,7 +11543,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   }
 
   // MML/MMI/텍스트/구글 문서처럼 노트를 읽을 수 있는 재료가 들어오면 MIDI로 바꿔 악기 탭을 켠다.
-  // MML에는 악기 정보가 없으므로 전부 자동(피아노 기준)으로 시작한다.
+  // 마비꼬 · 3MLE 파일에 적힌 악기는 그대로 쓰고, 악기 정보가 없으면 피아노로 시작한다.
   const MML_INSTRUMENT_TAB_SOURCE_TYPES = new Set(["mml", "mmi", "txt", "gdocs"]);
 
   function clearMmlInstrumentTabSource() {
@@ -11543,11 +11563,13 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     pendingMidiSettings = null;
     midiAppliedSettingsSnapshot = null;
     const name = String(detail?.name || i18nText("mml.pasted_name"));
+    const soundTargets = window.MobibardDefaultInstrumentMap?.targets || [];
     let importData;
     try {
       const built = api.buildMidiFromMml(String(detail?.mml || ""), {
         title: name,
         embeddedDefault: true,
+        instruments: (detail?.instrumentTargets || []).map(id => ({ bank: 0, program: soundTargets.find(item => item.id === id)?.preset ?? 0 })),
         maxParts: PART_SLOT_MAX,
         partNames: Array.from({ length: PART_SLOT_MAX }, (_, index) => PART_LABELS[index])
       });

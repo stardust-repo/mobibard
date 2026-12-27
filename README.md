@@ -49,6 +49,7 @@ Simple·Player·Editor·MobiTheater·MobiBeats는 같은 공용 MML 파서(`plug
 - Sega Saturn SEQ, Mega Drive/Genesis XGM/XGM2, VGM/VGZ, GYM, S98 사운드칩 로그와 XMI·HMP·HMI, Tracker(MOD/S3M/XM/IT)를 공용 MIDI로 바꿉니다.
 - MusicXML·MXL·MNX·Finale(MUS/MUSX)·MuseScore(MSCZ/MSCX)·Guitar Pro 3/5·VOCALOID(VSQ/VSQX/VPR)·UTAU(UST)·OpenUtau(USTX)·Synthesizer V(SVP/S5P)·CeVIO(CCS)는 표준 MIDI로 정규화된 뒤 같은 공용 MIDI 파서를 씁니다. 고급 기보와 레이아웃은 단순화됩니다.
 - 3MLE(`.mml`)·MabiIcco(`.mmi`)·MML 텍스트(`.txt`)와 Editor 프로젝트(`.mmlproj.json`)를 읽습니다.
+- 3MLE·MabiIcco의 음 길이는 192칸 시간 격자로 바꿔 셋잇단(L3·6·12·24·48)을 그대로 두고, 32~255 밖의 템포는 범위 안으로 맞춥니다. 확장자가 `.mmi`여도 내용이 3MLE이면 3MLE로 읽으며, 한 채널에 쉼표로 붙여 넣은 성부는 채널로 나누며, 3MLE의 채널 악기는 파일 끝 `[3MLE EXTENSION]`에서 읽습니다(`plugins/formats/3mle/format-3mle.js`).
 - Classic Mac의 MacBinary 컨테이너(`.bin`·`.macbin`, 확장자 없는 파일 포함)는 공용 유틸리티가 Data Fork·Resource Fork·보조 헤더와 내부 시그니처로 실제 형식을 판별합니다.
 - 포맷 정규화 정책은 `plugins/formats/NORMALIZATION_RULES.md`에 기록합니다. 원본에서 확실히 얻을 수 있는 Tempo·Velocity·Volume·Expression·Pan·Program/Bank·Drum 정보만 옮기며, 값과 의미를 알 수 없을 때만 Tempo 120 BPM, Velocity 96을 씁니다. Velocity·CC7·CC11은 MIDI 단계에서 분리해 보존하고 MML/Editor 단계에서 한 번만 합성합니다.
 - 오디오(WAV/MP3/OGG/OPUS/M4A/AAC/FLAC/WEBM/AIFF)는 공용 Wave2MIDI(`plugins/ai/wave2midi/`, 모델 v2.1)로 악기별 MIDI를 만든 뒤 같은 변환 경로를 탑니다. 변환은 브라우저 Worker에서 하며 파일은 업로드하지 않습니다. 최대 30분입니다.

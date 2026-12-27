@@ -14,13 +14,13 @@
     },
     {
       "path": "README.md",
-      "size": 8639,
-      "sha256": "371bd27eadd26cf82f7404f520816c385c4f3a6053ee762d9f7476a7c2ae4d70"
+      "size": 8729,
+      "sha256": "ac086b2d7647b6de74db4617ac6b57a5314a75679f9c5a178f1559aad4ccb4d6"
     },
     {
       "path": "index.html",
-      "size": 29159,
-      "sha256": "5d56d65c182e4eb4e47ee7f08f1e8be6788ae952d279e10f56d4a3945193b3b2"
+      "size": 29249,
+      "sha256": "334201e18edb2c20db091992c986ad12e8b17e0ed83af88c5fc0380e83f96162"
     },
     {
       "path": "js/game.js",
@@ -39,8 +39,8 @@
     },
     {
       "path": "js/source-loader.js",
-      "size": 21394,
-      "sha256": "b6d82cb04a55a5942d6075c466d58a82ae9a48e00c4371ce6522551ada0efc7b"
+      "size": 21792,
+      "sha256": "34b4b372699baca0ed0c90b62af1e803aed891336ceb61e6c1390ac01682d164"
     },
     {
       "path": "styles.css",
@@ -135,6 +135,11 @@
       "sha256": "b17295eeb8e8344fa8e2bfdc663d20d83c4373d939d73cf6e8ef370ccc96c93a"
     },
     {
+      "path": "../plugins/formats/3mle/format-3mle.js",
+      "size": 11913,
+      "sha256": "941ab4f70d7baea6338aa471e5334b06fcd17d5042e26de673dee42470231d15"
+    },
+    {
       "path": "../plugins/formats/console-gm-normalizer.js",
       "size": 7746,
       "sha256": "734a8852dad9fb718fdc934de04f0a1966eb30ab1848a2e430e77852a4aeddab"
@@ -201,8 +206,8 @@
     },
     {
       "path": "../plugins/formats/mmi/format-mmi.js",
-      "size": 29786,
-      "sha256": "57d2f4154b4c15059fceecd1f4d3acbbbeb32c3a6e5af1145ba4c231b86634f8"
+      "size": 29366,
+      "sha256": "5e5c88f18881af7b42b4fbce240e73aa3dc5fb79886f95660dfc579f17348cb4"
     },
     {
       "path": "../plugins/formats/mnx/format-mnx.js",

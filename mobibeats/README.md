@@ -11,7 +11,7 @@ MML 또는 MIDI 연주 정보를 받아 4키·5키·6키 리듬 차트를 자동
 
 - 시작 화면 · 연주 정보 창의 `파일 열기`, 또는 화면에 끌어다 놓기로 곡 파일을 엽니다(`js/source-loader.js`, `window.MobiBeatsSource`).
   - MML 텍스트(.txt): 파일 안의 첫 `MML@ … ;`를 씁니다.
-  - 3MLE(.mml/.3mle) · MabiIcco(.mmi): Player와 같은 읽기 규칙입니다. MabiIcco의 tempo= 줄과 트랙 시작 위치를 MML 안으로 옮기고, 트랙 악기(program)를 모비바드 악기로 바꿉니다.
+  - 3MLE(.mml/.3mle) · MabiIcco(.mmi): Player와 같은 읽기 규칙입니다. MabiIcco의 tempo= 줄과 트랙 시작 위치를 MML 안으로 옮기고, 트랙 악기(program)를 모비바드 악기로 바꿉니다. 3MLE도 파일에 적힌 채널 악기를 씁니다.
   - 모비바드 프로젝트(.mmlproj.json): 저장된 MML 원문(sourceMml)이 있으면 그 MML과 채널 악기를 씁니다. 없으면 MIDI로 바꿔 아래 규칙을 따릅니다.
   - MIDI와 공용 형식(MusicXML · MuseScore · Guitar Pro · 보컬 편집기 · 콘솔 시퀀스 등, `music-format-core.js`): MIDI로 바꾼 뒤 Simple과 같은 채널 정리 엔진(`MabiMidi.arrangeMidiToMml`, 6채널 = 주 3 + 보조 3, 64분 격자)으로 MML과 채널 악기를 만듭니다. 파일에 드럼이 있으면 보조 채널 끝자리를 북(가죽) · 심벌즈(금속) 채널로 씁니다.
   - 6채널을 넘는 MML · MabiIcco · 3MLE 채널은 앞 6개만 쓰고, 뺀 수를 알립니다.
@@ -111,7 +111,7 @@ mobibeats/js/game.js
 plugins/common/mml-time.js  plugins/common/mml-parser.js  plugins/common/soundbank-stack.js
 plugins/common/midi-to-mml.js  plugins/common/mml-arranger.js  plugins/common/default-instrument-map.js
 plugins/common/supported-files-ui.js  plugins/common/site-navigation.js
-plugins/formats/music-format-core.js  plugins/formats/**  plugins/formats/mmi/format-mmi.js
+plugins/formats/music-format-core.js  plugins/formats/**  plugins/formats/mmi/format-mmi.js  plugins/formats/3mle/format-3mle.js
 plugins/formats/midi/midi-parser.js  plugins/formats/soundbank/soundbank.js
 assets/default_sf3.js
 ```
