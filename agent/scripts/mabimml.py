@@ -24,6 +24,8 @@ mabimml.py - 마비노기 MML 읽기 · 검사 · 편집 · 변환 도구
     text, report = mm.write_score(score)  # 다시 MML로
 """
 import argparse
+import base64
+import bz2
 import json
 import math
 import os
@@ -32,7 +34,7 @@ import struct
 import sys
 from fractions import Fraction
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 # ───────────────────────── 기본 상수 (docs/01-mml-spec.md) ─────────────────────────
 CELLS_PER_WHOLE = 192          # 온음표 = 192칸
@@ -222,13 +224,13 @@ def plan_cells(cells):
 
 
 def length_cells(n, dots=0):
-    """길이 숫자와 점 개수 → 칸(Fraction). 비표준 길이(l5 등)도 계산은 한다."""
-    base = Fraction(CELLS_PER_WHOLE, n)
-    total, add = base, base / 2
+    """길이 숫자와 점 개수 → 칸(Fraction). 비표준 길이(l5 등)는 옛 도구처럼 온음표 = 384틱(1칸 = 2틱)에서 버림한다."""
+    base = max(1, 2 * CELLS_PER_WHOLE // n)
+    total, add = base, base // 2
     for _ in range(dots):
         total += add
-        add /= 2
-    return total
+        add //= 2
+    return Fraction(total, 2)
 
 
 def is_standard_length(n, dots):
@@ -647,7 +649,7 @@ def parse_mmi(text, rule="mabinogi"):
         tname = prop("name", "Track %d" % (ti + 1))
         program = int(prop("program", "0") or 0)
         song_program = int(prop("songProgram", "-1") or -1)
-        score, iss = parse_block(tr.group(1), rule)
+        score, iss = parse_block(_clamp_tempos(tr.group(1)), rule)
         issues += iss
         for pi, notes in enumerate(score.channels):
             if not notes:
@@ -663,17 +665,136 @@ def parse_mmi(text, rule="mabinogi"):
     return Score(channels, sorted(tempos.items()), names, instruments), issues
 
 
+THREE_MLE_CHANNEL_RE = re.compile(r"^\s*\[Channel\s*(\d+)\]\s*$", re.M | re.I)
+
+
+def is_mmi_text(text):
+    return re.search(r"^\s*\[mml-score\]\s*$", text, re.M | re.I) is not None
+
+
+def is_3mle_text(text):
+    """확장자와 관계없이 내용이 3MLE인가(.mmi로 저장된 3MLE 파일도 있다)."""
+    return not re.match(r"\s*MML\s*@", text, re.I) and not is_mmi_text(text) and THREE_MLE_CHANNEL_RE.search(text) is not None
+
+
+def _clamp_tempos(code):
+    """T32~255 밖의 템포를 범위 안으로."""
+    return re.sub(r"[Tt](\d+)", lambda m: "T%d" % max(TEMPO_MIN, min(TEMPO_MAX, int(m.group(1)))), code)
+
+
+def _clean_3mle_code(body):
+    """3MLE 채널 섹션 → 성부(MML) 목록. 마디 주석과 게임에 없는 명령 · 연주 기호(d8*2의 *2)를 걷는다.
+
+    보통 하나지만, 한 채널에 "MML@멜로디,화음1,화음2;"를 통째로 붙여 넣은 파일이면 쉼표마다 하나씩이다."""
+    body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
+    lines = []
+    for line in body.splitlines():
+        line = re.sub(r"//.*$", "", line).strip()
+        if line and not line.startswith((";", "#")):
+            lines.append(line)
+    code = "".join(re.sub(r"\bEXx\S*", "", ln, flags=re.I) for ln in lines)   # 토큰 중간에서도 줄이 바뀌므로 먼저 잇는다
+    code = re.sub(r"MML\s*(?:@|EVENT)", "", code, flags=re.I)
+    code = re.sub(r"Y\s*\d+\s*,\s*-?\d+", "", code, flags=re.I)
+    code = re.sub(r"@\s*-?\d+", "", code)
+    code = re.sub(r"~\s*-?\d+(?:\s*,\s*-?\d+)*", "", code)
+    code = re.sub(r"\*\d*", "", code)
+    code = re.sub(r"[^cdefgabronltv<>+#\-&.0-9,]", "", code, flags=re.I)
+    code = re.sub(r"V(\d+)", lambda m: "V%d" % (int(m.group(1)) if int(m.group(1)) <= 15 else rnd(Fraction(min(127, int(m.group(1))) * 15, 127))), code, flags=re.I)
+    return [part for part in map(_fix_3mle_typos, code.split(",")) if part]
+
+
+def _fix_3mle_typos(code):
+    # 3MLE가 그냥 넘기는 오타(짝 없는 숫자 · +, 숫자 없는 L · O)와, 쉼표에 붙거나 이을 음이 없는 &를 버린다
+    tokens = re.findall(r"[a-g][+#\-]?\d*\.*|r\d*\.*|n\d+\.*|[lotv]\d+\.*|[<>&]", code, re.I)
+    out, prev, tie = [], "", False                # prev: 앞의 음/쉼표, tie: 아직 쓰지 않은 &
+    for tok in tokens:
+        kind = tok[0].lower()
+        if kind == "&":
+            tie = prev not in ("", "r")
+            tie_at = len(out)
+        elif kind in "abcdefgnr":
+            if tie and kind != "r":
+                out.insert(tie_at, "&")
+            out.append(tok)
+            prev, tie = kind, False
+        else:
+            out.append(tok)
+    return _clamp_tempos("".join(out))
+
+
+def _3mle_target(program, name):
+    if re.search(r"드럼|팀파|탐탐|큰북|작은북|drum(?!stick)|timpani", name, re.I) and not re.search(r"스틸|steel", name, re.I):
+        return "drum"
+    if re.search(r"심벌|cymbal", name, re.I):
+        return "cymbals"
+    return PERC_PROGRAMS.get(program) or PROGRAM_TO_INSTRUMENT[program]
+
+
+def read_3mle_channel_info(text):
+    """[3MLE EXTENSION]의 채널 정보 → {채널 번호(1부터): (악기 id 또는 None, 이름)}. 읽지 못하면 빈 dict.
+
+    d= 줄(base64)을 이으면 머리말 + bzip2. 풀면 [종류 1바이트][길이 4바이트 LE][내용]이 이어진다.
+    종류 2: 채널(0부터)과 12바이트째의 GM 프로그램, 종류 3: 채널과 이름."""
+    m = re.search(r"^\s*\[3MLE EXTENSION\]\s*$", text, re.M | re.I)
+    if not m:
+        return {}
+    programs, names = {}, {}
+    try:
+        raw = "".join(re.findall(r"^\s*d=([A-Za-z0-9+/=]+)\s*$", text[m.end():], re.M)).rstrip("=")
+        raw = base64.b64decode(raw + "=" * (-len(raw) % 4))
+        start = raw.find(b"BZh")
+        if start < 0:
+            return {}
+        data = bz2.BZ2Decompressor().decompress(raw[start:], 4 * 1024 * 1024)
+        pos = 0
+        while pos + 5 <= len(data):
+            kind, size = struct.unpack_from("<BI", data, pos)
+            rec = data[pos + 5:pos + 5 + size]
+            if len(rec) < size:
+                break
+            if kind == 2 and size >= 16:
+                program = struct.unpack_from("<I", rec, 12)[0]
+                programs[rec[0] + 1] = program if program < 128 else 0
+            elif kind == 3 and size >= 1:
+                name = rec[1:].split(b"\0")[0].decode(_3mle_encoding(text), "replace").strip()
+                names[rec[0] + 1] = "" if re.match(r"track\s*\d*$", name, re.I) else name
+            pos += 5 + size
+    except (ValueError, OSError, EOFError, struct.error):
+        return {}
+    chosen = any(programs.values())            # 모두 0번이면 악기를 고르지 않은 파일이다
+    return {ch: (_3mle_target(programs.get(ch, 0), names.get(ch, "")) if chosen else None, names.get(ch, ""))
+            for ch in set(programs) | set(names)}
+
+
+def _3mle_encoding(text):
+    m = re.search(r"^\s*Encoding\s*=\s*(\S+)", text, re.M | re.I)
+    enc = m.group(1).lower() if m else ""
+    return "cp932" if re.search(r"shift|sjis|932", enc) else "utf-8" if re.search(r"utf-?8", enc) else "cp949"
+
+
 def parse_3mle(text, rule="mabinogi"):
-    """3MLE(.mml, INI 형식): [Channel1] [Channel2] ... 섹션마다 한 채널."""
-    sections = re.split(r"^\s*\[Channel(\d+)\]\s*$", text, flags=re.M | re.I)
+    """3MLE(.mml, INI 형식): [Channel1] [Channel2] ... 섹션마다 한 채널. 음이 없는 채널은 뺀다(템포는 남긴다)."""
+    sections = THREE_MLE_CHANNEL_RE.split(text)
+    info = read_3mle_channel_info(text)
     parts = []
     for k in range(1, len(sections), 2):
-        body = sections[k + 1]
-        body = re.split(r"^\s*\[", body, maxsplit=1, flags=re.M)[0]
-        lines = [ln.strip() for ln in body.splitlines() if ln.strip() and not ln.strip().startswith(("//", ";", "#"))]
-        parts.append((int(sections[k]), "".join(lines).replace("MML@", "").rstrip(";")))
-    parts.sort()
-    return parse_block("MML@" + ",".join(p for _, p in parts) + ";", rule)
+        body = re.split(r"^\s*\[", sections[k + 1], maxsplit=1, flags=re.M)[0]
+        parts += [(int(sections[k]), code) for code in _clean_3mle_code(body)]
+    skipped = []
+    for i, (number, code) in enumerate(parts):    # 채널 하나를 못 읽는다고 파일 전체를 버리지 않는다
+        try:
+            _ChannelParser(code, i, rule, []).parse()
+        except MmlError as e:
+            skipped.append(("skipped-channel", number, str(e)))
+            print("[경고] 3MLE [Channel%d]을 읽지 못해 뺐습니다: %s" % (number, str(e).split(": ", 1)[-1]), file=sys.stderr)
+            parts[i] = (number, "")
+    score, issues = parse_block("MML@" + ",".join(p for _, p in parts) + ";", rule)
+    keep = [i for i, notes in enumerate(score.channels) if notes]
+    if not keep:
+        raise MmlError("3MLE 파일에서 음이 있는 채널을 찾지 못했습니다")
+    found = [info.get(parts[i][0], (None, "")) for i in keep]
+    return Score([score.channels[i] for i in keep], score.tempos, [name for _, name in found],
+                 [target for target, _ in found], [score.lengths[i] for i in keep]), issues + skipped
 
 
 def decode_project(data):
@@ -1727,6 +1848,13 @@ def score_from_json(data):
 
 
 # ───────────────────────── 파일 읽기 ─────────────────────────
+def _decode_text(data):
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode(_3mle_encoding(data.decode("latin-1")), "replace")
+
+
 def load(path, rule="mabinogi"):
     """파일 → Score 목록(악보 한 장마다). MML 텍스트 · 3MLE · MMI · 에디터 프로젝트 · 노트 JSON · MIDI."""
     with open(path, "rb") as f:
@@ -1734,16 +1862,16 @@ def load(path, rule="mabinogi"):
     low = path.lower()
     if data[:4] == b"MThd" or low.endswith((".mid", ".midi", ".kar")) or (data[:4] == b"RIFF" and b"MThd" in data[:64]):
         return [from_midi(data)[0]]
-    text = data.decode("utf-8-sig", "replace")
+    text = _decode_text(data)
     if low.endswith(".json"):
         obj = json.loads(text)
         if obj.get("format") == "mabimml-notes/1":
             return [score_from_json(obj)]
         return [project_to_score(obj)]
-    if re.search(r"\[mml-score\]", text, re.I) or low.endswith(".mmi"):
-        return [parse_mmi(text, rule)[0]]
-    if re.search(r"^\s*\[Channel\d+\]", text, re.M | re.I):
+    if is_3mle_text(text):
         return [parse_3mle(text, rule)[0]]
+    if is_mmi_text(text) or low.endswith(".mmi"):
+        return [parse_mmi(text, rule)[0]]
     return [s for s, _ in parse_mml(text, rule)]
 
 
@@ -1814,8 +1942,8 @@ def _time_sig(a):
 
 def cmd_check(a):
     with open(a.input, "rb") as f:
-        text = f.read().decode("utf-8-sig", "replace")
-    if re.search(r"\[mml-score\]|^\s*\[Channel\d+\]", text, re.I | re.M):
+        text = _decode_text(f.read())
+    if is_mmi_text(text) or is_3mle_text(text):
         text, _ = write_score(load(a.input)[0])
         print("# MMI/3MLE 파일을 MML로 바꿔서 점검합니다")
     res = check_text(text, a.instruments.split(",") if a.instruments else None, a.max_chars, _time_sig(a))
@@ -2007,6 +2135,9 @@ def cmd_selftest(a):
     t("이음 도중 V 무시", s.channels[0][1].vol == 10 and s.channels[0][2].vol == 5)
     s, _ = parse_block("MML@l12ccc4;")
     t("셋잇단 길이", s.channels[0][1].start == 16 and s.channels[0][2].start == 32)
+    s, _ = parse_3mle("[Settings]\n[Channel1]\n/*M 0  */  t300v100c4*2d\n/*M 1  */  8 // 끝\n[Channel2]\nr1\n[Channel3]\nl12e&r+4\n[Channel4]\no9>c\n[Channel5]\nMML@g,a;\n")
+    t("3MLE 주석 · 연주 기호 · 템포", len(s.channels) == 4 and s.tempos[0][1] == 255 and [n.dur for n in s.channels[0]] == [48, 24]
+      and s.channels[0][0].vol == 12 and s.channels[1][0].dur == 16)
     t("길이 조합(5/8음표)", plan_cells(120) == ["2", "8"])
     t("쓸 수 없는 길이", plan_cells(5) is None and plan_cells(7) is not None)
     src = "MML@T90V12O5e4&g4&b2r4O4a4,O3L8cdefgab>c<c;"
