@@ -1,8 +1,8 @@
 {
  "name": "Wave2MIDI",
- "full_name": "Wave2MIDI v2.1.2",
+ "full_name": "Wave2MIDI v2.1.3",
  "architecture": "w2m_v2",
- "version": "2.1.2",
+ "version": "2.1.3",
  "step": 4000,
  "training": {
   "pretrain_steps": 100000,

@@ -8,6 +8,7 @@ export const DEFAULT_TEMPO = {
   min_segment_beats: 16, align_bars: true, integer_bpm: true, follow_beats: true,
   integer_block_beats: 8, integer_tolerance: 0.015,
   quantize: true, quantize_max_ms: 40, quantize_min_fit: 0.7,   // v2.1.2, see quantizeNotes
+  grid_lines: true, grid_min_seconds: 6.0, grid_min_fit: 0.55, grid_margin: 0.08,   // v2.1.3, see gridLinesMap
 };
 const KICK = [35, 36], SNARE = [37, 38, 39, 40], HATS = [42, 44, 46];
 
@@ -381,14 +382,17 @@ export function fixedTempo(bpm = 120.0, reason = null) {
 // 박 시각(bt, 곡에서 잡은 실제 박)을 정수 BPM 구간들로 근사한다. 정수 템포 하나로는 121.3처럼 소수점이 있는 템포를
 // 표현하지 못해 곡이 진행될수록 재생 시각이 밀리므로, L박 단위로 바로 아래/위 정수 템포를 골라 누적 오차를 tol(초) 안으로 묶는다.
 // 현재 템포로 오차가 tol 안이면 그대로 둔다(템포 변경이 늘어나지 않게). 반환: { bt: 정수 템포로 만든 박 시각, segs: [{ka, bpm}] }
-function integerTempoPath(bt, lo, hi, L, tol) {
+// cuts: 템포가 바뀌는 박 번호(v2.1.3 격자 방식). 묶음이 두 템포에 걸쳐 섞이지 않게 여기서 끊는다.
+function integerTempoPath(bt, lo, hi, L, tol, cuts = []) {
   const N = bt.length;
   if (N < 2) return null;
   L = Math.max(2, L | 0);
   const M = new Float64Array(N); M[0] = bt[0];
   const segs = []; let cur = null;
-  for (let s = 0; s < N - 1; s += L) {
-    const e = Math.min(s + L, N - 1), n = e - s, span = bt[e] - bt[s];
+  for (let s = 0, e; s < N - 1; s = e) {
+    e = Math.min(s + L, N - 1);
+    for (const k of cuts) if (k > s && k < e) e = k;
+    const n = e - s, span = bt[e] - bt[s];
     if (!(span > 0)) return null;
     const bhat = 60.0 * n / span;
     const cl = v => Math.min(Math.max(v, Math.ceil(lo)), Math.floor(hi));
@@ -458,6 +462,14 @@ function fromPath(winBpm, ctx, allowDouble) {
   for (let i = 1; i < segs.length; i++) segs[i] = [segs[i - 1][1] + 1, segs[i][1]];
   if (segs.length > 1) segs = refineBounds(segs, beatT, ks, bw);
   fits = segs.map(([a, b]) => fit(sl(beatT, a, b), sl(ks, a, b), sl(bw, a, b)));
+  return buildMap(beatF, beatT, segs, fits, ctx);
+}
+
+function buildMap(beatF, beatT, segs, fits, ctx) {
+  const { notes, env, low, c, hi } = ctx;
+  segs = segs.slice();
+  const ks = range(0, beatT.length);
+  const ev = beatF.map(f => env[f]), evMax = amax(ev), bw = ev.map(v => 0.05 + v / (evMax + 1e-9));
   const [nb, phase] = metre(beatF, low, env, notes);
   const [a0, P0] = fits[0];
   const tFirst = amin(notes.map(nt => nt[2]));
@@ -492,7 +504,7 @@ function fromPath(winBpm, ctx, allowDouble) {
   let segStarts = segs.map(([ka], i) => ({ ka, bpm: 60.0 / fits[i][1] }));
   // 정수 BPM만 쓸 수 있으므로(MML/에디터), 박 위치를 정수 템포로 다시 만든다(integerTempoPath).
   if (c.integer_bpm) {
-    const r = integerTempoPath(bt, ctx.lo, hi, Math.trunc(c.integer_block_beats), Number(c.integer_tolerance));
+    const r = integerTempoPath(bt, ctx.lo, hi, Math.trunc(c.integer_block_beats), Number(c.integer_tolerance), ctx.cutSegments ? segs.map(([ka]) => ka) : []);
     if (r) { bt = r.bt; segStarts = r.segs; }
   }
   const outSegs = segStarts.map(({ ka, bpm }) => ({ beat: ka - k0, bpm }));
@@ -565,6 +577,19 @@ export function estimateTempo(notes, seconds, cfg = {}) {
       if (tm && tm.grid_fit > best.grid_fit + 0.1) best = tm;
     }
   }
+  // v2.1.3, see tempo.py. MobiBard: both maps are judged on their real beats. tm.grid_fit is measured from the pickup bar, whose
+  // length is rounded to 1/16 beat (up to 1/32 beat off), which would turn down maps that do fit.
+  const beatFit = tm => gridFit(notes, tm, undefined, undefined, -absPos(tm.offset_seconds, tm));
+  const bestFit = best.grid_fit < 0.85 ? beatFit(best) : 1.0;
+  if (bestFit < 0.85 && c.changes && (c.grid_lines ?? true)) {
+    const tm = gridLinesMap(ctx, Number(c.grid_min_seconds ?? 6.0));
+    const fit = tm ? beatFit(tm) : 0.0;
+    if (tm && fit >= Number(c.grid_min_fit ?? 0.55) && fit > bestFit + Number(c.grid_margin ?? 0.08) &&
+        octaveShare(best, tm, roundHalfEven(amin(notes.map(nt => nt[2])) * 100) / 100, roundHalfEven(amax(notes.map(nt => nt[2])) * 100) / 100) < 0.85) {
+      tm.method = 'grid_lines';
+      best = tm;
+    }
+  }
   return best;
 }
 
@@ -576,4 +601,221 @@ export function tempoMap(notes, seconds, cfg = {}) {
   if (!Number.isFinite(bpm)) bpm = 120.0;
   const clipped = Math.min(Math.max(bpm, c.min), c.max);
   return fixedTempo(clipped, clipped === bpm ? null : `${bpm} BPM is outside ${c.min}..${c.max}`);
+}
+
+// ---------- v2.1.3: tempo from the note grid (same names as Python) ----------
+const GRID_HOP = 2.0, GRID_HALF = 4.0, GRID_STEP = 0.002, GRID_BINS = 40;
+
+function octaveShare(tmA, tmB, t0, t1) {
+  const bpmAt = (tm, t) => { let b = tm.segments[0].bpm; for (const sg of tm.segments.slice(1)) if (sg.time <= t) b = sg.bpm; return b; };
+  let same = 0, n = 0;
+  for (let t = t0; t <= t1; t += 1.0) {
+    const r = Math.log2(bpmAt(tmA, t) / bpmAt(tmB, t));
+    if (Math.min(Math.abs(r), Math.abs(r - 1.0), Math.abs(r + 1.0)) < 0.03) same++;
+    n++;
+  }
+  return same / Math.max(n, 1);
+}
+
+function onGrid(t, t0, s16, tol = 0.035, rel = 0.15) {
+  const q = (t - t0) / s16, off = Math.abs(q - roundHalfEven(q));
+  return off * s16 <= tol && off <= rel;
+}
+
+function gridScores(onsets, seconds, lo, hi, prefer) {
+  const K = Math.floor(Math.log(hi / lo) / Math.log1p(GRID_STEP)) + 1, nb = GRID_BINS;
+  const bpms = Float64Array.from({ length: K }, (_, k) => lo * (1.0 + GRID_STEP) ** k);
+  const s16 = bpms.map(b => 15.0 / b);
+  const kh = Array.from(s16, s => Math.max(1, Math.min(Math.floor(0.15 * nb + 1e-9), Math.floor(0.035 / s * nb + 1e-9))));
+  const nblk = Math.max(1, Math.ceil(seconds / GRID_HOP));
+  const prior = bpms.map(b => -0.5 * (Math.log2(b / prefer) / PRIOR_SIGMA) ** 2);
+  const E = [], H = new Float64Array(nb);
+  for (let i = 0; i < nblk; i++) {
+    const row = new Float64Array(K), ctr = (i + 0.5) * GRID_HOP;
+    E.push(row);
+    const a = searchsorted(onsets, ctr - GRID_HALF), b = searchsorted(onsets, ctr + GRID_HALF);
+    const core = searchsorted(onsets, (i + 1) * GRID_HOP) - searchsorted(onsets, i * GRID_HOP);
+    if (b - a < 6 || core === 0) continue;
+    let rowMax = 0;
+    for (let k = 0; k < K; k++) {
+      H.fill(0);
+      for (let j = a; j < b; j++) {
+        let ph = (onsets[j] - ctr) / s16[k];
+        ph -= Math.floor(ph);
+        H[Math.min(Math.trunc(ph * nb), nb - 1)] += 1;
+      }
+      const h = kh[k];
+      let win = 0, top = 0;
+      for (let d = -h; d <= h; d++) win += H[pmod(d, nb)];
+      top = win;
+      for (let x = 1; x < nb; x++) { win += H[pmod(x + h, nb)] - H[pmod(x - h - 1, nb)]; if (win > top) top = win; }
+      const chance = (2 * h + 1) / nb;
+      row[k] = Math.max((top / (b - a) - chance) / (1 - chance), 0.0) * core;
+      if (row[k] > rowMax) rowMax = row[k];
+    }
+    for (let k = 0; k < K; k++) row[k] += 0.02 * rowMax * prior[k];
+  }
+  return [E, bpms];
+}
+
+function gridViterbi(E, penalty = 10.0, near = 3, drift = 0.3) {
+  const nblk = E.length, K = E[0].length;
+  let acc = Float64Array.from(E[0]);
+  const back = [null];
+  for (let i = 1; i < nblk; i++) {
+    const best = Float64Array.from(acc), arg = Int32Array.from({ length: K }, (_, k) => k);
+    for (let d = 1; d <= near; d++) for (const sh of [-d, d])
+      for (let k = 0; k < K; k++) {
+        const src = k + sh;
+        if (src < 0 || src >= K) continue;
+        const v = acc[src] - drift * d;
+        if (v > best[k]) { best[k] = v; arg[k] = src; }
+      }
+    const j = argmax(acc), jump = acc[j] - penalty;
+    for (let k = 0; k < K; k++) if (jump > best[k]) { best[k] = jump; arg[k] = j; }
+    back.push(arg);
+    for (let k = 0; k < K; k++) best[k] += E[i][k];
+    acc = best;
+  }
+  const path = new Int32Array(nblk);
+  path[nblk - 1] = argmax(acc);
+  for (let i = nblk - 1; i > 0; i--) path[i - 1] = back[i][path[i]];
+  return path;
+}
+
+function gridRuns(bp, minLen) {
+  const r = [];
+  bp.forEach((x, i) => {
+    const g = r[r.length - 1];
+    if (g && Math.abs(Math.log(x / g[2])) <= 0.012) g[1] = (i + 1) * GRID_HOP;
+    else r.push([i * GRID_HOP, (i + 1) * GRID_HOP, x]);
+  });
+  let changed = true;
+  while (changed && r.length > 1) {
+    changed = false;
+    for (let i = 0; i < r.length; i++) {
+      const g = r[i];
+      if (g[1] - g[0] < minLen) {
+        const d = j => (j >= 0 && j < r.length ? Math.abs(Math.log2(r[j][2] / g[2])) : 99.0);
+        const j = d(i - 1) <= d(i + 1) ? i - 1 : i + 1, a = Math.min(i, j), b = Math.max(i, j);
+        const keep = r[j][1] - r[j][0] >= g[1] - g[0] ? r[j][2] : g[2];
+        r.splice(a, b - a + 1, [r[a][0], r[b][1], keep]);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return r;
+}
+
+function gridLine(onsets, t0, t1, bpm) {                            // -> [bpm, time of a grid line, share on the grid]
+  const a = searchsorted(onsets, t0), b = searchsorted(onsets, t1), m = b - a;
+  if (m < 4) return [bpm, t0, 0.0];
+  let best = [-1.0, bpm, t0];
+  for (let mm = -12; mm <= 12; mm++) {
+    const bb = bpm * (1.0 + 0.001 * mm), s = 15.0 / bb, nj = Math.ceil(s / 0.004);
+    for (let j = 0; j < nj; j++) {
+      const ph = t0 + j * 0.004;
+      let cnt = 0;
+      for (let i = a; i < b; i++) if (onGrid(onsets[i], ph, s)) cnt++;
+      const f = cnt / m;
+      if (f > best[0] + 1e-12) best = [f, bb, ph];
+    }
+  }
+  const [f, bb, ph] = best, s = 15.0 / bb;
+  let sum = 0, cnt = 0;
+  for (let i = a; i < b; i++) if (onGrid(onsets[i], ph, s)) { const q = (onsets[i] - ph) / s; sum += (q - roundHalfEven(q)) * s; cnt++; }
+  return [bb, ph + sum / cnt, f];
+}
+
+function gridLinesMap(ctx, minLen = 6.0) {
+  const { notes, n, c, lo, hi, starts } = ctx;
+  const onsets = Float64Array.from(new Set(notes.map(nt => roundHalfEven(nt[2] * 100)))).sort().map(v => v / 100);
+  const seconds = n / TFPS, prefer = Number(c.prefer);
+  const count = (arr, t0, t1) => searchsorted(arr, t1) - searchsorted(arr, t0);
+  const [E, bpms] = gridScores(onsets, seconds, lo, hi, prefer);
+  const runs = gridRuns(Array.from(gridViterbi(E), k => bpms[k]), minLen);
+  const lines = [];
+  for (const [t0, t1, x] of runs) {
+    const [b, ph, f] = gridLine(onsets, t0, t1, x), L = lines[lines.length - 1];
+    if (L && Math.abs(Math.log(b / L[2])) < 0.01) {
+      const [b2, ph2, f2] = gridLine(onsets, L[0], t1, L[2]);
+      const n1 = count(onsets, L[0], t0), n2 = count(onsets, t0, t1);
+      if (f2 * (n1 + n2) >= 0.97 * (L[4] * n1 + f * n2)) { lines[lines.length - 1] = [L[0], t1, b2, ph2, f2]; continue; }
+    }
+    lines.push([t0, t1, b, ph, f]);
+  }
+  const opts = [], unary = [];
+  for (const [t0, t1, b] of lines) {
+    const perBeat = count(starts, t0, t1) / Math.max((t1 - t0) * b / 60.0, 1e-9);
+    const o = [0.5, 1.0, 2.0].filter(x => lo <= b * x && b * x <= hi);
+    opts.push(o.map(x => b * x));
+    unary.push(o.map(x => octaveScore(b * x, perBeat / x, prefer) * (t1 - t0) / 8.0));
+  }
+  let acc = unary[0].slice();
+  const back = [];
+  for (let i = 1; i < lines.length; i++) {
+    const row = [], bk = [];
+    opts[i].forEach((bj, j) => {
+      const cand = opts[i - 1].map((bp, k) => acc[k] - Math.abs(Math.log2(bj / bp))), k = argmax(cand);
+      row.push(cand[k] + unary[i][j]);
+      bk.push(k);
+    });
+    acc = row;
+    back.push(bk);
+  }
+  let j = argmax(acc);
+  for (let i = lines.length - 1; i >= 0; i--) { lines[i][2] = opts[i][j]; if (i) j = back[i - 1][j]; }
+  for (let i = 0; i < lines.length - 1; i++) {
+    const A = lines[i], B = lines[i + 1];
+    const a = searchsorted(onsets, A[1] - GRID_HOP * 1.5), b = searchsorted(onsets, A[1] + GRID_HOP * 1.5);
+    if (b - a < 2) continue;
+    let gain = 0, top = 0, jj = 0;
+    for (let k = a; k < b; k++) {
+      gain += (onGrid(onsets[k], A[3], 15.0 / A[2]) ? 1 : 0) - (onGrid(onsets[k], B[3], 15.0 / B[2]) ? 1 : 0);
+      if (gain > top) { top = gain; jj = k - a + 1; }
+    }
+    const cut = jj < b - a ? onsets[a + jj] - 0.02 : onsets[b - 1] + 0.02;
+    A[1] = B[0] = Math.min(Math.max(cut, A[0] + 1.0), B[1] - 1.0);
+  }
+  const beatT = [], segs = [], fits = [], env = ctx.env;
+  lines.forEach(([t0, t1, b, ph], i) => {
+    const P = 60.0 / b, last = i === lines.length - 1, end = last ? seconds + P : t1 + 2.0 * P;
+    let ka, start;
+    if (!beatT.length) {
+      const first = Math.min(t0, onsets[0]) - P, score = [];
+      for (let m = 0; m < 4; m++) {
+        const k0 = Math.ceil((first - ph - m * P / 4.0) / P), cnt = Math.trunc((t1 - first) / P) + 1;
+        let sum = 0;
+        for (let k = k0; k < k0 + cnt; k++) {
+          const bt = ph + m * P / 4.0 + P * k;
+          if (bt >= 0 && bt < Math.min(t1, seconds)) sum += env[Math.min(roundHalfEven(bt * TFPS), n - 1)];
+        }
+        score.push(sum);
+      }
+      start = ph + argmax(score) * P / 4.0;
+      start += Math.ceil((first - start) / P) * P;
+      ka = 0;
+    } else {
+      const s16 = P / 4.0, prev = segs[segs.length - 1], Pold = fits[fits.length - 1][1];
+      let best = null;
+      for (let k = prev[0] + 1; k < beatT.length; k++) {
+        const tk = beatT[k];
+        if (Math.abs(tk - t0) > 2.0 * Pold + 1e-9) continue;
+        const tb = ph + roundHalfEven((tk - ph) / s16) * s16, cost = Math.abs(tb - tk) + 0.02 * Math.abs(tk - t0);
+        if (best === null || cost < best[0] - 1e-12) best = [cost, k, tb];
+      }
+      if (best === null)
+        best = [0.0, beatT.length, Math.max(ph + Math.ceil((beatT[beatT.length - 1] + 0.5 * P - ph) / s16) * s16, t0)];
+      ka = best[1]; start = best[2];
+      beatT.length = ka;
+      prev[1] = ka - 1;
+    }
+    for (let k = 0; start + k * P < end; k++) beatT.push(start + k * P);
+    segs.push([ka, beatT.length - 1]);
+    fits.push([start - ka * P, P]);
+  });
+  if (beatT.length < 8) return null;
+  const beatF = beatT.map(t => Math.min(Math.max(roundHalfEven(t * TFPS), 0), n - 1));
+  return buildMap(beatF, beatT, segs, fits, { ...ctx, cutSegments: true, c: { ...c, follow_beats: false } });
 }
