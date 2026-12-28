@@ -4,7 +4,7 @@
   "version": "6.4.0",
   "type": "repository-integrated-static-webpage",
   "deployment_root": "repository-root",
-  "updated_utc": "2026-12-22T12:59:10Z",
+  "updated_utc": "2026-12-28T12:27:33Z",
   "entry": "index.html",
   "files": [
     {
@@ -56,8 +56,8 @@
     },
     {
       "path": "../assets/default_sf3.js",
-      "size": 2701101,
-      "sha256": "5aa911f9e51d7dc18b5c77dcadcda5f070fded1fad191e2ff91a6b1f6f688036"
+      "size": 2701099,
+      "sha256": "520e5e898e21e26f3794e1e930c1238f532b673235df091f0508a362c0da2972"
     },
     {
       "path": "../assets/favicon.ico",
@@ -206,8 +206,8 @@
     },
     {
       "path": "../plugins/formats/mmi/format-mmi.js",
-      "size": 29366,
-      "sha256": "5e5c88f18881af7b42b4fbce240e73aa3dc5fb79886f95660dfc579f17348cb4"
+      "size": 29982,
+      "sha256": "1458b20b6c7230005d161193fe57d35e6dfdace3384c9fe9ab8f0ac0608f0fc1"
     },
     {
       "path": "../plugins/formats/mnx/format-mnx.js",

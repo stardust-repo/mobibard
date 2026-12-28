@@ -4,13 +4,13 @@
   // Source: MobiBard_Instruments_v3.0.sf3 v3.0 (2,008,616 bytes, converted from MobiBard_Instruments_v3.0.dls; MobiBard-Compatible marker in INFO/ICMT)
   // Internal name: MobiBard Instruments
   // Generator: MobiBard Instrument Builder
-  // Author: startdust-io
-  // License: MIT (Copyright (c) 2026 startdust-io) - see assets/MobiBard_Instruments_LICENSE.txt
-  // SHA-256: 4eb9df075665aa68945bb526401babeab4957b4bea333697737655dc64753752
+  // Author: stardust-io
+  // License: MIT (Copyright (c) 2026 stardust-io) - see assets/MobiBard_Instruments_LICENSE.txt
+  // SHA-256: 0545ae5e106b6a7b0544e270a5015af3a2b54e70d738fa0275344088db3037c1
   window.MOBIBARD_DEFAULT_SF3_NAME = "MobiBard_Instruments.sf3";
   window.MOBIBARD_DEFAULT_SF3_BASE64 = `
 UklGRiCmHgBzZmJrTElTVFoBAABJTkZPaWZpbAQAAAADAAEAaXNuZwoAAABFLW11IDEwSzIASU5BTRoAAABNb2JpQmFyZCBJbnN0cnVtZW50cyB2My4wAElF
-TkcOAAAAc3RhcnRkdXN0LWlvAABJQ09QLgAAAENvcHlyaWdodCAoYykgMjAyNiBzdGFydGR1c3QtaW8uIE1JVCBMaWNlbnNlLgBJQ01UmAAAAE1vYmlCYXJk
+TkcOAAAAc3RhcmR1c3QtaW8AAABJQ09QLgAAAENvcHlyaWdodCAoYykgMjAyNiBzdGFyZHVzdC1pby4gTUlUIExpY2Vuc2UuAABJQ01UmAAAAE1vYmlCYXJk
 LUNvbXBhdGlibGU6IDENCk1vYmlCYXJkLVZlcnNpb246IHYzLjANCk9yaWdpbmFsIHN5bnRoZXNpemVkIGluc3RydW1lbnQgYXVkaW8gKG5vIHJlY29yZGlu
 Z3MsIGdhbWUgYXVkaW8gb3IgdGhpcmQtcGFydHkgc2FtcGxlcykuIE1JVCBMaWNlbnNlLgAASVNGVCIAAABNb2JpQmFyZCBJbnN0cnVtZW50IEJ1aWxkZXIg
 djMuMAAATElTVFRpHgBzZHRhc21wbEdpHgBPZ2dTAAIAAAAAAAAAADSd9RkAAAAASwlOeAEeAXZvcmJpcwAAAAABRKwAAAAAAADgIgIAAAAAALgBT2dnUwAA

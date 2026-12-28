@@ -21,7 +21,7 @@ plugins/ai/wave2midi/
   model/wave2mid_v2_1_w16.onnx  모델 v2.1 (40 MB): 가중치 16비트 저장 / 32비트 연산. GPU(WebGPU)와 CPU(WebAssembly) 모두 이 파일 하나로 실행
   model/meta.json         학습 export 메타데이터 (모델 v2.1, 전처리, 임계값, decode, 19개 악기 클래스, velocity 설정)
   model/manifest.json     모델 이름·버전·제작자·라이선스, 파일명·크기·sha256(models.w16), fallback
-  model/LICENSE           모델 라이선스 (CC BY-NC 4.0, startdust-io)
+  model/LICENSE           모델 라이선스 (CC BY-NC 4.0, stardust-io)
   (ONNX Runtime 사본은 공용 모듈 `plugins/vendor/onnxruntime-web/`에 있습니다. 모든 환경이 `1.31.1`을 씁니다. 폰(CPU 전용)은 1.31.1의 CPU 전용 빌드입니다. 없으면 jsDelivr의 같은 버전을 사용합니다)
 ```
 
@@ -29,13 +29,14 @@ plugins/ai/wave2midi/
 
 ## 라이선스
 
-Wave2MIDI 모델(`model/wave2mid_v2_1_w16.onnx`, `model/meta.json`)은 **startdust-io**가 제작했으며 **CC BY-NC 4.0 (CC-BY-NC-4.0)**으로 배포합니다. 학습 데이터에 비상업 라이선스(CC-BY-NC-4.0) 자료가 포함되어 있어 **비상업적 이용만** 허용되며, 안내문은 `model/LICENSE`에 있습니다.
+Wave2MIDI 모델(`model/wave2mid_v2_1_w16.onnx`, `model/meta.json`)은 **stardust-io**가 제작했으며 **CC BY-NC 4.0 (CC-BY-NC-4.0)**으로 배포합니다. 학습 데이터에 비상업 라이선스(CC-BY-NC-4.0) 자료가 포함되어 있어 **비상업적 이용만** 허용되며, 안내문은 `model/LICENSE`에 있습니다.
 모델을 다른 곳에 복사하거나 재배포할 때는 `model/LICENSE`를 함께 포함하고, 저작자 표시와 비상업 조건을 지켜야 합니다.
 
 - `meta.json`: `author`, `license.spdx`, `license.copyright`, `license.file`
+- `wave2mid_v2_1_w16.onnx` 안의 metadata: `name`, `version`(모델 자체 버전 2.1.0), `author`, `copyright`, `license`, `license_url`, `usage`. 설명(`doc_string`)에도 같은 내용이 한 줄로 있습니다.
 - `manifest.json`: `name`, `version`, `author`, `license`, `licenseFile`
 - API: `MobibardWave2Midi.getModelInfo()`는 `{ name, version, author, license, licenseUrl }`를 돌려줍니다(모델은 내려받지 않음). `transcribe()` 결과의 `result.model`에도 `author`, `license`가 들어 있습니다.
-- Editor는 오디오 AI 변환 중 진행 패널에 `Wave2MIDI v2.1 · startdust-io · CC BY-NC 4.0`를 표시하고 `model/LICENSE`로 연결합니다.
+- Editor는 오디오 AI 변환 중 진행 패널에 `Wave2MIDI v2.1 · stardust-io · CC BY-NC 4.0`를 표시하고 `model/LICENSE`로 연결합니다.
 
 ## 사용법
 
@@ -100,7 +101,8 @@ const midiFile = MobibardWave2Midi.toMidiFile(result, file.name); // File("곡.m
 ## 모델 교체
 
 1. `model/`에 새 onnx와 `meta.json`을 넣습니다.
-2. `manifest.json`의 `models.w16`의 `file`, `bytes`, `sha256`을 갱신합니다. `fallback`은 `w16`을 가리킵니다.
+2. onnx의 metadata에 버전·제작자·라이선스를 넣고(위 라이선스 항목과 같은 키), `model/LICENSE`의 파일 이름을 맞춥니다.
+3. `manifest.json`의 `models.w16`의 `file`, `bytes`, `sha256`을 갱신합니다. `fallback`은 `w16`을 가리킵니다.
 
 ```bash
 stat -c %s model/wave2mid_v2_1_w16.onnx

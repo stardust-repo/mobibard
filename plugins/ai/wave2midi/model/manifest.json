@@ -2,15 +2,15 @@
   "id": "mobibard_m2m",
   "name": "Wave2MIDI",
   "version": "2.1.2",
-  "author": "startdust-io",
+  "author": "stardust-io",
   "license": "CC-BY-NC-4.0",
   "licenseFile": "LICENSE",
   "meta": "meta.json",
   "models": {
     "w16": {
       "file": "wave2mid_v2_1_w16.onnx",
-      "bytes": 39563884,
-      "sha256": "59afb106add34d2319d379fadea56a27d48df671edc803f78db87be61dabceac",
+      "bytes": 39564282,
+      "sha256": "cc7f216c8ccd47c8531e9943e8882570ab8924b503d77f385badac13b8204944",
       "compute": "fp32 (weights stored as fp16)",
       "devices": "WebGPU and CPU (WebAssembly)"
     }

@@ -1,20 +1,20 @@
 Wave2MIDI model - License
 
-Copyright (c) 2026 startdust-io
+Copyright (c) 2026 stardust-io
 
 License: Creative Commons Attribution-NonCommercial 4.0 International
          (CC BY-NC 4.0, SPDX: CC-BY-NC-4.0)
 Full text: https://creativecommons.org/licenses/by-nc/4.0/legalcode
 
 This license applies to the Wave2MIDI model files in this folder
-(wave2mid_v2_fp16.onnx, wave2mid_v2_int8_cpu.onnx, meta.json, manifest.json).
+(wave2mid_v2_1_w16.onnx, wave2mid_v2_w16.onnx, meta.json, manifest.json).
 
 You are free to:
   - Share: copy and redistribute the material in any medium or format.
   - Adapt: remix, transform, and build upon the material.
 
 Under the following terms:
-  - Attribution: give appropriate credit (startdust-io, Wave2MIDI), provide
+  - Attribution: give appropriate credit (stardust-io, Wave2MIDI), provide
     a link to the license, and indicate if changes were made.
   - NonCommercial: you may not use the material for commercial purposes.
 

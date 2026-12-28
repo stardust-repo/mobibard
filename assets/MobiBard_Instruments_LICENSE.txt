@@ -1,7 +1,7 @@
 MobiBard Instruments v3.0 - License
 ====================================
 
-제작: startdust-io
+제작: stardust-io
 라이선스: MIT License
 
 적용 대상:
@@ -22,7 +22,7 @@ MobiBard Instruments v3.0 - License
 
 MIT License
 
-Copyright (c) 2026 startdust-io
+Copyright (c) 2026 stardust-io
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
