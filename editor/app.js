@@ -426,8 +426,6 @@
     midiImportSummary: document.querySelector("#midiImportSummary"),
     midiImportLimitChannelsPerInstrument: document.querySelector("#midiImportLimitChannelsPerInstrument"),
     midiImportAudioControls: document.querySelector("#midiImportAudioControls"),
-    w2mStateBias: document.querySelector("#w2mStateBias"),
-    w2mStateGroup: document.querySelector("#w2mStateGroup"),
     w2mPeakGroup: document.querySelector("#w2mPeakGroup"),
     w2mPeakOnset: document.querySelector("#w2mPeakOnset"),
     w2mPeakFrame: document.querySelector("#w2mPeakFrame"),
@@ -15900,8 +15898,8 @@
   const IMPORT_OPTIONS_KEY = "mobibard-import-options";
   const IMPORT_OPTION_DEFAULTS = Object.freeze({
     quantize: 64, overlap: 64, limitOn: false, limitCount: 3,
-    stateBias: 0, drumThreshold: 0.13, noteGate: 0,
-    decoderMode: "state", peakOnset: 0.25, peakFrame: 0.4, peakOffset: 0.5, peakMinFrames: 2, tempoError: 0,
+    drumThreshold: 0.13, noteGate: 0,
+    decoderMode: "auto", peakOnset: 0.25, peakFrame: 0.4, peakOffset: 0.5, peakMinFrames: 2, tempoError: 0,
     volume: "auto", volumeFixed: 12, tempo: "auto", tempoBpm: 120,
     colorMode: "channel", drumStyle: "mabi", performance: "on", echo: "on", chorus: "on",
   });
@@ -15931,10 +15929,10 @@
       limitCount: clamp(Math.round(Number(src.limitCount) || d.limitCount), 1, 16),
       // Wave2MIDI v2.1: 저장된 값이 v2.0 기본값(노트 시작 0.13, 소리 유지 0.5)이면 v2.1 기본값으로 바꿉니다.
       // w2m 표식(2.1)이 없는 저장값만 해당하고, 표식이 있으면 사용자가 고른 값 그대로입니다.
-      stateBias: slotValue(src.stateBias, -1, 1, 0.05, d.stateBias),
       drumThreshold: slotValue(src.drumThreshold, 0.05, 0.4, 0.01, d.drumThreshold),
       noteGate: Number(slotValue(src.noteGate, 0, 0.1, 0.01, d.noteGate).toFixed(2)),
-      decoderMode: pick(src.decoderMode, ["state", "peak"], d.decoderMode),
+      // 예전 자동("state")으로 저장된 값은 새 자동("auto")으로 읽습니다.
+      decoderMode: pick(src.decoderMode, ["auto", "peak"], d.decoderMode),
       peakOnset: Number(src.w2m) === 2.1 ? slotValue(src.peakOnset, 0.02, 0.6, 0.01, d.peakOnset) : d.peakOnset,
       peakFrame: Number(src.w2m) === 2.1 ? slotValue(src.peakFrame, 0.1, 0.9, 0.05, d.peakFrame) : d.peakFrame,
       peakOffset: slotValue(src.peakOffset, 0.1, 0.9, 0.05, d.peakOffset),
@@ -15960,7 +15958,6 @@
       overlap: getMidiImportOverlapMode(),
       limitOn: Boolean(elements.midiImportLimitChannelsPerInstrument?.checked),
       limitCount: elements.midiImportChannelLimitInput?.value,
-      stateBias: elements.w2mStateBias?.value,
       drumThreshold: elements.w2mDrum?.value,
       noteGate: elements.w2mNoteGate?.value,
       decoderMode: getCheckedRadioValue("w2mMode"),
@@ -15996,7 +15993,6 @@
       elements.midiImportChannelLimitInput.value = String(o.limitCount);
       elements.midiImportChannelLimitInput.disabled = !o.limitOn;
     }
-    if (elements.w2mStateBias) elements.w2mStateBias.value = String(o.stateBias);
     if (elements.w2mDrum) elements.w2mDrum.value = String(o.drumThreshold);
     if (elements.w2mNoteGate) elements.w2mNoteGate.value = String(o.noteGate);
     setCheckedRadioValue("w2mMode", o.decoderMode);
@@ -16051,7 +16047,7 @@
     const selector = [
       'input[name="midiImportQuantize"]', 'input[name="midiImportArrangeWindow"]', 'input[name="midiImportOverlap"]', 'input[name="midiImportDrumStyle"]', 'input[name="midiImportPerformance"]', 'input[name="midiImportEcho"]', 'input[name="midiImportChorus"]',
       "#midiImportLimitChannelsPerInstrument", "#midiImportChannelLimitInput",
-      "#w2mStateBias", "#w2mDrum", "#w2mNoteGate",
+      "#w2mDrum", "#w2mNoteGate",
       'input[name="w2mMode"]', "#w2mPeakOnset", "#w2mPeakFrame", "#w2mPeakOffset", "#w2mPeakMin", "#w2mTempoError",
       'input[name="w2mVolume"]', "#w2mVolumeFixed", 'input[name="w2mTempo"]', "#w2mTempoBpm",
     ].join(",");
@@ -16737,7 +16733,7 @@
   }
 
   // ---- AI 변환 후처리 옵션(불러오기 오른쪽 설정): 모델을 다시 돌리지 않고 노트/세기/템포만 다시 계산 ----
-  let audioPostprocessDefaults = { stateBias: 0, drumThreshold: 0.13, noteGate: 0, peakOnset: 0.25, peakFrame: 0.4, peakOffset: 0.5, peakMinFrames: 2, tempoMin: 32, tempoMax: 255, velocityMin: 35, velocityMax: 120 };
+  let audioPostprocessDefaults = { drumThreshold: 0.13, noteGate: 0, peakOnset: 0.25, peakFrame: 0.4, peakOffset: 0.5, peakMinFrames: 2, tempoMin: 32, tempoMax: 255, velocityMin: 35, velocityMax: 120 };
   void window.MobibardWave2Midi?.getPostprocessDefaults?.().then((defaults) => {
     audioPostprocessDefaults = defaults;
     try { updateW2mSliderReadouts(); } catch {}
@@ -16759,14 +16755,9 @@
   let audioPostprocessTimer = 0;
   let audioPostprocessToken = 0;
 
-  // Wave2MIDI v2.1 슬라이더 값이 곧 실제 값입니다. 노트 판단은 자동(state) 또는 메뉴얼(peak) 방식입니다.
-  //   노트 시작 편향: -1 ~ 1 (기본 0). 클수록 작고 약한 노트까지 잡고, 작을수록 확실한 노트만 남깁니다.
+  // Wave2MIDI 슬라이더 값이 곧 실제 값입니다. 노트 판단은 자동(auto, 조절값 없음) 또는 메뉴얼(peak) 방식입니다.
   //   드럼 검출 기준: 0.05 ~ 0.4 (기본 0.13). 낮을수록 약한 타격까지 잡습니다.
-  //   가짜 노트 걸러내기: 0 ~ 0.9 (기본 0 = 끔). 모델이 "진짜 노트가 아닐 가능성이 높다"고 본 노트 시작을 뺍니다(두 방식 공통).
-  function readW2mStateBias() {
-    const value = clamp(Math.round((Number(elements.w2mStateBias?.value) || 0) / 0.05) * 0.05, -1, 1);
-    return Number(value.toFixed(2));
-  }
+  //   가짜 노트 걸러내기: 0 ~ 0.9 (기본 0 = 끔). 모델이 "진짜 노트가 아닐 가능성이 높다"고 본 노트 시작을 뺍니다(메뉴얼에서만).
   function readW2mDrumThreshold() {
     const value = clamp(Number(elements.w2mDrum?.value) || 0.13, 0.05, 0.4);
     return Number(value.toFixed(2));
@@ -16793,26 +16784,14 @@
     return clamp(Math.round(Number(elements.w2mTempoError?.value) || 0), 0, 10);
   }
   function readW2mMode() {
-    return getCheckedRadioValue("w2mMode") === "peak" ? "peak" : "state";
+    return getCheckedRadioValue("w2mMode") === "peak" ? "peak" : "auto";
   }
   function syncW2mModeGroups() {
-    const peak = readW2mMode() === "peak";
-    if (elements.w2mStateGroup) elements.w2mStateGroup.hidden = peak;
-    if (elements.w2mPeakGroup) elements.w2mPeakGroup.hidden = !peak;
-    // 노트 선별은 어느 방식이든 "노트 탐색" 바로 아래에 둔다.
-    const gateGroup = document.querySelector("#w2mNoteGateGroup");
-    if (gateGroup) {
-      if (peak) elements.w2mPeakGroup?.querySelector(".midi-import-slider-group")?.after(gateGroup);
-      else elements.w2mStateGroup?.appendChild(gateGroup);
-    }
+    if (elements.w2mPeakGroup) elements.w2mPeakGroup.hidden = readW2mMode() !== "peak";
   }
 
   function updateW2mSliderReadouts() {
     const set = (id, text) => { const out = document.querySelector(id); if (out) out.textContent = text; };
-    if (elements.w2mStateBias) {
-      const bias = readW2mStateBias();
-      set("#w2mStateBiasValue", `${bias > 0 ? "+" : ""}${bias.toFixed(2)}`);
-    }
     if (elements.w2mDrum) set("#w2mDrumValue", readW2mDrumThreshold().toFixed(2));
     if (elements.w2mNoteGate) { const gate = readW2mNoteGate(); set("#w2mNoteGateValue", gate > 0 ? gate.toFixed(2) : "OFF"); }
     const peak = readW2mPeak();
@@ -16835,7 +16814,6 @@
       velocityRange = [mmlVolumeVelocityBounds(3)[0], mmlVolumeVelocityBounds(15)[1]];
     }
     return {
-      stateBias: readW2mStateBias(),
       drumThreshold: readW2mDrumThreshold(),
       noteGate: readW2mNoteGate(),
       decoderMode: readW2mMode(),
@@ -39443,7 +39421,7 @@
       .forEach((input) => input.addEventListener("change", scheduleAudioToMidiPostprocess));
     document.querySelectorAll('input[type="radio"][name="w2mMode"]')
       .forEach((input) => input.addEventListener("change", scheduleAudioToMidiPostprocess));
-    for (const slider of [elements.w2mStateBias, elements.w2mDrum, elements.w2mNoteGate, elements.w2mPeakOnset, elements.w2mPeakFrame, elements.w2mPeakOffset, elements.w2mPeakMin, elements.w2mTempoError]) {
+    for (const slider of [elements.w2mDrum, elements.w2mNoteGate, elements.w2mPeakOnset, elements.w2mPeakFrame, elements.w2mPeakOffset, elements.w2mPeakMin, elements.w2mTempoError]) {
       slider?.addEventListener("input", updateW2mSliderReadouts);
       slider?.addEventListener("change", scheduleAudioToMidiPostprocess);
     }

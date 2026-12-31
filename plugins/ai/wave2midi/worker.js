@@ -12,7 +12,8 @@
  * "cpu" (CPU only).
  * Wave2MIDI v2.1: besides the per-cell maps the model returns a "note layer" (nidx/ninst/nrole/nmulti/nis, 512 candidates per
  * window) that decides the instrument of each note itself and rates how real a note start is (note_gate).
- * Decoders: state (default, lib/w2m_web.mjs decodeStates) or peak (decodeNotes).
+ * Decoders: auto (default, lib/automatic.mjs: peak candidates checked against the state decoder, no user settings),
+ * peak (lib/w2m_web.mjs decodeNotes, adjustable) or state (decodeStates, kept for comparison).
  */
 "use strict";
 
@@ -41,14 +42,15 @@ function useNpu(options, caps) {
   return !!caps?.webnn && options?.executionProvider !== "cpu";
 }
 // Model outputs the decoders use (fetching only these keeps the read-back from the GPU small).
-// peak decoder (decoderMode "peak"): onset/frame/offset maps, plus the state map so v2.1.1+ keeps only the notes the
+// auto and peak decoders (decoderMode "auto" / "peak"): onset/frame/offset maps, plus the state map so v2.1.1+ keeps only the notes the
 // state decoder also finds (meta.thresholds.state_agree; without the state map that step is skipped).
 // NOTE_LAYER_OUTPUTS: v2.1 per-note candidates (instrument, "is a note" score), small, needed by both decoders.
 const DEFAULT_TEMPO_FALLBACK = { integer_tolerance: 0.015, integer_block_beats: 8 };
 const STATE_OUTPUTS = ["state", "drum", "inst"];
 const PEAK_OUTPUTS = ["onset", "frame", "offset", "drum", "inst", "state"];
 const NOTE_LAYER_OUTPUTS = ["nidx", "ninst", "nrole", "nmulti", "nis"];
-const neededOutputsFor = mode => (mode === "peak" ? PEAK_OUTPUTS : STATE_OUTPUTS);
+const decoderModeOf = options => (["peak", "state"].includes(options?.decoderMode) ? options.decoderMode : "auto");
+const neededOutputsFor = mode => (mode === "state" ? STATE_OUTPUTS : PEAK_OUTPUTS);
 function ortSourcesFor(runtime) {
   return [
     new URL(`../../vendor/onnxruntime-web/${runtime.version}/`, BASE).href,
@@ -81,7 +83,8 @@ function loadLibs() {
     import(libUrl("midi.mjs")),
     import(libUrl("model-cache.mjs")),
     import(libUrl("tempo.mjs")),
-  ]).then(([w2m, velocity, midi, cache, tempo]) => ({ w2m, velocity, midi, cache, tempo }));
+    import(libUrl("automatic.mjs")),
+  ]).then(([w2m, velocity, midi, cache, tempo, auto]) => ({ w2m, velocity, midi, cache, tempo, automatic: auto.automatic }));
   return libsPromise;
 }
 
@@ -381,8 +384,7 @@ async function transcribe(id, wave, options) {
     ? Math.max(1, Math.min(cpuSessions, cores - 2))
     : Math.max(1, Math.min(8, cores - 2));
   const pool = new FeaturePool(meta, poolSize, w2m);
-  const decoderMode = options.decoderMode === "peak" ? "peak" : "state";
-  const NEEDED_OUTPUTS = neededOutputsFor(decoderMode);
+  const NEEDED_OUTPUTS = neededOutputsFor(decoderModeOf(options));
   const predictOptions = { prepare: seg => pool.features(seg), lookahead: Math.max(1, pool.size), keys: NEEDED_OUTPUTS };
   // The note layer only exists in v2.1 models; older exports are decoded from the per-cell maps alone.
   const noteLayer = NOTE_LAYER_OUTPUTS.filter(name => meta.outputs?.[name]);
@@ -439,12 +441,13 @@ async function transcribe(id, wave, options) {
   // re-applied without running the model again ("postprocess" message). Freed with the worker.
   // Only the probability maps are needed for post-processing: free the model and its buffers now.
   await releaseSession();
-  lastJob = { probs: predicted.probs ?? predicted, T: predicted.T, wave, seconds, info, mode: decoderMode };
+  lastJob = { probs: predicted.probs ?? predicted, T: predicted.T, wave, seconds, info, outputs: NEEDED_OUTPUTS };
   return finishTranscription(lastJob, options, progress, started);
 }
 
-// Post-processing: probability maps -> notes (state decoder) -> velocity -> tempo map -> MIDI.
-//   options.stateBias       -1..1 added to the "note start" state (higher = more and weaker notes); default 0
+// Post-processing: probability maps -> notes -> velocity -> tempo map -> MIDI.
+//   options.decoderMode     "auto" (default), "peak" or "state". auto ignores stateBias, noteGate and the peak* options.
+//   options.stateBias       state only: -1..1 added to the "note start" state (higher = more and weaker notes); default 0
 //   options.drumThreshold   0.05..0.4 drum hit threshold (lower = more drum hits); default meta.thresholds.drum
 //   options.noteGate        0..0.95 drops note starts the model's note layer rates below this as a real note (0 = off); default meta.thresholds.note_gate
 //   options.velocity        true/undefined: estimated, false: constant 100, number: that fixed velocity (1-127)
@@ -452,12 +455,13 @@ async function transcribe(id, wave, options) {
 //   options.tempo           true/undefined: auto, false: 120 BPM grid, number: that fixed BPM
 //   options.tempoChanges    false: one tempo for the whole song (auto mode only)
 async function finishTranscription(job, options, progress, started = performance.now()) {
-  const { w2m, velocity, midi, tempo } = await loadLibs();
+  const { w2m, velocity, midi, tempo, automatic } = await loadLibs();
   const { probs, T, wave, seconds, info } = job;
   const meta = info.meta;
-  const mode = options.decoderMode === "peak" ? "peak" : "state";
+  const mode = decoderModeOf(options);
   // The model outputs the chosen decoder needs were not kept for this job (other mode) -> the caller re-runs the model.
-  if (mode !== (job.mode || "state")) throw fail("no-job", `The stored model output is for the "${job.mode || "state"}" decoder`);
+  // auto and peak read the same maps, state a part of them, so only state -> auto/peak needs a new run.
+  if (!neededOutputsFor(mode).every(name => job.outputs.includes(name))) throw fail("no-job", `The stored model output cannot be used by the "${mode}" decoder`);
   const range = meta.decode || {};
   const [biasLo, biasHi] = range.state_bias_range || [-1, 1];
   const [drumLo, drumHi] = range.drum_range || [0.05, 0.4];
@@ -475,7 +479,12 @@ async function finishTranscription(job, options, progress, started = performance
   // The state decoder reads the "multi" map only to compare it with the (unreachable) threshold above.
   const maps = { ...probs, T, multi: probs.multi || (job.zeroMulti ??= new Float32Array(T * w2m.NP)) };
   let notes, decoder;
-  if (mode === "peak") {
+  if (mode === "auto") {
+    // Fixed rules, chosen for the v2.2 model: note_gate, stateBias and the peak* options are not applied here.
+    // automatic() already runs finishNotes().
+    notes = automatic(maps, { ...meta, thresholds: { ...thresholds, note_gate: 0 } });
+    decoder = { mode: "auto" };
+  } else if (mode === "peak") {
     const num = (value, lo, hi, fallback) => (Number.isFinite(Number(value)) && value !== null && value !== "" ? Math.min(hi, Math.max(lo, Number(value))) : fallback);
     const peakThresholds = { ...thresholds,
       onset: num(options.peakOnset, 0.02, 0.9, Number(meta.thresholds.onset)),

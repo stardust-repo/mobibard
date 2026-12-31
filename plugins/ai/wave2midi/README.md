@@ -8,11 +8,12 @@ Editor `파일 > 불러오기`에서 오디오 파일을 고르면 사용되며(
 ```text
 plugins/ai/wave2midi/
   wave2midi.js            메인 스레드 API (classic script, window.MobibardWave2Midi)
-  worker.js               추론 Worker: ONNX Runtime 로드, 창 분할 추론, 디코딩(state 고정), velocity, MIDI 생성
+  worker.js               추론 Worker: ONNX Runtime 로드, 창 분할 추론, 디코딩(auto 기본), velocity, MIDI 생성
   infer-worker.js         CPU 보조 추론 Worker (같은 w16 모델, 여러 세션으로 창을 나눠 실행)
   lib/dsp.mjs             frontend 특징 추출 (w2m/dsp.py 1:1 포팅)
   lib/w2m_web.mjs         v2.1 web export: 확률 맵·노트 레이어 -> 노트(state Viterbi 디코더, 드럼 피크, 악기), 6초 창 / 1초 겹침,
                           창 파이프라이닝(predictSong). MobiBard 변경: 동시 실행(concurrency), 필요한 출력만 받기(keys), 진행 콜백
+  lib/automatic.mjs       자동(auto) 디코더: peak 후보를 state 결과와 대조해 노트를 고름 (업스트림 Auto22 패치 파일 그대로)
   lib/feature_worker.mjs  창별 frontend 특징 계산 (중첩 Web Worker, worker.js가 여러 개 띄움)
   lib/velocity.mjs        onset spectral flux 기반 velocity (w2m/velocity.py)
   lib/midi.mjs            표준 MIDI 작성기 (w2m/midi.py)
@@ -36,7 +37,7 @@ Wave2MIDI 모델(`model/wave2mid_v2_2_w16.onnx`, `model/meta.json`)은 **stardus
 - `wave2mid_v2_2_w16.onnx` 안의 metadata: `name`, `version`(모델 자체 버전 2.2.0), `author`, `copyright`, `license`, `license_url`, `usage`. 설명(`doc_string`)에도 같은 내용이 한 줄로 있습니다.
 - `manifest.json`: `name`, `version`, `author`, `license`, `licenseFile`
 - API: `MobibardWave2Midi.getModelInfo()`는 `{ name, version, author, license, licenseUrl }`를 돌려줍니다(모델은 내려받지 않음). `transcribe()` 결과의 `result.model`에도 `author`, `license`가 들어 있습니다.
-- Editor는 오디오 AI 변환 중 진행 패널에 `Wave2MIDI v2.2.0 · stardust-io · CC BY-NC 4.0`를 표시하고 `model/LICENSE`로 연결합니다.
+- Editor는 오디오 AI 변환 중 진행 패널에 `Wave2MIDI v2.2.1 · stardust-io · CC BY-NC 4.0`를 표시하고 `model/LICENSE`로 연결합니다.
 
 ## 사용법
 
@@ -50,10 +51,10 @@ const result = await MobibardWave2Midi.transcribe(file, {
   velocityRange: [35, 120],    // 자동 추정 때 세기 범위(기본값은 meta.velocity.min/max, 에디터는 V3~V15에 해당하는 [11, 127] 사용)
   tempo: true,                 // 기본: 노트로 템포 맵 추정. false면 120 BPM 고정, 숫자면 그 BPM으로 고정
   tempoChanges: true,          // 자동 추정 때 곡 중간 템포 변화 반영 여부
-  stateBias: 0,                // 노트 시작 편향 -1~1 (기본 0). 클수록 작은 노트까지, 작을수록 확실한 노트만
+  stateBias: 0,                // state 전용. 노트 시작 편향 -1~1 (기본 0). 클수록 작은 노트까지, 작을수록 확실한 노트만
   drumThreshold: 0.13,         // 드럼 검출 기준 0.05~0.4 (기본 0.13). 낮을수록 약한 타격까지
-  noteGate: 0,                 // 가짜 노트 걸러내기 0~0.95 (기본 0 = 끔). 모델의 노트 레이어가 "진짜 노트일 가능성"을 이 값보다 낮게 본 노트 시작을 뺌 (state/peak 공통)
-  decoderMode: "state",        // "state"(기본) 또는 "peak". peak는 peakOnset(0.25)/peakFrame(0.4)/peakOffset(0.5)/peakMinFrames(2)를 직접 지정
+  noteGate: 0,                 // 가짜 노트 걸러내기 0~0.95 (기본 0 = 끔). 모델의 노트 레이어가 "진짜 노트일 가능성"을 이 값보다 낮게 본 노트 시작을 뺌 (peak/state만)
+  decoderMode: "auto",         // "auto"(기본, 조절값 없음), "peak", "state"(비교용). peak는 peakOnset(0.25)/peakFrame(0.4)/peakOffset(0.5)/peakMinFrames(2)를 직접 지정
   onProgress: ({ stage, done, total }) => {},
   signal: abortController.signal,
 });
@@ -65,7 +66,7 @@ const midiFile = MobibardWave2Midi.toMidiFile(result, file.name); // File("곡.m
   - 템포는 정수 BPM만 씁니다(에디터·MML이 정수 BPM만 지원). 곡에서 잡은 박 간격이 121.3BPM처럼 소수점이면 정수 하나로는 표현할 수 없어 곡이 진행될수록 재생 시각이 밀리므로(180초에 약 450ms), 8박마다 바로 아래/위 정수 템포(121, 122)를 골라 누적 오차를 15ms 안으로 묶습니다(`lib/tempo.mjs`의 `integerTempoPath`, 설정 `integer_block_beats`·`integer_tolerance`). 템포가 정수에 가까운 곡은 템포 변경 없이 하나로 남고, 소수점이 있는 곡은 템포 변경이 곡 전체에 여러 개 생깁니다. 템포 맵을 만들 때는 노트의 시간을 건드리지 않습니다(그 뒤 박자 맞춤이 켜지면 노트 시작을 최대 40ms 옮깁니다). 가상 곡으로만 시험했고 실제 곡에서는 확인하지 못했습니다.
 - 진행 단계 `stage`: `decode` → `runtime` → `model-check` → (`model-download` → `model-store`) → `model-init` → `analyze`(done/total 창) → `velocity` → `midi`
 - 오류 `error.code`: `unsupported`, `decode-failed`, `too-long`, `runtime-unavailable`, `model-unavailable`, `model-corrupt`, `model-init-failed`, `out-of-memory`, `aborted`
-- 기본 최대 길이는 30분입니다(`maxSeconds`). 곡 전체 확률 맵(state 3 + drum 1 + inst 16채널 × 88음높이 × 100프레임/초, float32)이 오디오 1분당 약 42 MB라서 30분이면 이 맵만 약 1.27 GB입니다(메모리가 모자라면 `out-of-memory` 오류).
+- 기본 최대 길이는 30분입니다(`maxSeconds`). 곡 전체 확률 맵(onset·frame·offset·drum 4 + state 3 + inst 19채널 × 88음높이 × 100프레임/초, float32)이 오디오 1분당 약 55 MB라서 30분이면 이 맵만 약 1.65 GB입니다(메모리가 모자라면 `out-of-memory` 오류).
 - 실행 환경 판별(모든 제품 공통, Worker 안에서 자동):
   1. 휴대폰(iPhone, Android 폰)은 WebGPU가 있어도 항상 CPU로 실행합니다. 아이패드·안드로이드 태블릿·데스크톱은 WebGPU 어댑터가 있으면 GPU로 먼저 실행합니다. GPU 세션을 만들지 못하면 같은 모델을 CPU(WebAssembly)로 실행합니다.
   2. GPU 세션은 만들어졌지만 변환 도중 실패(장치 유실 등)하면 처음부터 CPU로 다시 실행합니다.
@@ -74,12 +75,12 @@ const midiFile = MobibardWave2Midi.toMidiFile(result, file.name); // File("곡.m
   - 주파수 특징(frontend) 계산은 중첩 Web Worker(`lib/feature_worker.mjs`) 여러 개(최대 `코어 수 - 2`, 8개 이하)가 앞선 창들을 미리 병렬로 계산합니다. 중첩 Worker를 쓸 수 없으면 Worker 안에서 직접 계산합니다.
   - 다음 창의 신경망 실행을 이전 창의 결과 합산 전에 먼저 시작해 GPU/CPU가 쉬지 않게 합니다(`lib/w2m_web.mjs`).
   - 교차 출처 격리 페이지의 WebAssembly 스레드 수는 `min(8, 코어 수 - 2)`입니다.
-  - `MobibardWave2Midi.getCapabilities()`는 모델을 받지 않고 `{ webgpu, adapter, f16, webnn, npu, variant }`를 돌려줍니다. `transcribe()` 결과의 `result.provider`("webgpu", "webnn-npu" 또는 "wasm")와 `result.variant`("w16")에 실제 실행 위치·모델이 들어 있습니다. `result.decoder`는 `{ mode: "state", bias }`입니다.
+  - `MobibardWave2Midi.getCapabilities()`는 모델을 받지 않고 `{ webgpu, adapter, f16, webnn, npu, variant }`를 돌려줍니다. `transcribe()` 결과의 `result.provider`("webgpu", "webnn-npu" 또는 "wasm")와 `result.variant`("w16")에 실제 실행 위치·모델이 들어 있습니다. `result.decoder`는 자동이면 `{ mode: "auto" }`입니다.
 - Worker는 마지막 사용 뒤 3분이 지나면 종료되어 메모리를 돌려줍니다. 다음 호출 때 모델은 IndexedDB에서 다시 불러옵니다.
 
 ### 후처리 다시 적용
 
-- `postprocess({ stateBias, drumThreshold, noteGate, decoderMode, peakOnset, peakFrame, peakOffset, peakMinFrames, velocity, velocityRange, tempo, tempoChanges })`: 마지막 변환의 모델 출력으로 노트·세기·템포·MIDI만 다시 계산합니다(모델을 다시 돌리지 않음). Worker가 해제된 뒤에는 `error.code === "no-job"`으로 실패하므로 `transcribe()`를 다시 호출하세요.
+- `postprocess({ stateBias, drumThreshold, noteGate, decoderMode, peakOnset, peakFrame, peakOffset, peakMinFrames, velocity, velocityRange, tempo, tempoChanges })`: 마지막 변환의 모델 출력으로 노트·세기·템포·MIDI만 다시 계산합니다(모델을 다시 돌리지 않음). auto와 peak는 서로 바꿔도 다시 돌리지 않습니다. `state`로 변환한 결과를 auto나 peak로 바꾸면 `no-job`입니다. Worker가 해제된 뒤에는 `error.code === "no-job"`으로 실패하므로 `transcribe()`를 다시 호출하세요.
 - `getPostprocessDefaults()`: `model/meta.json`의 기본값 `{ stateBias, stateBiasMin, stateBiasMax, drumThreshold, drumMin, drumMax, noteGate, peakOnset, peakFrame, peakOffset, peakMinFrames, velocity, velocityMin, velocityMax, tempoChanges, tempoMin, tempoMax }` (모델은 내려받지 않음).
 
 ### UI 보조 함수 (1.0.4)
@@ -112,6 +113,16 @@ sha256sum model/wave2mid_v2_2_w16.onnx
 sha256이 바뀌면 사용자 브라우저에 있던 이전 모델은 다음 사용 때 새 모델로 교체됩니다. `meta.json`만 고친 경우에는 manifest를 바꿀 필요가 없습니다.
 
 `lib/*.mjs`나 `worker.js`를 고치면 `wave2midi.js`의 `VERSION`을 올려 브라우저 캐시를 무효화하세요.
+
+## v2.2.1 자동(auto) 디코더 (2026-12-31)
+
+모델 파일은 v2.2.0 그대로이고(onnx 안의 `version`도 2.2.0) 노트를 고르는 방식만 바뀌었습니다. 학습 쪽에서 `v2.2.1`로 부르는 재학습 실험과는 다른 것입니다. 예전 자동은 state 디코더 단독이라 v2.2의 onset 보정이 노트에 반영되지 않았습니다.
+
+- **auto** (기본, Editor의 "자동", Player·Simple): onset 0.12부터 후보를 모은 뒤 state 디코더와 대조합니다. state도 같은 음을 ±50 ms 안에서 시작하면 0.25, 시작은 없지만 울리는 중이면 0.40, 둘 다 아니면 0.45 이상만 남깁니다. state에만 있는 음은 더하지 않습니다.
+- auto에는 `stateBias`, `noteGate`, `peak*`를 적용하지 않습니다. 드럼 기준, 세기, 템포 옵션은 그대로 적용됩니다.
+- **peak** (Editor의 "메뉴얼"): 바뀌지 않았습니다. **state**: API에만 비교용으로 남겼습니다.
+- 학습 쪽 보고(67곡 종합): state 66.86, peak 68.48, auto 68.57. auto와 peak의 차이는 오차 범위 안입니다.
+- 업스트림과 다른 점: 업스트림 auto는 박자 맞춤(`quantize`)을 끄지만 MobiBard는 켜 둡니다. MML로 옮길 때 음 시작이 16분음표나 셋잇단 격자에 맞아야 코드가 단순해지기 때문입니다. 한 음에 악기 1개(`multi` 1.01)도 그대로입니다.
 
 ## v2.2 모델
 

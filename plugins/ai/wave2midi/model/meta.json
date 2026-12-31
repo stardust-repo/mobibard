@@ -1,8 +1,8 @@
 {
  "name": "Wave2MIDI",
- "full_name": "Wave2MIDI v2.2",
+ "full_name": "Wave2MIDI v2.2.1",
  "architecture": "w2m_v2",
- "version": "2.2.0",
+ "version": "2.2.1",
  "step": null,
  "training": {
   "pretrain_steps": 0,
@@ -317,7 +317,7 @@
   "quantize_min_fit": 0.7
  },
  "decode": {
-  "mode": "state",
+  "mode": "auto",
   "state_bias": 0.0,
   "state_bias_range": [
    -1.0,

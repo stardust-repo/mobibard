@@ -16318,8 +16318,8 @@ body.merge-mode-active .channel-instrument-control select { pointer-events: auto
 #midiImportDetail .w2m-mode-toggle span { display: block; text-align: center; padding: 5px 6px; border-radius: 6px; font-size: 11px; font-weight: 800; color: var(--muted); }
 #midiImportDetail .w2m-mode-toggle input:checked + span { background: var(--accent); color: var(--accent-contrast, #fff); }
 #midiImportDetail .w2m-mode-toggle input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
-#midiImportDetail #w2mStateGroup, #midiImportDetail #w2mPeakGroup { display: grid; gap: 8px; }
-#midiImportDetail #w2mStateGroup[hidden], #midiImportDetail #w2mPeakGroup[hidden] { display: none; }
+#midiImportDetail #w2mPeakGroup { display: grid; gap: 8px; }
+#midiImportDetail #w2mPeakGroup[hidden] { display: none; }
 
 /* 쉼표 정리 단계 슬라이더 (Player의 쉼표 제거 슬라이더와 같은 모양) */
 .rest-cleanup-notch {

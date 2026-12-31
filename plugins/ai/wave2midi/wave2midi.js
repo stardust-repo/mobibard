@@ -14,11 +14,11 @@
   const root = typeof window !== "undefined" ? window : globalThis;
   const scriptUrl = document.currentScript?.src || new URL("plugins/ai/wave2midi/wave2midi.js", document.baseURI).href;
   const BASE = new URL("./", scriptUrl);
-  const VERSION = "2.2.0";
+  const VERSION = "2.2.1";   // model 2.2.0 + automatic decoder (auto); also the cache-busting token of worker.js and lib/
   const SAMPLE_RATE = 24000;
   const IDLE_TERMINATE_MS = 3 * 60 * 1000;
-  // predictSong keeps T x 88 maps in memory: state (3), drum (1) and instruments (K = meta.classes.length = 19),
-  // about 50 MB per minute of audio.
+  // predictSong keeps T x 88 maps in memory: onset, frame, offset, drum (4), state (3) and instruments
+  // (K = meta.classes.length = 19), about 55 MB per minute of audio.
   const DEFAULT_MAX_SECONDS = 30 * 60;
 
   let worker = null;
@@ -217,9 +217,9 @@
    * input: File | Blob | ArrayBuffer | Float32Array (already mono 24 kHz).
    * options: { velocity=true (false: constant 100, number: fixed velocity), velocityRange=[min,max],
    *            tempo=true (false: constant 120 BPM, number: fixed BPM), tempoChanges, tempoError (0..10, default 0 = exact timing),
-   *            decoderMode ("state" default | "peak" with peakOnset/peakFrame/peakOffset/peakMinFrames),
-   *            stateBias (-1..1, default 0), drumThreshold (0.05..0.4, default 0.13),
-   *            noteGate (0..0.95, default 0 = off: drops note starts the model rates low as a real note),
+   *            decoderMode ("auto" default, no settings | "peak" with peakOnset/peakFrame/peakOffset/peakMinFrames | "state"),
+   *            stateBias (state only, -1..1, default 0), drumThreshold (0.05..0.4, default 0.13),
+   *            noteGate (peak/state only, 0..0.95, default 0 = off: drops note starts the model rates low as a real note),
    *            maxSeconds=1800, executionProvider: "auto"|"wasm"|"cpu" (auto: GPU->NPU->CPU, wasm: no GPU, cpu: CPU only),
    *            ortSources: string[], onProgress({stage, done, total}), signal }
    * Progress stages: decode, runtime, model-check, model-download, model-store, model-init,
@@ -252,7 +252,7 @@
         tempo: options.tempo ?? true,
         tempoChanges: options.tempoChanges,
         tempoError: options.tempoError,
-        decoderMode: options.decoderMode === "peak" ? "peak" : "state",
+        decoderMode: options.decoderMode,
         peakOnset: options.peakOnset,
         peakFrame: options.peakFrame,
         peakOffset: options.peakOffset,
@@ -283,7 +283,7 @@
       tempo: options.tempo ?? true,
       tempoChanges: options.tempoChanges,
       tempoError: options.tempoError,
-      decoderMode: options.decoderMode === "peak" ? "peak" : "state",
+      decoderMode: options.decoderMode,
       peakOnset: options.peakOnset,
       peakFrame: options.peakFrame,
       peakOffset: options.peakOffset,

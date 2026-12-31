@@ -495,26 +495,19 @@
   <section class="inline-detail-section" id="midiImportDetail" hidden>
     <div class="midi-import-settings midi-import-audio-settings" id="midiImportAudioControls" hidden>
       <div class="w2m-mode-toggle" role="radiogroup" aria-label="노트 판단 방식" data-i18n-aria-label="audio_midi.opt_mode">
-        <label><input type="radio" name="w2mMode" value="state" checked/><span data-i18n="audio_midi.opt_mode_state">자동</span></label>
+        <label><input type="radio" name="w2mMode" value="auto" checked/><span data-i18n="audio_midi.opt_mode_state">자동</span></label>
         <label><input type="radio" name="w2mMode" value="peak"/><span data-i18n="audio_midi.opt_mode_peak">메뉴얼</span></label>
-      </div>
-      <div id="w2mStateGroup">
-        <div class="midi-import-slider-group">
-          <div class="midi-import-slider-head"><span class="midi-import-setting-title" id="w2mStateBiasLegend" data-i18n="audio_midi.opt_state_bias">노트 탐색</span><output id="w2mStateBiasValue" for="w2mStateBias">0.00</output></div>
-          <input type="range" id="w2mStateBias" min="-1" max="1" step="0.05" value="0" aria-labelledby="w2mStateBiasLegend"/>
-          <div class="midi-import-slider-ends"><span data-i18n="audio_midi.opt_bias_left">확실한 노트만</span><span data-i18n="audio_midi.opt_bias_right">작은 노트까지</span></div>
-        </div>
-      <div class="midi-import-slider-group" id="w2mNoteGateGroup">
-        <div class="midi-import-slider-head"><span class="midi-import-setting-title" id="w2mNoteGateLegend" data-i18n="audio_midi.opt_note_gate">노트 선별</span><output id="w2mNoteGateValue" for="w2mNoteGate">OFF</output></div>
-        <input type="range" id="w2mNoteGate" min="0" max="0.1" step="0.01" value="0" aria-labelledby="w2mNoteGateLegend"/>
-        <div class="midi-import-slider-ends"><span data-i18n="audio_midi.opt_note_gate_left">끔</span><span data-i18n="audio_midi.opt_note_gate_right">엄격하게</span></div>
-      </div>
       </div>
       <div id="w2mPeakGroup" hidden>
         <div class="midi-import-slider-group">
           <div class="midi-import-slider-head"><span class="midi-import-setting-title" id="w2mPeakOnsetLegend" data-i18n="audio_midi.opt_peak_onset">노트 검출</span><output id="w2mPeakOnsetValue" for="w2mPeakOnset">0.25</output></div>
           <input type="range" id="w2mPeakOnset" min="0.02" max="0.6" step="0.01" value="0.25" aria-labelledby="w2mPeakOnsetLegend"/>
           <div class="midi-import-slider-ends"><span data-i18n="audio_midi.opt_peak_onset_left">작은 노트까지</span><span data-i18n="audio_midi.opt_peak_onset_right">확실한 노트만</span></div>
+        </div>
+        <div class="midi-import-slider-group" id="w2mNoteGateGroup">
+          <div class="midi-import-slider-head"><span class="midi-import-setting-title" id="w2mNoteGateLegend" data-i18n="audio_midi.opt_note_gate">노트 선별</span><output id="w2mNoteGateValue" for="w2mNoteGate">OFF</output></div>
+          <input type="range" id="w2mNoteGate" min="0" max="0.1" step="0.01" value="0" aria-labelledby="w2mNoteGateLegend"/>
+          <div class="midi-import-slider-ends"><span data-i18n="audio_midi.opt_note_gate_left">끔</span><span data-i18n="audio_midi.opt_note_gate_right">엄격하게</span></div>
         </div>
         <div class="midi-import-slider-group">
           <div class="midi-import-slider-head"><span class="midi-import-setting-title" id="w2mPeakFrameLegend" data-i18n="audio_midi.opt_peak_frame">소리 유지</span><output id="w2mPeakFrameValue" for="w2mPeakFrame">0.40</output></div>
@@ -927,8 +920,8 @@
 <script src="../plugins/google/firebase-config.js?v=5.1.0"></script>
 <script src="../plugins/google/firebase-analytics.js?v=5.1.0&amp;rev=20260907-i18n-ready1" type="module"></script>
 <script src="js/item-tree.js?rev=20261003-unified-tree-v1"></script>
-<script src="../plugins/ai/wave2midi/wave2midi.js?v=2.2.0"></script>
-<script src="app.js?v=6.0.0&amp;rev=20261228-imp1"></script>
+<script src="../plugins/ai/wave2midi/wave2midi.js?v=2.2.1"></script>
+<script src="app.js?v=6.0.0&amp;rev=20261231-w2auto1"></script>
 <script src="js/account-drive.js?v=6.0.0&amp;rev=20261130-spsync1" type="module"></script>
 </body>
 </html>
