@@ -33,8 +33,8 @@
   const DEFAULT_TARGET = targetById.get("piano");
 
   // Programs are zero-based GM program numbers. Only presets 1~11 are used
-  // for melodic instruments. Preset 12 is reserved for vocals, and presets
-  // 13/14 are reserved for drum-channel membrane/metal percussion.
+  // for melodic instruments. Vocals play as Violin (see VOCAL_PROGRAMS); the Cat preset
+  // is only used when the user picks it. Presets 13/14 are reserved for drum-channel membrane/metal percussion.
   const PROGRAM_RULES = [
     { target: "piano", ranges: [[0, 7], [16, 19]] },
     { target: "musicBox", programs: [8, 10, 112] },
@@ -52,6 +52,7 @@
   // Keep this aligned with Player's Vocal category. Name matching also catches
   // non-GM files whose program number is unhelpful but whose instrument label
   // clearly says voice/choir/vocal.
+  const VOCAL_TARGET_ID = "violin";
   const VOCAL_PROGRAMS = new Set([52, 53, 54, 85, 91, 101, 121, 123]);
   const VOCAL_NAME_RE = /(choir|chorus|voice|vocal|vocoder|aahs?|oohs?|sing|singer|chant|breath|bird|goblin|합창|보컬|목소리|코러스|성악|人声|人聲|合唱|ボーカル|コーラス|声)/i;
 
@@ -115,7 +116,7 @@
   function resolveProgram(program, name = "") {
     const safeProgram = normalizeProgram(program);
     if (VOCAL_PROGRAMS.has(safeProgram) || (name && VOCAL_NAME_RE.test(String(name)))) {
-      return targetById.get("vocal");
+      return targetById.get(VOCAL_TARGET_ID);
     }
     return targetById.get(programTargetIds[safeProgram]) || DEFAULT_TARGET;
   }
@@ -149,7 +150,7 @@
         : (Number.isFinite(Number(group.midi)) ? Math.trunc(Number(group.midi)) : null);
       return resolveDrumNote(drumNote);
     }
-    if (isVocalGroup(group)) return targetById.get("vocal");
+    if (isVocalGroup(group)) return targetById.get(VOCAL_TARGET_ID);
     return resolveProgram(group.program ?? group.preset, group.instrumentName || group.programName || group.programText || group.name || "");
   }
 

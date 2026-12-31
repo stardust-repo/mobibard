@@ -34,7 +34,7 @@ import struct
 import sys
 from fractions import Fraction
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 
 # ───────────────────────── 기본 상수 (docs/01-mml-spec.md) ─────────────────────────
 CELLS_PER_WHOLE = 192          # 온음표 = 192칸
@@ -112,7 +112,7 @@ def _program_table():
     put("chalumeau", ranges=((56, 71),), programs=(109, 111))
     put("flute", ranges=((72, 79),))
     for p in (52, 53, 54, 85, 91, 101, 121, 123):
-        table[p] = "cat"
+        table[p] = "violin"    # 보컬 · 합창(고양이의 하모니카는 직접 고를 때만)
     return table
 PROGRAM_TO_INSTRUMENT = _program_table()
 VOCAL_NAME_RE = re.compile(r"(choir|chorus|voice|vocal|vocoder|aahs?|oohs?|sing|chant|합창|보컬|목소리|코러스|성악)", re.I)
@@ -602,7 +602,7 @@ for _ids, _target in (((0, 30, 50, 1024), "lute"), ((1, 20, 29, 31, 51), "guitar
                       ((6, 18, 1030), "chalumeau"), ((19, 24, 28, 1048), "harp"), ((21, 1045), "piano"),
                       ((22, 23, 25, 26, 1046), "violin"), ((27, 65, 66, 67, 1090), "drum"), ((68, 1092), "cymbals"),
                       (tuple(range(69, 77)) + (1053,), "musicbox"), ((77, 1101), "xylophone"),
-                      ((80, 81, 82, 83, 84, 90, 91, 92, 93, 94, 100, 110, 120, 121), "cat")):
+                      ((80, 81, 82, 83, 84, 90, 91, 92, 93, 94, 100, 110, 120, 121), "violin")):
     for _p in _ids:
         MABIICCO_PROGRAMS[_p] = _target
 
@@ -1723,7 +1723,7 @@ def from_midi(data, channels=6, grid=3, drums=True, tracks=None, keep_lead=False
             label = label or m["name"]
         if progs:
             top = max(progs, key=progs.get)
-            inst = "cat" if VOCAL_NAME_RE.search(label or "") else PROGRAM_TO_INSTRUMENT[top]
+            inst = "violin" if VOCAL_NAME_RE.search(label or "") else PROGRAM_TO_INSTRUMENT[top]
         else:
             inst = None
         instruments.append(inst)

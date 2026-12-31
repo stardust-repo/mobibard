@@ -100,7 +100,6 @@ const INSTRUMENTS = [
   { id: 'flute',   name: '플루트',        prog: 73, lo: 60, hi: 96,  sus: true,  aff: { melody: 1, counter: .9, harmony: .4, bass: 0 } },
   { id: 'chalumeau', name: '샬루모',      prog: 71, lo: 50, hi: 91,  sus: true,  aff: { melody: .9, counter: .9, harmony: .6, bass: .2 } },
   { id: 'harmonica',name:'하모니카',      prog: 22, lo: 60, hi: 96,  sus: true,  aff: { melody: .8, counter: .7, harmony: .6, bass: 0 } },
-  { id: 'catHarmonica', name: '고양이의 하모니카', prog: 53, lo: 60, hi: 96, sus: true, aff: { melody: .8, counter: .7, harmony: .6, bass: 0 } },
   { id: 'xylophone',name:'실로폰',        prog: 13, lo: 65, hi: 108, sus: false, aff: { melody: .8, counter: .7, harmony: .5, bass: 0 } },
   { id: 'musicBox', name: '오르골',       prog: 10, lo: 60, hi: 108, sus: false, aff: { melody: .7, counter: .6, harmony: .5, bass: 0 } },
 ];
@@ -108,16 +107,24 @@ const DRUM_INST = [
   { id: 'cymbal', name: '드럼 심벌', drum: 'cymbal' },
   { id: 'bigdrum', name: '드럼 북', drum: 'drum' },
 ];
-// 축음기: 음색·음역 정보가 아직 없어 자동 선택 풀(INSTRUMENTS)에는 넣지 않고, 사용자가 직접 고른 경우에만 쓴다.
+// 자동 선택 풀(INSTRUMENTS)에는 넣지 않고, 사용자가 직접 고른 경우에만 쓰는 악기.
+// 축음기: 음색·음역 정보가 아직 없다. 고양이의 하모니카: 자동으로 배정하면 듣기에 방해가 된다.
 const MANUAL_ONLY_INST = [
+  { id: 'catHarmonica', name: '고양이의 하모니카', prog: 53, lo: 60, hi: 96, sus: true, aff: { melody: .8, counter: .7, harmony: .6, bass: 0 } },
   { id: 'gramophone', name: '축음기', prog: 0, lo: 36, hi: 96, sus: false, aff: { melody: .7, counter: .6, harmony: .7, bass: .3 } },
 ];
 const INST_BY_ID = Object.fromEntries([...INSTRUMENTS, ...MANUAL_ONLY_INST, ...DRUM_INST].map(x => [x.id, x]));
 
 // GM 프로그램 → 모비바드 악기. MIDI→모비바드 악기 변환 규칙(window.MobibardInstrumentMap)을 그대로 따른다.
 // 북·심벌즈로 연결되는 프로그램은 음정 악기가 아니므로 피아노로 둔다.
+// 보컬(합창 · 목소리)은 바이올린으로 소리 내지만, 노트를 나눌 때는 현악기 파트와 섞이지 않게 VOCAL_PART로 따로 묶는다.
+const VOCAL_PART = 'catHarmonica';
+const VOCAL_PROGS = new Set([52, 53, 54, 85, 91]);
+const soundIdOf = k => (k === VOCAL_PART ? 'violin' : k);
+const partNameOf = k => (k === VOCAL_PART ? '보컬' : INST_BY_ID[k]?.name || k);
 function presetFromProgram(p) {
   if (p == null) return 'piano';
+  if (VOCAL_PROGS.has(p)) return VOCAL_PART;
   const map = (typeof window !== 'undefined' && window.MobibardInstrumentMap) || null;
   const id = map?.resolveProgram ? map.resolveProgram(p)?.id : null;
   return id && INST_BY_ID[id] && !INST_BY_ID[id].drum ? id : 'piano';
@@ -727,7 +734,7 @@ function arrangeSource(src0, opt) {
       return { extra, parts };
     };
     const fillNotice = (who, base, parts) => {
-      const names = [...parts].filter(k => !base.includes(k)).map(k => INST_BY_ID[k]?.name || k);
+      const names = [...parts].filter(k => !base.includes(k)).map(partNameOf);
       if (names.length) notices.push(`${who}: 맡은 파트가 쉬는 마디는 그 마디의 선율(${names.join(' · ')} 파트)로 채웠습니다.`);
     };
     // 다른 주자가 이미 맡은 파트: 자동 악기 주자는 아직 아무도 맡지 않은 파트를 먼저 고른다(같은 반주 파트에 몰리지 않게).
@@ -768,7 +775,7 @@ function arrangeSource(src0, opt) {
           parts = parts.concat([...f.parts].filter(k => !parts.includes(k)));
         }
       }
-      const subs = baseParts.filter(k => k !== inst.id).map(k => INST_BY_ID[k]?.name || k);
+      const subs = baseParts.filter(k => k !== inst.id).map(partNameOf);
       if (own.length && subs.length) notices.push(baseParts.includes(inst.id)
         ? `${who}: ${inst.name} 파트가 쉬는 마디는 비슷한 ${subs.join(' · ')} 파트로 채웠습니다.`
         : `${who}: 원본에 ${inst.name} 파트가 없어 비슷한 ${subs.join(' · ')} 파트를 맡았습니다.`);
@@ -791,6 +798,7 @@ function arrangeSource(src0, opt) {
       }
       for (const vo of voicesOut) for (const n of vo.line) taken.delete(n.id);   // 아래에서 정리 후 다시 표시
       if (!voicesOut.some(v => v.line.length)) { notices.push(`${who}: 맡을 원본 악기 파트${fixed ? `(${fixed.name})` : ''}가 없어 문맥으로 정리했습니다.`); pl.mode = 'context'; continue; }
+      const outInst = fixed || INST_BY_ID[soundIdOf(inst.id)];   // 자동으로 보컬 파트를 맡으면 바이올린으로 소리 낸다
       for (const { line: v, parts } of voicesOut) {
         let line = v.map(n => cp(n));
         if (pl.mode === 'blend' && line.length) {
@@ -806,9 +814,9 @@ function arrangeSource(src0, opt) {
         }
         line = clean(line);
         for (const n of line) taken.add(n.id);
-        claimedChans.push({ slot: { player: pl, main: pl.main, inst, auto: !fixed }, role: pl.mode, line });
+        claimedChans.push({ slot: { player: pl, main: pl.main, inst: outInst, auto: !fixed }, role: pl.mode, line });
       }
-      for (let i = voicesOut.length; i < pl.channels; i++) claimedChans.push({ slot: { player: pl, main: pl.main, inst, auto: !fixed }, role: null, line: [] });
+      for (let i = voicesOut.length; i < pl.channels; i++) claimedChans.push({ slot: { player: pl, main: pl.main, inst: outInst, auto: !fixed }, role: null, line: [] });
       for (const vo of voicesOut) for (const k of vo.parts) claimedParts.add(k);
       pl.claimed = true;
     }
@@ -918,7 +926,7 @@ function arrangeSource(src0, opt) {
   for (const r of roleList) {
     const c = new Map(); for (const n of lines[r]) c.set(progs[n.ch], (c.get(progs[n.ch]) || 0) + 1);
     let bp = null, bn = -1; for (const [p, k] of c) if (k > bn) { bn = k; bp = p; }
-    domPreset[r] = presetFromProgram(bp);
+    domPreset[r] = soundIdOf(presetFromProgram(bp));
   }
   const fitMemo = new Map();
   const instFit = (inst, r, auto) => {
@@ -1049,7 +1057,7 @@ function arrangeSource(src0, opt) {
     midiTracks.push({ name: `MML CH${c.mml} P${c.player}${c.main ? '(메인)' : ''} ${c.inst} - ${c.role}`, events: evs });
   }
   // 원본(정렬만 한 것) — 비교용
-  const original = Object.keys(st).map(Number).sort((a, b) => a - b).map(ch => ({ mml: 100 + ch, instId: presetFromProgram(progs[ch]), notes: pitched.filter(n => n.ch === ch) }));
+  const original = Object.keys(st).map(Number).sort((a, b) => a - b).map(ch => ({ mml: 100 + ch, instId: soundIdOf(presetFromProgram(progs[ch])), notes: pitched.filter(n => n.ch === ch) }));
   if (drumNotes.length) {
     original.push({ mml: 120, drum: 'cymbal', instId: 'cymbal', notes: drumNotes.filter(n => CYM_TYPE[n.p] != null) });
     original.push({ mml: 121, drum: 'drum', instId: 'bigdrum', notes: drumNotes.filter(n => DRUM_TYPE[n.p] != null) });

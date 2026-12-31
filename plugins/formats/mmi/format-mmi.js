@@ -69,10 +69,11 @@
     add(68, "Cymbals", "metal", 119);
     add([69, 70, 71, 72, 73, 74, 75, 76], "Handbell", "musicBox", 112);
     add(77, "Hand Chimes", "xylophone", 13);
-    add([80, 81, 82, 83, 84], "Male Voice", "vocal", 53);
-    add([90, 91, 92, 93, 94], "Female Voice", "vocal", 53);
-    add(100, "Male Chorus", "vocal", 52); add(110, "Female Chorus", "vocal", 52);
-    add(120, "Male Voice JP", "vocal", 53); add(121, "Female Voice JP", "vocal", 53);
+    // 목소리 · 합창은 바이올린으로 둔다(고양이의 하모니카는 직접 고를 때만).
+    add([80, 81, 82, 83, 84], "Male Voice", "violin", 53);
+    add([90, 91, 92, 93, 94], "Female Voice", "violin", 53);
+    add(100, "Male Chorus", "violin", 52); add(110, "Female Chorus", "violin", 52);
+    add(120, "Male Voice JP", "violin", 53); add(121, "Female Voice JP", "violin", 53);
     // 마비노기 모바일 악기 세트(뱅크 2)
     add(1024, "Lute (Mobile)", "lute", 24);
     add(1026, "Mandolin (Mobile)", "mandolin", 105);

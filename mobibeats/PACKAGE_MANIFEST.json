@@ -4,7 +4,7 @@
   "version": "6.4.0",
   "type": "repository-integrated-static-webpage",
   "deployment_root": "repository-root",
-  "updated_utc": "2026-12-31T07:26:57Z",
+  "updated_utc": "2026-12-31T07:37:53Z",
   "entry": "index.html",
   "files": [
     {
@@ -19,8 +19,8 @@
     },
     {
       "path": "index.html",
-      "size": 29254,
-      "sha256": "f5a829a067e7af89d54144305e56851b1be5efd038cf5c168683a7a37d6f09e7"
+      "size": 29285,
+      "sha256": "077960b314aa132f17370e43cf57cb42771ad7c2641a93c4d83b78c092f88e79"
     },
     {
       "path": "js/game.js",
@@ -71,13 +71,13 @@
     },
     {
       "path": "../player/js/mabinogi-instrument-map.js",
-      "size": 7080,
-      "sha256": "5ea08764baca24767189ad28ce25540993ca87b6801159fe301edd1d23246e2c"
+      "size": 7210,
+      "sha256": "6c367986926e735b9b1f30ebbe9e39803824640992ecd8b2925305c00840dbb9"
     },
     {
       "path": "../plugins/common/default-instrument-map.js",
-      "size": 8335,
-      "sha256": "9f2c9d039584e00a185306f50ad9be3845c814f046c706a40b8bc0777480581b"
+      "size": 8445,
+      "sha256": "85f48508a24a9b2995702ddbe77b7836788e3c96900374714acb905dbdbe3db3"
     },
     {
       "path": "../plugins/common/midi-to-mml.js",
@@ -86,8 +86,8 @@
     },
     {
       "path": "../plugins/common/mml-arranger.js",
-      "size": 64859,
-      "sha256": "8dc93086fb6d4194c7dba18a2b5b3f867ea341e60f5e45a45e836d1378e672f2"
+      "size": 65529,
+      "sha256": "9af3c3365faced6a5a899e15c7386602556575c33878f82c9c9efbbca1fcc7a5"
     },
     {
       "path": "../plugins/common/mml-parser.js",
@@ -206,8 +206,8 @@
     },
     {
       "path": "../plugins/formats/mmi/format-mmi.js",
-      "size": 29982,
-      "sha256": "1458b20b6c7230005d161193fe57d35e6dfdace3384c9fe9ab8f0ac0608f0fc1"
+      "size": 29480,
+      "sha256": "f55314eed5c691de3f12f4a10f9fdbe62bb10692f49d4acad7361360f28d5acb"
     },
     {
       "path": "../plugins/formats/mnx/format-mnx.js",

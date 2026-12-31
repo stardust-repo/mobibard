@@ -47,8 +47,9 @@
     { target: "violin", ranges: [[40, 44], [48, 51], [88, 90], [92, 92], [94, 95]], programs: [55, 86, 110] },
     { target: "harp", programs: [46] },
     { target: "drum", programs: [47, 116, 117, 118] },
-    { target: "catHarmonica", ranges: [[52, 54]], programs: [85, 91, 111] },
-    { target: "chalumeau", ranges: [[56, 71]], programs: [109] },
+    // 보컬(합창 · 목소리)은 바이올린으로 둔다. 고양이의 하모니카는 사용자가 직접 고를 때만 쓴다.
+    { target: "violin", ranges: [[52, 54]], programs: [85, 91] },
+    { target: "chalumeau", ranges: [[56, 71]], programs: [109, 111] },
     { target: "flute", ranges: [[72, 79]] },
     { target: "cymbals", programs: [119] }
   ];
