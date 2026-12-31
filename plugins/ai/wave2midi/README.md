@@ -18,8 +18,8 @@ plugins/ai/wave2midi/
   lib/midi.mjs            표준 MIDI 작성기 (w2m/midi.py)
   lib/tempo.mjs           노트로부터 템포 맵 추정 (w2m/tempo.py, 기본 사용)
   lib/model-cache.mjs     모델 영구 저장(IndexedDB) + SHA-256 무결성 검사
-  model/wave2mid_v2_1_w16.onnx  모델 v2.1 (40 MB): 가중치 16비트 저장 / 32비트 연산. GPU(WebGPU)와 CPU(WebAssembly) 모두 이 파일 하나로 실행
-  model/meta.json         학습 export 메타데이터 (모델 v2.1, 전처리, 임계값, decode, 19개 악기 클래스, velocity 설정)
+  model/wave2mid_v2_2_w16.onnx  모델 v2.2 (40 MB): 가중치 16비트 저장 / 32비트 연산. GPU(WebGPU)와 CPU(WebAssembly) 모두 이 파일 하나로 실행
+  model/meta.json         학습 export 메타데이터 (모델 v2.2, 전처리, 임계값, decode, 19개 악기 클래스, velocity 설정)
   model/manifest.json     모델 이름·버전·제작자·라이선스, 파일명·크기·sha256(models.w16), fallback
   model/LICENSE           모델 라이선스 (CC BY-NC 4.0, stardust-io)
   (ONNX Runtime 사본은 공용 모듈 `plugins/vendor/onnxruntime-web/`에 있습니다. 모든 환경이 `1.31.1`을 씁니다. 폰(CPU 전용)은 1.31.1의 CPU 전용 빌드입니다. 없으면 jsDelivr의 같은 버전을 사용합니다)
@@ -29,14 +29,14 @@ plugins/ai/wave2midi/
 
 ## 라이선스
 
-Wave2MIDI 모델(`model/wave2mid_v2_1_w16.onnx`, `model/meta.json`)은 **stardust-io**가 제작했으며 **CC BY-NC 4.0 (CC-BY-NC-4.0)**으로 배포합니다. 학습 데이터에 비상업 라이선스(CC-BY-NC-4.0) 자료가 포함되어 있어 **비상업적 이용만** 허용되며, 안내문은 `model/LICENSE`에 있습니다.
+Wave2MIDI 모델(`model/wave2mid_v2_2_w16.onnx`, `model/meta.json`)은 **stardust-io**가 제작했으며 **CC BY-NC 4.0 (CC-BY-NC-4.0)**으로 배포합니다. 학습 데이터에 비상업 라이선스(CC-BY-NC-4.0) 자료가 포함되어 있어 **비상업적 이용만** 허용되며, 안내문은 `model/LICENSE`에 있습니다.
 모델을 다른 곳에 복사하거나 재배포할 때는 `model/LICENSE`를 함께 포함하고, 저작자 표시와 비상업 조건을 지켜야 합니다.
 
 - `meta.json`: `author`, `license.spdx`, `license.copyright`, `license.file`
-- `wave2mid_v2_1_w16.onnx` 안의 metadata: `name`, `version`(모델 자체 버전 2.1.0), `author`, `copyright`, `license`, `license_url`, `usage`. 설명(`doc_string`)에도 같은 내용이 한 줄로 있습니다.
+- `wave2mid_v2_2_w16.onnx` 안의 metadata: `name`, `version`(모델 자체 버전 2.2.0), `author`, `copyright`, `license`, `license_url`, `usage`. 설명(`doc_string`)에도 같은 내용이 한 줄로 있습니다.
 - `manifest.json`: `name`, `version`, `author`, `license`, `licenseFile`
 - API: `MobibardWave2Midi.getModelInfo()`는 `{ name, version, author, license, licenseUrl }`를 돌려줍니다(모델은 내려받지 않음). `transcribe()` 결과의 `result.model`에도 `author`, `license`가 들어 있습니다.
-- Editor는 오디오 AI 변환 중 진행 패널에 `Wave2MIDI v2.1 · stardust-io · CC BY-NC 4.0`를 표시하고 `model/LICENSE`로 연결합니다.
+- Editor는 오디오 AI 변환 중 진행 패널에 `Wave2MIDI v2.2.0 · stardust-io · CC BY-NC 4.0`를 표시하고 `model/LICENSE`로 연결합니다.
 
 ## 사용법
 
@@ -105,13 +105,29 @@ const midiFile = MobibardWave2Midi.toMidiFile(result, file.name); // File("곡.m
 3. `manifest.json`의 `models.w16`의 `file`, `bytes`, `sha256`을 갱신합니다. `fallback`은 `w16`을 가리킵니다.
 
 ```bash
-stat -c %s model/wave2mid_v2_1_w16.onnx
-sha256sum model/wave2mid_v2_1_w16.onnx
+stat -c %s model/wave2mid_v2_2_w16.onnx
+sha256sum model/wave2mid_v2_2_w16.onnx
 ```
 
 sha256이 바뀌면 사용자 브라우저에 있던 이전 모델은 다음 사용 때 새 모델로 교체됩니다. `meta.json`만 고친 경우에는 manifest를 바꿀 필요가 없습니다.
 
 `lib/*.mjs`나 `worker.js`를 고치면 `wave2midi.js`의 `VERSION`을 올려 브라우저 캐시를 무효화하세요.
+
+## v2.2 모델
+
+모델 파일이 `wave2mid_v2_2_w16.onnx`로 바뀌었습니다. 웹 코드(`lib/*.mjs`, `worker.js`)는 v2.1.3 그대로입니다.
+
+- v2.1 네트워크(가중치 그대로)에 "후보 재판정" 분기 236,697개 파라미터가 더해졌습니다(총 19,814,289개). 노트 시작 후보 512개를 주변 ±150 ms와 화성 위치의 확률까지 보고 다시 판정해 onset 출력과 악기 출력을 보정합니다.
+- 보정이 모델 안에서 끝나므로 디코더(state / peak)와 템포 처리는 그대로이고, 입력·출력 이름과 모양, 임계값, 악기 클래스도 v2.1.3과 같습니다.
+- 학습 쪽 보고(PyTorch, 67곡): 종합 67.32 → 68.48, 정밀도 74.00 → 77.25, 재현율 68.24 → 68.14.
+- 그래프에 ScatterElements 연산이 1개 들어갔습니다. WebGPU가 이 연산을 지원하지 않으면 그 노드만 CPU로 넘어갑니다. 휴대폰은 전과 같이 항상 CPU(WebAssembly)로 실행합니다.
+- CPU 속도(onnxruntime 데스크톱, 6초 창 하나): v2.1 2.06초, v2.2 2.12초.
+
+업스트림 패치와 다른 점(파일을 교체할 때 유지하세요):
+
+- 패치의 모델 파일 이름은 `wave2mid_v2_w16.onnx`(v2.0 파일과 같은 이름)라서 `wave2mid_v2_2_w16.onnx`로 바꿔 넣었습니다.
+- 패치의 onnx에는 metadata가 비어 있어 `name`, `version`(2.2.0), `author`, `copyright`, `license`, `license_url`, `usage`와 설명(`doc_string`)을 넣었습니다. 계산 결과는 패치 파일과 같습니다.
+- 패치의 `meta.json`에는 `author`, `license`, `decode`, `tempo`, `velocity`가 없어 v2.1.3의 값을 그대로 두고 나머지만 옮겼습니다. 이 다섯 항목이 빠지면 제작자·라이선스 표기와 템포·세기 설정이 사라집니다.
 
 ## v2.1.3 템포 맵
 

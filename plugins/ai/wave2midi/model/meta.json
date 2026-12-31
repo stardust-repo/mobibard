@@ -1,14 +1,14 @@
 {
  "name": "Wave2MIDI",
- "full_name": "Wave2MIDI v2.1.3",
+ "full_name": "Wave2MIDI v2.2",
  "architecture": "w2m_v2",
- "version": "2.1.3",
- "step": 4000,
+ "version": "2.2.0",
+ "step": null,
  "training": {
-  "pretrain_steps": 100000,
-  "finetune_steps": 4000
+  "pretrain_steps": 0,
+  "finetune_steps": 0
  },
- "parameters": 19577592,
+ "parameters": 19814289,
  "classes": [
   0,
   8,
@@ -168,50 +168,34 @@
   ]
  },
  "tools": {
-  "onnx": "1.23.2",
-  "onnxruntime": "1.31.1",
-  "torch": "2.11.0+cu128"
+  "onnx": "1.24.0",
+  "onnxruntime": "1.29.0",
+  "torch": "2.16.0+cu132"
  },
  "models": {
   "w16": {
-   "file": "wave2mid_v2_1_w16.onnx",
+   "file": "wave2mid_v2_2_w16.onnx",
    "compute": "fp32 (weights stored as fp16)",
    "devices": "any GPU (WebGPU, CUDA ...) and CPU / WebAssembly",
-   "mb": 39.6,
+   "mb": 40.3,
    "max_diff": {
-    "onset": 0.000566,
-    "frame": 0.000623,
+    "onset": 0.000619,
+    "frame": 0.000559,
     "offset": 0.000685,
     "drum": 0.000398,
     "inst": 0.00183,
-    "multi": 0.000376,
-    "state": 0.000711,
-    "role": 0.00106,
+    "multi": 0.000208,
+    "state": 0.000712,
+    "role": 0.000988,
     "fpc": 0.0,
-    "notes": 0.0423
+    "notes": 0.00132
    },
    "onset_flips_per_positive": 0.0,
-   "cpu_seconds_per_window": 2.45,
-   "non_finite": false,
-   "scores": {
-    "mel_f1": 0.8285,
-    "mel_inst_f1": 0.7703,
-    "drum_f1": 1.0
-   }
+   "cpu_seconds_per_window": 7.75,
+   "non_finite": false
   }
  },
- "scores": {
-  "pytorch fp32": {
-   "mel_f1": 0.8286,
-   "mel_inst_f1": 0.7702,
-   "drum_f1": 1.0
-  },
-  "w16": {
-   "mel_f1": 0.8285,
-   "mel_inst_f1": 0.7703,
-   "drum_f1": 1.0
-  }
- },
+ "scores": {},
  "provenance": {
   "datasets": [
    {
@@ -289,7 +273,7 @@
   ]
  },
  "license_notice": "NON-COMMERCIAL use only | licenses: CC-BY-NC-4.0",
- "exported": "2026-11-26 23:09:51",
+ "exported": "2026-12-31 10:59:58",
  "author": "stardust-io",
  "license": {
   "spdx": "CC-BY-NC-4.0",
@@ -343,5 +327,6 @@
    0.05,
    0.4
   ]
- }
+ },
+ "fingerprint": null
 }
