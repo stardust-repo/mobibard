@@ -4,7 +4,7 @@
   // MML -> standard MIDI file, shared by Simple and Player ("MIDI 저장").
   // Uses the shared MML parser (MabiMml) for notes/tempos and the shared MIDI writer
   // (MabiMusicFormats.buildMidi) for the file, so playback timing and the saved MIDI match.
-  const VERSION = "1.0.1";
+  const VERSION = "1.0.2";
   const PPQ = 480;
   // The bundled MobiBard SoundFont is not GM-numbered (preset 0~14). Same table as the Editor's
   // MIDI export so a MobiBard instrument becomes the closest GM program in other apps.
@@ -20,7 +20,8 @@
   };
 
   // MML volume V1~V15 -> MIDI velocity 1~127, kept inside the band that midi-to-mml.js reads back as the same V
-  // (V2~V15 = 9 velocities each from 2). V0 notes are silent and never written: MIDI has no silent note-on.
+  // (V2~V15 = 9 velocities each from 2). V0 notes are silent: a saved MIDI leaves them out (MIDI has no silent note-on),
+  // but options.keepSilent keeps them with a marker so editing (re-placing notes) never loses them.
   function velocityFromMmlVolume(volume) {
     const v = clampInt(volume, 0, 15, 8);
     return clampInt(Math.min(Math.round((v * 127) / 15), 9 * v - 8), 1, 127, 100);
@@ -42,6 +43,7 @@
   // options.instruments: [{ bank, program }] per MML part (bank/program of the playback preset).
   // options.embeddedDefault: true when those presets come from the bundled MobiBard SoundFont.
   // options.partNames: track names per part.
+  // options.keepSilent: keep V0 notes, marked as silent (for the Player's internal MIDI, not for a saved file).
   function buildMidiFromMml(mml, options = {}) {
     const parser = window.MabiMml;
     const formats = window.MabiMusicFormats;
@@ -60,11 +62,12 @@
     let noteCount = 0;
     const tracks = (parsed.parts || []).map((part, index) => {
       const { bank, program, isDrums = false, fixedPitch = null } = resolveProgram(instruments[index], Boolean(options.embeddedDefault));
-      const notes = (part.notes || []).filter((note) => !(Number(note.volume) <= 0)).map((note) => ({
+      const notes = (part.notes || []).filter((note) => options.keepSilent || !(Number(note.volume) <= 0)).map((note) => ({
         startTick: Math.max(0, Math.round((Number(note.beat) || 0) * PPQ)),
         durationTick: Math.max(1, Math.round((Number(note.duration) || 0) * PPQ)),
         pitch: fixedPitch == null ? clampInt(note.midi, 0, 127, 60) : fixedPitch,
         velocity: velocityFromMmlVolume(note.volume),
+        ...(Number(note.volume) <= 0 ? { silent: true } : {}),
       }));
       noteCount += notes.length;
       return { name: String(names[index] || `MML ${index + 1}`), bank, program, isDrums, notes };

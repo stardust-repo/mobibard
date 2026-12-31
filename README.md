@@ -58,7 +58,7 @@ Simple·Player·Editor·MobiTheater·MobiBeats는 같은 공용 MML 파서(`plug
 ## 저장과 내보내기
 
 - **Editor 프로젝트**(`.mmlproj.json`, `mml-piano-roll-project` 형식): Editor의 저장 형식입니다. Simple·Player의 `로컬 저장`·`구글 저장`도 이 형식으로 저장합니다. 채널은 파트, 채널 악기는 재생 소리, 노트·템포는 저장하는 MML 그대로이며, MML 원문(`sourceMml`)을 함께 넣어 Simple·Player에서 다시 열면 같은 MML로 복원합니다. 읽기·쓰기는 공용 `plugins/formats/editor-project/format-editor-project.js`(`MabiEditorProject`)가 맡습니다.
-- **MIDI 저장**: Simple·Player는 공용 `plugins/common/mml-midi.js`(공용 MML 파서 + `MabiMusicFormats.buildMidi`, 480 PPQ)를 씁니다. 볼륨 V1~V15는 다시 불러와도 같은 V가 되는 세기로 쓰고, V0 노트는 소리가 없으므로 넣지 않습니다. 기본 MobiBard 음원 프리셋은 Editor MIDI 내보내기와 같은 표로 GM 악기 번호로 바꿉니다(Piano 0, Chalumeau 71, Flute 73, Harp 46, Lute 24, Mandolin 15, Violin 40, Xylophone 13, MusicBox 10, Guitar 25, Harmonica 22, Cat 53, Gramophone 0). BigDrum·Cymbals는 GM 드럼 채널(10번)의 Bass Drum 1(36)·Crash Cymbal 1(49)로, 뱅크 128은 드럼 채널로 보냅니다.
+- **MIDI 저장**: Simple·Player는 공용 `plugins/common/mml-midi.js`(공용 MML 파서 + `MabiMusicFormats.buildMidi`, 480 PPQ)를 씁니다. 볼륨 V1~V15는 다시 불러와도 같은 V가 되는 세기로 쓰고, V0 노트는 소리가 없으므로 저장하는 MIDI에는 넣지 않습니다. Player가 노트를 다시 배치할 때 쓰는 내부 MIDI에는 V0 표시와 함께 남깁니다(`keepSilent`). 기본 MobiBard 음원 프리셋은 Editor MIDI 내보내기와 같은 표로 GM 악기 번호로 바꿉니다(Piano 0, Chalumeau 71, Flute 73, Harp 46, Lute 24, Mandolin 15, Violin 40, Xylophone 13, MusicBox 10, Guitar 25, Harmonica 22, Cat 53, Gramophone 0). BigDrum·Cymbals는 GM 드럼 채널(10번)의 Bass Drum 1(36)·Crash Cymbal 1(49)로, 뱅크 128은 드럼 채널로 보냅니다.
 - **오디오 저장**: Editor·Player·Simple 공통으로 48 kHz 스테레오 Ogg Vorbis입니다(`plugins/common/audio-export.js`).
 - Simple·Player의 `저장` 메뉴(오디오 저장 · MIDI 저장 · 로컬 저장 · 구글 저장)는 공용 `plugins/common/save-menu.js`입니다. Google Drive 저장 폴더는 `MML_Mobibard`입니다.
 

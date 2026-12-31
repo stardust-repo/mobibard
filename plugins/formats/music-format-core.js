@@ -485,7 +485,11 @@
           events.push({ tick: start, order: 3.5, bytes: [0xb0 | noteChannel, 0x44, 127] });
           events.push({ tick: end, order: 3, bytes: [0xb0 | noteChannel, 0x44, 0] });
         }
-        events.push({ tick: start, order: 4, bytes: [0x90 | noteChannel, pitch, velocity] });
+        if (note.silent) {
+          // V0(소리 없는) 음 표시: MIDI에는 소리 없는 note-on이 없어, 바로 뒤 note-on이 V0임을 시퀀서 전용 메타로 알린다(프로그램 안에서만 쓰는 MIDI).
+          events.push({ tick: start, order: 4, bytes: [0xff, 0x7f, 0x07, 0x7d, 0x6d, 0x62, 0x56, 0x30, noteChannel, pitch] });
+        }
+        events.push({ tick: start, order: 4, bytes: [0x90 | noteChannel, pitch, note.silent ? 1 : velocity] });
         events.push({ tick: end, order: 2, bytes: [0x80 | noteChannel, pitch, 0] });
         if (note.lyric) events.push({ tick: start, order: 3, bytes: textMeta(0x05, note.lyric) });
       }

@@ -4,7 +4,7 @@
   "version": "6.4.0",
   "type": "repository-integrated-static-webpage",
   "deployment_root": "repository-root",
-  "updated_utc": "2026-12-31T07:04:22Z",
+  "updated_utc": "2026-12-31T07:26:57Z",
   "entry": "index.html",
   "files": [
     {
@@ -19,8 +19,8 @@
     },
     {
       "path": "index.html",
-      "size": 29248,
-      "sha256": "bf4dfaf0bbfb213f4173e3d162564b54ff10b7086bd81592eca728e13eb68c35"
+      "size": 29254,
+      "sha256": "f5a829a067e7af89d54144305e56851b1be5efd038cf5c168683a7a37d6f09e7"
     },
     {
       "path": "js/game.js",
@@ -81,8 +81,8 @@
     },
     {
       "path": "../plugins/common/midi-to-mml.js",
-      "size": 149014,
-      "sha256": "e1725b4c0ac13bc127346e24be28caf5650770344c28a57bfa8adbe596617dcd"
+      "size": 160989,
+      "sha256": "f4bd80d239f96a6091e5c11bcff545d425f228af8a05fc1ff55d787066b04a69"
     },
     {
       "path": "../plugins/common/mml-arranger.js",
@@ -201,8 +201,8 @@
     },
     {
       "path": "../plugins/formats/midi/midi-parser.js",
-      "size": 43599,
-      "sha256": "0271e8a4dc5bef026141d42df0f70c46d3a1ad3ba1e3f2c04577eb3a20120d73"
+      "size": 44338,
+      "sha256": "91973c7abb6059bb50b9c5d0962b58cc1aa4af6c38cbb130edc40499961a3b92"
     },
     {
       "path": "../plugins/formats/mmi/format-mmi.js",
@@ -231,8 +231,8 @@
     },
     {
       "path": "../plugins/formats/music-format-core.js",
-      "size": 29006,
-      "sha256": "6fce1b1a53cf0ff8c0b81442b87085e6d6bada0dde177edb3e4cc06eb9307963"
+      "size": 29383,
+      "sha256": "19f9685521075a716ca0dcaef5caa77db9306f79d8fa88f696a3b18b4b51fd0c"
     },
     {
       "path": "../plugins/formats/musicxml/format-musicxml.js",

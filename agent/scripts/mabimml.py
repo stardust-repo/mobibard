@@ -34,7 +34,7 @@ import struct
 import sys
 from fractions import Fraction
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 # ───────────────────────── 기본 상수 (docs/01-mml-spec.md) ─────────────────────────
 CELLS_PER_WHOLE = 192          # 온음표 = 192칸
@@ -156,7 +156,9 @@ def drum_hit_volume(key, velocity):
 
 
 def volume_to_velocity(volume):
-    return max(1, min(127, int(round(max(0, min(15, volume)) * 127 / 15))))
+    """MML 볼륨 V1~V15 → MIDI 세기. velocity_to_volume으로 다시 읽으면 같은 V가 된다. V0은 소리가 없으므로 MIDI에 쓰지 않는다."""
+    v = max(1, min(15, int(round(volume))))
+    return max(1, min(127, int(math.floor(v * 127 / 15 + 0.5)), 9 * v - 8))
 
 
 # ───────────────────────── 길이 (칸) ─────────────────────────
@@ -1390,7 +1392,7 @@ def simplify(score, tempo_threshold=None, volume_delta=None, fill_rests=None):
             lo, hi = min(n.vol for n in ch), max(n.vol for n in ch)
             cur = None
             for n in ch:
-                if cur is not None and n.vol not in (lo, hi) and abs(n.vol - cur) <= volume_delta:
+                if cur and n.vol and n.vol not in (lo, hi) and abs(n.vol - cur) <= volume_delta:
                     n.vol = cur
                 cur = n.vol
         if fill_rests:
@@ -1796,6 +1798,8 @@ def write_midi(score, instruments=None):
         name = (INSTRUMENTS[inst][0]).encode("utf-8")
         evs.append((0, -1, b"\xFF\x03" + vlq(len(name)) + name))
         for n in ch:
+            if n.vol <= 0:
+                continue                    # V0: 소리 없는 음(MIDI에는 소리 없는 note-on이 없다)
             k = key if key is not None else n.pitch
             evs.append((tick(n.start), 2, bytes([0x90 | c, k, volume_to_velocity(n.vol)])))
             evs.append((tick(n.end), 1, bytes([0x80 | c, k, 0])))

@@ -1894,8 +1894,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     if (optimizer.setVolumesMml && previewFixedVolumes.some(volume => volume != null)) {
       out = resultMml(optimizer.setVolumesMml(out, {
         partCount: partSlots(),
-        partVolumes: previewFixedVolumes,
-        preserveZeroMinOne: true
+        partVolumes: previewFixedVolumes
       }), out);
     }
     const previewVolumeDeltas = channels.map(channel => channel.volumeFixed == null ? (Number(channel.volumeDelta) || 0) : 0);
@@ -1903,7 +1902,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       out = resultMml(optimizer.adjustVolumesMml(out, {
         partCount: partSlots(),
         partDeltas: previewVolumeDeltas,
-        preserveZeroMinOne: true
+        raiseZeroMinOne: true
       }), out);
     }
     const previewOctaveDeltas = channels.map(channel => Number(channel.octaveDelta) || 0);
@@ -2100,14 +2099,14 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       out = stage.output;
       previousKey = stage.key;
 
+      state.volumeStageInput = out;   // 볼륨 조절 전 MML(볼륨 분포 미리보기용)
       const fixedVolumes = state.options.channels.map(channel => channel.volumeFixed == null ? null : Number(channel.volumeFixed));
       stage = pipelineStage(stageIndex++, previousKey, "volumeFixed", fixedVolumes, out, input => {
         if (!optimizer.setVolumesMml || !fixedVolumes.some(volume => volume != null)) return input;
         transformCalls.volumeFixed += 1;
         return resultMml(optimizer.setVolumesMml(input, {
           partCount: partSlots(),
-          partVolumes: fixedVolumes,
-          preserveZeroMinOne: true
+          partVolumes: fixedVolumes
         }), input);
       }, diagnostics);
       out = stage.output;
@@ -2120,7 +2119,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
         return resultMml(optimizer.adjustVolumesMml(input, {
           partCount: partSlots(),
           partDeltas: volumeDeltas,
-          preserveZeroMinOne: true
+          raiseZeroMinOne: true
         }), input);
       }, diagnostics);
       out = stage.output;
@@ -2476,6 +2475,11 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     });
   }
 
+  // 최종 복사용 MML: 소리가 없는 V0 음을 쉼표로 바꾼다. 읽을 수 없는 MML(편집 중)은 그대로 돌려준다.
+  function withoutSilentNotes(mml) {
+    try { return window.MabiOptimizer?.removeSilentNotesMml?.(mml, { partCount: partSlots() }).mml ?? mml; } catch (_) { return mml; }
+  }
+
   function splitPagesForCopy(mml) {
     const maxChars = Math.max(200, Math.min(5000, Math.round(Number(state.options.split.maxChars) || 2400)));
     const searchPercent = [50, 60, 70, 80, 90].includes(Number(state.options.split.searchPercent)) ? Number(state.options.split.searchPercent) : 50;
@@ -2488,16 +2492,18 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       return cached.pages;
     }
 
-    const sourceParts = normalizeMainToParts(input);
+    // 복사하는 결과에는 소리가 없는 V0 음을 넣지 않는다(편집 중인 MML에는 그대로 남는다).
+    const exportInput = withoutSilentNotes(input);
+    const sourceParts = normalizeMainToParts(exportInput);
     const sourceLengths = sourceParts.map(part => String(part || "").length);
     if (sourceLengths.every(length => length <= maxChars)) {
-      const pages = [{ index: 1, mml: input, parts: sourceParts, lengths: sourceLengths, maxPartLength: Math.max(0, ...sourceLengths) }];
+      const pages = [{ index: 1, mml: exportInput, parts: sourceParts, lengths: sourceLengths, maxPartLength: Math.max(0, ...sourceLengths) }];
       state.copySplitCache = { mml: input, maxChars, searchPercent, pages };
       return pages;
     }
 
     if (!window.MabiOptimizer?.splitMmlPages) {
-      const pages = [{ index: 1, mml: input, parts: sourceParts }];
+      const pages = [{ index: 1, mml: exportInput, parts: sourceParts }];
       state.copySplitCache = { mml: input, maxChars, searchPercent, pages };
       return pages;
     }
@@ -2513,11 +2519,12 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     const result = window.MabiOptimizer.splitMmlPages(input, {
       partCount: partSlots(),
       maxChars,
+      dropSilent: true,
       searchEndPercent: searchPercent,
       maxCommonSilenceBeats: 2,
       preferredPages: canReusePlan ? plan.pages : undefined
     });
-    const pages = Array.isArray(result?.pages) && result.pages.length ? result.pages : [{ index: 1, mml: input, parts: sourceParts }];
+    const pages = Array.isArray(result?.pages) && result.pages.length ? result.pages : [{ index: 1, mml: exportInput, parts: sourceParts }];
     state.copySplitCache = { mml: input, maxChars, searchPercent, pages };
     state.copySplitPlan = {
       sourceVersion: state.sourceVersion,
@@ -4606,7 +4613,11 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
 #draft-volume:${adjustments.join(",")}
 #draft-fixed:${fixed.join(",")}`;
     if (state.metricsCache.volumeSource === cacheKey && state.metricsCache.volume.length === partSlots()) return state.metricsCache.volume;
-    const baseStats = getNoteMetricStats(source);
+    // V0 노트가 있는 곡에서 볼륨을 고치는 중이면 볼륨 조절 전 MML에서 센다(조절한 결과만 보면 원래 V0이던 노트를 가려낼 수 없다).
+    const applied = state.options.channels;
+    const pendingVolume = draft.some((channel, index) => adjustments[index] !== 0 || (channel.volumeFixed ?? null) !== (applied[index]?.volumeFixed ?? null));
+    const fromStage = pendingVolume && /v0(?!\d)/i.test(state.volumeStageInput || "");
+    const baseStats = getNoteMetricStats(fromStage ? state.volumeStageInput : source);
     const rows = baseStats.map((stats, index) => {
       if (!stats?.total) return { total: 0, items: [] };
       const counts = new Map();
@@ -4614,16 +4625,15 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       if (fixedVolume != null) {
         const target = Math.max(1, Math.min(15, Math.round(Number(fixedVolume) || 1)));
         for (const [baseVolume, count] of stats.volumeCounts || []) {
-          const sourceVolume = Math.max(0, Math.min(15, Math.round(Number(baseVolume) || 0)));
-          const volume = sourceVolume === 0 ? 0 : target;
+          const volume = target;
           counts.set(volume, (counts.get(volume) || 0) + Number(count || 0));
         }
       } else {
-        const delta = adjustments[index] || 0;
+        const delta = fromStage ? Number(draft[index]?.volumeDelta || 0) : (adjustments[index] || 0);
         for (const [baseVolume, count] of stats.volumeCounts || []) {
           const sourceVolume = Math.max(0, Math.min(15, Math.round(Number(baseVolume) || 0)));
           const volume = sourceVolume === 0
-            ? 0
+            ? Math.max(0, Math.min(15, Math.round(delta)))
             : Math.max(1, Math.min(15, Math.round(sourceVolume + delta)));
           counts.set(volume, (counts.get(volume) || 0) + Number(count || 0));
         }
@@ -5604,6 +5614,12 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     button.classList.toggle("active", on);
     button.setAttribute("aria-pressed", on ? "true" : "false");
   }
+  // 볼륨 옵션을 적용하면 V0 음이 갖게 될 채널별 볼륨(0 = 그대로 소리 없음). 노트를 다시 배치할 때 이 음들을 소리 나는 음으로 본다.
+  window.MobibardPlayerSilentRaise = () => state.options.channels.map(channel => (channel.volumeFixed != null
+    ? Math.max(0, Math.min(15, Math.round(Number(channel.volumeFixed) || 0)))
+    : Math.max(0, Math.min(15, Math.round(Number(channel.volumeDelta) || 0)))));
+  // 배치 결과를 직접 고치지 않았는가(고친 MML은 다시 배치하면 사라지므로 자동으로 다시 배치하지 않는다).
+  window.MobibardPlayerSourceUntouched = () => Boolean(state.sourceMml) && state.sourceMml === state.originalMml && !state.manualEdited;
   window.MobibardPlayerDrumStyle = () => (state.options.drumReinterpret !== false ? "mabi" : "raw");
 
   // 벤드 표현(기본 켬): 피치벤드 · 포르타멘토 · 모노 모드를 슬러로 옮긴다. 페달(서스테인 등)은 옵션과 관계없이 늘 반영한다.
@@ -6016,7 +6032,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
     const host = state.ui.copyRows;
     if (!host) return;
     const mainMml = $("mainMml")?.value || "";
-    const fullParts = normalizeMainToParts(mainMml);
+    const fullParts = normalizeMainToParts(withoutSilentNotes(mainMml));   // 글자 수도 복사되는 결과 기준
     const parallel = partSlots() > 6;
     host.replaceChildren();
 
@@ -6095,7 +6111,7 @@ window.MobibardPartSlots = window.MobibardPartSlots || (() => {
       actions.append(copyButton);
     }
     if (parallel) {
-      actions.append(scoreCopyButton("B", () => scoreMmlFromSlots($("mainMml")?.value || "", 1), !fullParts.slice(6).some(Boolean)));
+      actions.append(scoreCopyButton("B", () => scoreMmlFromSlots(withoutSilentNotes($("mainMml")?.value || ""), 1), !fullParts.slice(6).some(Boolean)));
     }
     fullRow.append(meta, actions);
     host.append(fullRow);
@@ -6846,6 +6862,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   let midiAppliedSettingsSnapshot = null;
   let midiConvertQueued = false;
   let midiConvertQueuedReason = "";
+  let midiAppliedSilentRaise = "null";
   let midiConvertRequestTimer = 0;
   let splitPreviewButton = null;
   let splitPreviewButtonText = "";
@@ -11709,6 +11726,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       const built = api.buildMidiFromMml(String(detail?.mml || ""), {
         title: name,
         embeddedDefault: true,
+        keepSilent: true,   // V0 음도 남겨 볼륨을 올리면 소리가 나게 한다
         instruments: (detail?.instrumentTargets || []).map(id => ({ bank: 0, program: soundTargets.find(item => item.id === id)?.preset ?? 0 })),
         maxParts: PART_SLOT_MAX,
         partNames: Array.from({ length: PART_SLOT_MAX }, (_, index) => PART_LABELS[index])
@@ -12930,7 +12948,37 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     return normalizeArrangeSettings(settings.arrange).total;
   }
 
+  // 원본에 V0 음이 있고 볼륨 옵션이 그 음을 소리 나게 하면 채널별 볼륨, 아니면 null.
+  const midiSilentCache = new WeakMap();
+  function midiSilentRaise() {
+    const bytes = pendingMidiImport?.bytes;
+    if (!bytes) return null;
+    if (!midiSilentCache.has(bytes)) {
+      let hasSilent = false;
+      try { hasSilent = window.MabiMidi.parseMidiFile(bytes).notes.some(note => note.silent); } catch (_) {}
+      midiSilentCache.set(bytes, hasSilent);
+    }
+    if (!midiSilentCache.get(bytes)) return null;
+    const raise = (window.MobibardPlayerSilentRaise?.() || []).slice(0, partSlots());
+    return raise.some(volume => volume > 0) ? raise : null;
+  }
+
+  // 볼륨 옵션 때문에 V0 음이 소리 나게 되거나 다시 V0이 되면, 바뀐 상태로 노트를 다시 배치한다.
+  // 노트 분류기가 배치한 결과일 때만 한다(불러온 MML의 원래 배치나 직접 고친 MML은 건드리지 않는다).
+  window.addEventListener("mobibard:options-applied", () => {
+    if (!pendingMidiImport || !pendingMidiSettings || !midiLastAppliedSignature || midiConvertBusy) return;
+    if (JSON.stringify(midiSilentRaise()) === midiAppliedSilentRaise) return;
+    if (window.MobibardPlayerSourceUntouched?.() === false) return;
+    requestMidiConvert({ reason: "quantize" });
+  });
+
   function collectMidiConvertOptions(settings = pendingMidiSettings) {
+    const options = collectMidiConvertBaseOptions(settings);
+    const silentRaise = midiSilentRaise();
+    return silentRaise ? { ...options, silentRaise } : options;
+  }
+
+  function collectMidiConvertBaseOptions(settings) {
     const sourceLabel = getMidiImportSourceLabel();
     if (!settings) throw new Error(i18nText("midi.settings_missing", [sourceLabel]));
     if (isMidiManualMode(settings)) {
@@ -13521,6 +13569,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       drumStyle: window.MobibardPlayerDrumStyle?.() || "mabi",
       performance: window.MobibardPlayerPerformance?.() !== false,
       effects: window.MobibardPlayerEffects?.() || {},
+      ...(midiSilentRaise() ? { silentRaise: midiSilentRaise() } : {}),
       channelQuantize: normalizeChannelQuantizeList(settings.channelQuantize),
       channelSlur: normalizeChannelSlurList(settings.channelSlur),
       channelSlurWindow: normalizeChannelSlurWindowList(settings.channelSlurWindow),
@@ -13625,6 +13674,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
       const midiGroupCount = Number(pendingMidiSettings?.groups?.length || 0);
       const saved = Math.max(0, Number(normalized.saved) || 0);
       midiLastAppliedSignature = requestSignature;
+      midiAppliedSilentRaise = JSON.stringify(options.silentRaise || null);
       if (normalizedReason === "quantize") {
         // 확정된 악기 구성은 유지하고 양자화 값만 새 적용 상태에 반영한다.
         midiAppliedSettingsSnapshot = cloneMidiPendingSettings(settingsForConvert);
@@ -15858,7 +15908,8 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
   async function copyVisibleMml() {
     let text;
     try {
-      text = normalizeMmlForCopy(optimizeMml(mainMml?.value || "").mml);
+      // 최종 복사: 소리가 없는 V0 음은 쉼표로 바꾼다.
+      text = normalizeMmlForCopy(optimizeMml(window.MabiOptimizer.removeSilentNotesMml(mainMml?.value || "").mml).mml);
     } catch (err) {
       showToast([i18nText("err.copy"), i18nText("mml.optimize_error_detail", [shortError(err)])].filter(Boolean).join(": "), "error");
       return;
@@ -15937,6 +15988,7 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     flashButton(saveBtn, i18nText("st.save_done"));
   }
 
+  // 저장하는 프로젝트는 다시 편집하는 파일이라 V0 음을 그대로 둔다(MIDI 저장은 mml-midi.js가 뺀다).
   function getFullMmlForExport() {
     // 병렬 악보: 악보 A · B를 두 줄(MML@...; 두 개)로 저장한다. 다시 불러오면 병렬 악보로 열린다.
     if (partSlots() > 6 && typeof window.MobibardScoreMml === "function") {
@@ -16230,8 +16282,9 @@ window.MobibardStartPlayerApp = function MobibardStartPlayerApp() {
     for (const note of notes) {
       const part = clampInt(Number(note?.part ?? 0), 0, PART_SLOT_MAX - 1);
       const midi = Number(note?.midi);
-      if (!Number.isFinite(midi) || Number(note?.volume ?? 0) <= 0) continue;
+      if (!Number.isFinite(midi)) continue;
       pianoRollVisibleCache.push({
+        silent: Number(note?.volume ?? 0) <= 0,   // V0 음: 소리는 없지만 볼륨을 올리면 나므로 점선으로 보여 준다
         start: Math.max(0, Number(note?.start) || 0),
         durationSec: Math.max(0.02, Number(note?.durationSec) || 0.02),
         midi: clampInt(midi, 0, 127),

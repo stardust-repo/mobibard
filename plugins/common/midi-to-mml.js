@@ -549,12 +549,14 @@
   // 드럼 노트는 종류별 볼륨, 그 밖의 노트는 세기를 그대로 볼륨으로 바꾼다.
   // drumHit: 마비노기식 재해석, drumRaw: 파일의 세기 그대로.
   function noteMmlVolume(note, velocity) {
+    if (note?.silent) return 0;
     if (note?.drumHit) return note.drumHit.volume;
     if (note?.drumRaw) return midiVelocityToMmlVolume(velocity);
     return note?.isBeat ? drumHitVolume(note.midi, velocity) : midiVelocityToMmlVolume(velocity);
   }
 
   function playbackVelocity(note) {
+    if (note?.silent) return 0;
     const value = Number(note?.effectiveVelocity);
     if (Number.isFinite(value)) return clampInt(Math.round(value), 0, 127);
     return clampInt(Math.round(Number(note?.velocity) || 0), 0, 127);
@@ -578,6 +580,94 @@
   }
 
   // division: 16 / 32 / 64. 셋잇단 자리는 같은 결의 셋잇단 격자로(이미 칸에 놓인 노트라 "정확한 파일"로 본다).
+  // ---- V0(소리 없는) 음 -------------------------------------------------------------------------------
+  // MML의 V0 음은 볼륨을 올리면 소리가 날 수 있는 음이라 버리지 않는다. 다만 지금은 들리지 않으므로 노트 분류 · 배치 판단에는 넣지 않고,
+  // 소리 나는 음을 모두 배치한 뒤 남은 빈자리에 V0 그대로 놓는다(소리 나는 음은 옮기거나 자르지 않는다).
+  //   keepStart: 시작 위치를 바꿀 수 없을 때(에디터) — 그 음이 시작하는 자리가 비어 있는 채널에만 넣는다.
+  function placeSilentNotes(voices, silentNotes, allow = null, { keepStart = false } = {}) {
+    let skipped = 0;
+    const endOf = (voice, i) => {
+      const n = voice[i], next = voice[i + 1];
+      return Math.min(Math.max(n.endGrid, n.fullEndGrid || 0), next ? next.startGrid : Infinity);
+    };
+    for (const voice of voices) voice.sort((a, b) => a.startGrid - b.startGrid || a.endGrid - b.endGrid);
+    const list = (silentNotes || []).slice().sort((a, b) => a.startGrid - b.startGrid || b.midi - a.midi);
+    for (const note of list) {
+      let best = null;
+      voices.forEach((voice, channel) => {
+        if (allow && !allow(note, channel)) return;
+        let lo = 0, hi = voice.length;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (voice[mid].startGrid <= note.startGrid) lo = mid + 1; else hi = mid; }
+        for (let at = lo; at <= voice.length; at++) {
+          const prev = voice[at - 1], next = voice[at];
+          const start = Math.max(note.startGrid, prev ? endOf(voice, at - 1) : 0);
+          const end = Math.min(note.endGrid, next ? next.startGrid : Infinity);
+          if (end - start >= GRID_64 && !(keepStart && start !== note.startGrid)) {
+            const near = [prev, next].filter(Boolean).map(n => Math.abs(n.midi - note.midi));
+            const score = [end - start, near.length ? 1 : 0, near.length ? -Math.min(...near) : 0];
+            let better = !best;
+            if (best) for (let k = 0; k < score.length; k++) if (score[k] !== best.score[k]) { better = score[k] > best.score[k]; break; }
+            if (better) best = { score, channel, at, start, end };
+          }
+          if (keepStart || !next || next.startGrid >= note.endGrid) break;
+        }
+      });
+      if (!best) { skipped++; continue; }
+      const voice = voices[best.channel];
+      Object.assign(note, { startGrid: best.start, endGrid: best.end, durGrid: best.end - best.start, slur: false });
+      delete note.fullEndGrid;
+      // V0 음에서 슬러로 이어지면 뒤의 음까지 소리가 사라진다.
+      if (voice[best.at]?.slur && voice[best.at].startGrid === best.end) voice[best.at].slur = false;
+      voice.splice(best.at, 0, note);
+    }
+    return skipped;
+  }
+
+  // 볼륨 조절로 V0 음이 소리 나게 되면(options.silentRaise[채널] > 0 = 그 채널에서 V0 음이 갖게 될 볼륨) 그 음도 소리 나는 음으로 보고 다시 배치한다.
+  // V0 음이 어느 채널에 놓이는지에 따라 소리가 나는지가 정해지므로, 먼저 배치해 보고 소리 나게 된 음을 넣어 다시 배치한다.
+  // 다시 배치했을 때 볼륨을 올리지 않은 채널로 간 음은 빼고 되풀이한다(빼기만 하므로 반드시 끝난다). 결과 MML에는 늘 V0으로 쓰고, 볼륨은 호출한 쪽이 올린다.
+  const SILENT_RAISE_PASSES = 6;
+  function withSilentRaise(convert, bytes, fileName, options) {
+    const raise = Array.isArray(options.silentRaise) ? options.silentRaise.map(v => clampInt(Number(v) || 0, 0, 15)) : [];
+    let result = convert(bytes, fileName, options, null);
+    if (!raise.some(v => v > 0) || !result.silentPlacement.size) return result;
+    // 빈자리가 없어 놓이지 못한 음(-1)도 소리가 나게 되면 배치 후보다.
+    const highest = Math.max(...raise);
+    const raisedVolume = channel => (channel < 0 ? highest : raise[channel] || 0);
+    let active = new Map([...result.silentPlacement].map(([key, channel]) => [key, raisedVolume(channel)]).filter(([, volume]) => volume > 0));
+    for (let pass = 0; pass < SILENT_RAISE_PASSES && active.size; pass++) {
+      result = convert(bytes, fileName, options, active);
+      const stay = new Map([...active].filter(([key]) => raisedVolume(result.silentPlacement.get(key) ?? -1) > 0));
+      if (stay.size === active.size) return result;
+      active = stay;
+    }
+    return active.size ? result : convert(bytes, fileName, options, null);
+  }
+
+  // 파일의 V0 음마다 번호(silentKey)를 붙이고, 이번 배치에서 소리 나는 음으로 볼 것(active: 번호 → 볼륨)은 세기를 준다.
+  function applySilentRaise(notes, active) {
+    notes.forEach((note, index) => {
+      if (!note.silent) return;
+      note.silentKey = index;
+      const volume = active?.get(index) || 0;
+      if (!(volume > 0)) return;
+      note.silent = false;
+      note.raised = true;
+      note.velocity = note.effectiveVelocity = volume === 1 ? 1 : 9 * volume - 8;
+    });
+  }
+
+  // 배치가 끝난 뒤: 소리 나는 음으로 보고 배치한 V0 음을 V0으로 되돌린다. V0과 소리 나는 음 사이는 슬러로 잇지 않는다.
+  function finishRaisedNotes(voices) {
+    const placement = new Map();
+    voices.forEach((voice, channel) => voice.forEach((note, i) => {
+      if (note.silentKey != null) placement.set(note.silentKey, channel);
+      if (note.raised) note.velocity = 0;
+      if (note.slur && i > 0 && Boolean(voice[i - 1].raised) !== Boolean(note.raised)) note.slur = false;
+    }));
+    return placement;
+  }
+
   function requantizeVoiceNotes(voice, division) {
     if (!Array.isArray(voice) || !voice.length) return voice;
     const spans = MabiTime.quantizeWithTriplets(voice, { division, exact: true, getStart: n => n.startGrid, getEnd: n => n.endGrid });
@@ -660,7 +750,7 @@
         if (!isMmlPitchSupported(n.midi)) return null;
         const sourceInfo = getInstrumentGroupInfo(n);
         const choiceId = sourceToChoice.get(sourceInfo.id) || sourceInfo.choiceId;
-        if (choiceId !== choice.id) return null;
+        if (choiceId !== choice.id || n.silent) return null;   // V0 음은 들리지 않는다
         const startGrid = Math.max(0, Math.round(n.startTick / ticksPerGrid));
         // 원음 미리듣기: 페달로 늘어난 길이까지 울린다.
         const durGrid = Math.max(1, Math.round((Math.max(n.endTick, n.pedalEndTick || 0) - n.startTick) / ticksPerGrid));
@@ -808,7 +898,7 @@
     const ppq = midi.ppq;
     const ticksPerGrid = ppq / GRID_PER_BEAT;
     let nextNoteId = 1;
-    const rawNotes = midi.notes.map(n => {
+    const rawNotes = midi.notes.filter(n => !n.silent).map(n => {
       const sourceInfo = getInstrumentGroupInfo(n);
       const startGrid = Math.max(0, Math.round(n.startTick / ticksPerGrid));
       const durGrid = Math.max(1, Math.round((Math.max(n.endTick, n.pedalEndTick || 0) - n.startTick) / ticksPerGrid));
@@ -1132,8 +1222,13 @@
   }
 
 
-  function midiToMml(bytes, _fileName = "MIDI", options = {}) {
+  function midiToMml(bytes, fileName = "MIDI", options = {}) {
+    return withSilentRaise(convertMidiToMml, bytes, fileName, options);
+  }
+
+  function convertMidiToMml(bytes, _fileName, options, silentActive) {
     const midi = parseMidiFile(bytes, options);
+    applySilentRaise(midi.notes, silentActive);
     if (midi.smpteDivision) throw new Error(tr("midi.err_smpte"));
 
     const ppq = midi.ppq;
@@ -1179,7 +1274,10 @@
       return selectedSet.has(sourceToChoice.get(info.id) || info.choiceId);
     });
     const spanOf = new Map();
-    quantizeTickNotes(selectedMidiNotes, ticksPerGrid, quantizeDivision).forEach((span, index) => spanOf.set(selectedMidiNotes[index], span));
+    // V0 음이 소리 나는 음의 격자 판단에 끼지 않게 따로 맞춘다.
+    for (const list of [selectedMidiNotes.filter(n => !n.silent), selectedMidiNotes.filter(n => n.silent)]) {
+      if (list.length) quantizeTickNotes(list, ticksPerGrid, quantizeDivision).forEach((span, index) => spanOf.set(list[index], span));
+    }
     const rawNotes = midi.notes
       .map(n => {
         if (!isMmlPitchSupported(n.midi)) return null;
@@ -1197,7 +1295,10 @@
           endGrid: startGrid + durGrid,
           durGrid,
           midiVelocity: playbackVelocity(n),
-          velocity: (choice?.isBeat || sourceInfo.isBeat) ? drumHitVolume(beatDrumKey(n), playbackVelocity(n)) : midiVelocityToMmlVolume(playbackVelocity(n)),
+          ...(n.silent ? { silent: true } : {}),
+          ...(n.raised ? { raised: true } : {}),
+          ...(n.silentKey != null ? { silentKey: n.silentKey } : {}),
+          velocity: n.silent ? 0 : (choice?.isBeat || sourceInfo.isBeat) ? drumHitVolume(beatDrumKey(n), playbackVelocity(n)) : midiVelocityToMmlVolume(playbackVelocity(n)),
           startTick: n.startTick,
           endTick: n.endTick,
           // 벤드로 나뉜 뒤 조각은 늘 슬러(다시 치지 않음), 레가토 · 포르타멘토 페달은 가져오기 설정을 따른다.
@@ -1222,7 +1323,7 @@
     // 드럼 해석(Player): "mabi" = 마비노기식 북 · 심벌, "raw" = 파일의 길이 · 세기 그대로. 없으면 종류별 볼륨 표.
     if (options.drumStyle === "mabi" || options.drumStyle === "raw") {
       for (const note of rawNotes) {
-        if (note.channel !== 9) continue;
+        if (note.channel !== 9 || note.silent) continue;
         const hit = options.drumStyle === "mabi" ? mabiDrumHit(note.midi, note.midiVelocity) : null;
         if (options.drumStyle === "raw") {
           note.drumRaw = true;
@@ -1257,14 +1358,18 @@
     notes.sort((a, b) => a.startGrid - b.startGrid || b.midi - a.midi || b.velocity - a.velocity);
 
     const maxEndGrid = Math.max(0, ...notes.map(n => n.endGrid));
-    const assignableNotes = notes.filter(note => exportChannels.some(ch => canChannelUseNote(note, ch)));
+    const assignable = notes.filter(note => exportChannels.some(ch => canChannelUseNote(note, ch)));
+    // V0 음은 소리 나는 음의 배치 · 후처리가 모두 끝난 뒤 빈자리에 넣는다(모두 V0이면 보통 음처럼 배치한다).
+    const silentNotes = assignable.some(note => !note.silent) ? assignable.filter(note => note.silent) : [];
+    const assignableNotes = silentNotes.length ? assignable.filter(note => !note.silent) : assignable;
     const assignment = assignNotesToVoices(assignableNotes, exportChannels, null, {
       ignoreSingle64thOverlap: options.ignoreSingle64thOverlap === true,
       // One quantize step: with 32nd-note quantization (6 cells) overlaps are multiples of the step, so a fixed
       // 64th-note tolerance would never apply.
       ignorableOverlapGrid: Math.max(IGNORABLE_OVERLAP_GRID, gridStep)
     });
-    const { voices, skipped, placed, overlapMerged } = assignment;
+    const { voices, placed, overlapMerged } = assignment;
+    let { skipped } = assignment;
     restoreSustainCappedVoices(voices);   // 소리 길이는 원래대로(다음 음 전까지)
     // 채널별 후처리: 이 채널의 양자화(없으면 전체 값)가 기준보다 굵으면 다시 맞추고, 켜 둔 유형의 자동 슬러를 붙인다.
     const slurStats = [];
@@ -1294,6 +1399,11 @@
       const source = voices[0].slice();
       effectKinds.forEach(kind => effects.push(fillEffectGaps(kind, source, voices, targets)));
     }
+    const silentPlacement = new Map([...assignable.filter(note => note.silentKey != null).map(note => [note.silentKey, -1]), ...finishRaisedNotes(voices)]);
+    if (silentNotes.length) {
+      skipped += placeSilentNotes(voices, silentNotes, (note, i) => canChannelUseNote(note, exportChannels[i]));
+      voices.forEach((voice, i) => voice.forEach(note => { if (note.silentKey != null) silentPlacement.set(note.silentKey, i); }));
+    }
     const finalEndGrid = Math.max(maxEndGrid, ...voices.flatMap(v => v.map(n => n.endGrid || 0)), 0);
     let parts = voices.map((v, i) => voiceToMml64(v, i % manualScoreSize === 0 ? tempoGridEvents : [], i % manualScoreSize === 0 ? finalEndGrid : 0, tempoGridEvents));
     // 채널별 볼륨 간소화: 전체를 같은 규칙으로 간소화한 뒤 켠 채널의 결과만 가져온다.
@@ -1309,7 +1419,7 @@
       fmt(totalUsed),
       fmt(skipped)
     ]);
-    return { mml, parts, message, warnings, selectedInstrumentGroups: Array.from(selectedSet), partCount: exportChannels.length, roles, exportChannels, skipped, unsupportedPitchCount, mergedCount, placed, overlapMerged, quantizeDivision,
+    return { mml, parts, message, warnings, selectedInstrumentGroups: Array.from(selectedSet), partCount: exportChannels.length, roles, exportChannels, skipped, unsupportedPitchCount, mergedCount, placed, overlapMerged, quantizeDivision, silentPlacement,
       leadBeats: sourceLeadBeatsOf(midi),
       slurStats, effects, autoTargets: smartAuto ? exportChannels.map(ch => ch.autoTarget || null) : null,
       analysisWindow: smartAuto?.analysisWindow || null };
@@ -1357,12 +1467,12 @@
       if (!choice) continue;
       rawNotes.push({
         midi: n.midi, startTick: n.startTick, endTick: n.endTick, channel: n.channel,
-        midiVelocity: playbackVelocity(n), program: normalizeProgram(n.program),
+        midiVelocity: playbackVelocity(n), program: normalizeProgram(n.program), silent: Boolean(n.silent),
         choiceId, isBeat: Boolean(choice.isBeat || info.isBeat)
       });
     }
     const labelled = labelNotesWithArranger(rawNotes, midi, ppq);
-    const pitchedAll = rawNotes.filter(n => !n.isBeat);
+    const pitchedAll = rawNotes.filter(n => !n.isBeat && !n.silent);
     if (!labelled && pitchedAll.length) {
       const sorted = pitchedAll.map(n => n.midi).sort((a, b) => a - b);
       const lo = sorted[Math.floor(sorted.length * 0.3)], hi = sorted[Math.floor(sorted.length * 0.7)];
@@ -1379,6 +1489,8 @@
       st.notes.push(n);
       if (!n.isBeat && n.aiLabel) st.label[n.aiLabel]++;
     }
+    // V0 음은 추천 판단에서 뺀다. V0 음만 있는 악기는 채널에서 빠져 음이 사라지지 않게 그대로 센다.
+    for (const st of stats.values()) if (st.notes.some(n => !n.silent)) st.notes = st.notes.filter(n => !n.silent);
     // options.excludeIds: 추천에서 뺄 악기(Player의 "미분류: 제외" 등). 빠진 악기는 어느 채널에도 넣지 않는다.
     const excluded = new Set((options.excludeIds || []).map(String));
     const all = Array.from(stats.values()).filter(st => st.notes.length > 0 && !excluded.has(String(st.id)));
@@ -1511,7 +1623,7 @@
   function labelNotesWithArranger(rawNotes, midi, ppq, windowOption = "auto") {
     const arranger = window.MabiArranger;
     if (!arranger?.arrangeSource) return false;
-    const pitched = rawNotes.filter(n => !n.isBeat && Number.isFinite(n.startTick) && Number.isFinite(n.endTick) && n.endTick > n.startTick);
+    const pitched = rawNotes.filter(n => !n.isBeat && !n.silent && Number.isFinite(n.startTick) && Number.isFinite(n.endTick) && n.endTick > n.startTick);
     if (!pitched.length) return false;
     const chOf = n => (n.channel === 9 ? 15 : clampInt(n.channel, 0, 15));
     const notes = pitched.map(n => ({ s: n.startTick, e: n.endTick, p: n.midi, v: Math.max(1, n.midiVelocity || 64), ch: chOf(n) }))
@@ -1555,7 +1667,7 @@
     });
     const autoIdx = exportChannels.map((cfg, i) => (cfg.role === "auto" ? i : -1)).filter(i => i >= 0);
     const weight = { melody: 4, bass: 3, counter: 2, harmony: 1 };
-    const minNotes = Math.max(8, Math.round(0.02 * rawNotes.length));
+    const minNotes = Math.max(8, Math.round(0.02 * rawNotes.filter(n => !n.silent).length));
     const allowed = r => r === "harmony" || (!claimed.has(r) && total[r] >= minNotes);
     // 같은 악기 범위의 자동 채널끼리는 주선율이 앞 채널, 베이스가 뒤 채널로 가도록 아주 작은 순서 가산을 둔다.
     const value = (i, r) => {
@@ -1671,7 +1783,7 @@
   function mergeDuplicateGridNotes(rawNotes) {
     const byKey = new Map();
     for (const n of rawNotes) {
-      const key = `${n.instrumentGroupId}|${n.midi}|${n.startGrid}|${n.endGrid}`;
+      const key = `${n.instrumentGroupId}|${n.midi}|${n.startGrid}|${n.endGrid}|${n.silent ? "s" : n.raised ? "r" : ""}`;
       let item = byKey.get(key);
       if (!item) {
         item = { ...n, midiVelocities: [n.midiVelocity], sourceCount: 1, mergedIds: [n.id] };
@@ -1712,7 +1824,17 @@
     return ["auto", "all", "half", "none"].includes(mode) ? mode : "all";
   }
 
+  // V0 음(silent)은 배치 판단에서 빼고, 소리 나는 음을 배치한 뒤 빈자리에 넣는다. 모두 V0이면 보통 음처럼 배치한다.
   function assignNotesToVoices(notes, exportChannelsOrCount, oldRoles = null, assignmentOptions = {}) {
+    const silentNotes = notes.filter(note => note.silent);
+    if (!silentNotes.length || silentNotes.length === notes.length) return assignAudibleNotes(notes, exportChannelsOrCount, oldRoles, assignmentOptions);
+    const result = assignAudibleNotes(notes.filter(note => !note.silent), exportChannelsOrCount, oldRoles, assignmentOptions);
+    const configs = Array.isArray(exportChannelsOrCount) ? exportChannelsOrCount : null;
+    result.skipped += placeSilentNotes(result.voices, silentNotes, configs ? (note, i) => canChannelUseNote(note, configs[i]) : null, { keepStart: true });
+    return result;
+  }
+
+  function assignAudibleNotes(notes, exportChannelsOrCount, oldRoles = null, assignmentOptions = {}) {
     const exportChannels = Array.isArray(exportChannelsOrCount)
       ? exportChannelsOrCount
       : Array.from({ length: clampInt(exportChannelsOrCount || 3, 1, 6) }, (_, i) => ({ role: oldRoles?.[i] || defaultRoles(exportChannelsOrCount || 3)[i] || "auto", overlapMergeMode: "none", overlapMerge: false, selectedInstrumentGroups: [] }));
@@ -2477,10 +2599,15 @@
     return ppq > 0 && Number.isFinite(first) ? Math.max(0, first / ppq) : null;
   }
 
-  function arrangeMidiToMml(bytes, _fileName = "MIDI", options = {}) {
+  function arrangeMidiToMml(bytes, fileName = "MIDI", options = {}) {
+    return withSilentRaise(convertArrangedMidi, bytes, fileName, options);
+  }
+
+  function convertArrangedMidi(bytes, _fileName, options, silentActive) {
     const arranger = window.MabiArranger;
     if (!arranger?.arrangeSource) throw new Error("MML arranger is unavailable");
     const midi = parseMidiFile(bytes, options);
+    applySilentRaise(midi.notes, silentActive);
     if (midi.smpteDivision) throw new Error(tr("midi.err_smpte"));
     const ppq = midi.ppq;
     const quantizeDivision = normalizeQuantizeDivision(options.quantizeDivision);
@@ -2527,6 +2654,10 @@
     // 효과 깊이(리버브 · 코러스)도 같은 열쇠로 기억한다.
     const fxDepth = { reverb: new Map(), chorus: new Map() };
     const ordered = [...midi.notes].sort((a, b) => a.startTick - b.startTick);
+    // V0 음은 엔진에 넘기지 않고 따로 모아 두었다가 빈자리에 넣는다.
+    let silentNotes = [];
+    const pitchKey = (tick, pitch) => `${tick}|${((pitch % 12) + 12) % 12}`;
+    const audibleKeys = new Set(silentActive ? midi.notes.filter(n => !n.silent && !n.raised).map(n => pitchKey(n.startTick, n.midi)) : []);
     for (const n of ordered) {
       if (!(n.endTick > n.startTick)) continue;
       const info = getInstrumentGroupInfo(n);
@@ -2539,7 +2670,11 @@
       const asDrum = info.isBeat && ch !== 9;
       if (!(ch in progs) && ch !== 9 && !asDrum) progs[ch] = normalizeProgram(n.program);
       // len: 겹침 정리 전의 원본 길이(드럼을 파일 그대로 옮길 때 쓴다).
-      notes.push({ s: n.startTick, e: n.endTick, p: asDrum ? beatDrumKey(n) : clampInt(n.midi, 0, 127), v: Math.max(1, playbackVelocity(n)), ch: asDrum ? 9 : ch, len: n.endTick - n.startTick,
+      // 소리 나는 음과 같은 자리 · 같은 음이름이면 어차피 하나로 합쳐지므로 V0 쪽은 빈자리로 돌린다.
+      const covered = n.raised && audibleKeys.has(pitchKey(n.startTick, n.midi));
+      const target = n.silent || covered ? silentNotes : notes;
+      target.push({ s: n.startTick, e: n.endTick, p: asDrum ? beatDrumKey(n) : clampInt(n.midi, 0, 127), v: Math.max(1, playbackVelocity(n)), ch: asDrum ? 9 : ch, len: n.endTick - n.startTick,
+        ...(n.silentKey != null ? { silentKey: n.silentKey, raised: Boolean(n.raised) } : {}),
         trackIndex: n.trackIndex, sourceChannel: ch,
         ...(ch !== 9 && !asDrum ? { prog: normalizeProgram(n.program) } : {}),
         link: ch !== 9 && Boolean(n.bendLink || (n.legato && window.MobibardImportSlur !== false)),
@@ -2547,6 +2682,9 @@
         ...(ch !== 9 && n.chorus > 0 ? { chorus: n.chorus } : {}),
         ...(n.pedalEndTick > n.endTick && ch !== 9 ? { pe: n.pedalEndTick } : {}) });
     }
+    // 고른 악기가 모두 V0이면 보통 음처럼 정리하고 볼륨만 V0으로 쓴다.
+    const allSilent = !notes.length && silentNotes.length > 0;
+    if (allSilent) { notes.push(...silentNotes); silentNotes = []; }
     if (!notes.length) throw new Error(tr("midi.err_selected_no_notes"));
     notes.sort((a, b) => a.s - b.s || a.p - b.p);
     // 겹침 무시(공용 규칙 MabiNoteTiming): 64분음표 이하로 겹치면 앞 노트를 잘라 둘 다 살린다. editor와 같은 규칙.
@@ -2609,6 +2747,19 @@
     const voiceChannels = result.channels;
     const voiceInstIds = voiceChannels.map(c => c.instId || (c.drum === 'cymbal' ? 'cymbal' : c.drum ? 'bigdrum' : 'piano'));
     while (voiceInstIds.length < channelCount) voiceInstIds.push('piano');
+    // 소리 나게 된 V0 음: 엔진은 노트의 다른 정보를 넘기지 않으므로 같은 자리 · 같은 음이름으로 되찾는다(소리 나는 음과 겹치는 자리는 소리 나는 음으로 본다).
+    const raisedKeys = new Map();
+    if (!allSilent) {
+      const keyOf = n => `${n.ch === 9 ? "d" : ""}${linkKey(n.cs, n.p)}`;
+      for (const n of notes) if (n.raised) raisedKeys.set(keyOf(n), n.silentKey);
+      if (raisedKeys.size) for (const n of notes) if (!n.raised) raisedKeys.delete(keyOf(n));
+    }
+    const raisedKeyOf = (n, startGrid) => {
+      if (!raisedKeys.size) return null;
+      if (!Array.isArray(n.src) || !n.src.length) return raisedKeys.get(linkKey(startGrid, n.p)) ?? null;
+      const keys = n.src.map(([key]) => raisedKeys.get(`d${linkKey(startGrid, key)}`) ?? null);
+      return keys.every(key => key != null) ? keys[0] : null;
+    };
     const voices = voiceChannels.map(c => c.notes.map(n => {
       const startGrid = n.xs != null ? Math.round(n.xs) : quantizeGridValue(n.s / ticksPerGrid, gridStep, 0);
       let endGrid = n.xe != null ? Math.max(startGrid + GRID_64, Math.round(n.xe)) : Math.max(startGrid + gridStep, quantizeGridValue(n.e / ticksPerGrid, gridStep, 0));
@@ -2627,7 +2778,8 @@
           if (length > 0) endGrid = startGrid + Math.max(gridStep, quantizeGridValue(length / ticksPerGrid, gridStep, 0));
         } else velocity = Math.max(...n.src.map(([key, v]) => drumHitVolume(key, v)));
       }
-      return { midi: fold(n.p), startGrid, endGrid, durGrid: endGrid - startGrid, velocity, drumHit };
+      const raisedKey = raisedKeyOf(n, startGrid);
+      return { midi: fold(n.p), startGrid, endGrid, durGrid: endGrid - startGrid, velocity: allSilent ? 0 : velocity, drumHit, ...(raisedKey != null ? { raised: true, silentKey: raisedKey } : {}) };
     }).sort((a, b) => a.startGrid - b.startGrid));
     for (const voice of voices) for (let i = 1; i < voice.length; i++) {
       if (voice[i - 1].endGrid > voice[i].startGrid) { voice[i - 1].endGrid = voice[i].startGrid; voice[i - 1].durGrid = voice[i - 1].endGrid - voice[i - 1].startGrid; }
@@ -2696,6 +2848,24 @@
       const depthOf = (n, field) => fxDepth[field].get(linkKey(n.startGrid, n.midi)) || 0;
       effectKinds.forEach(kind => effects.push(fillEffectGaps(kind, source, cleanVoices, targets, depthOf)));
     }
+    const silentPlacement = new Map([...notes, ...silentNotes].filter(n => n.silentKey != null).map(n => [n.silentKey, -1]));
+    finishRaisedNotes(cleanVoices).forEach((channel, key) => silentPlacement.set(key, channel));
+    if (allSilent) for (const voice of cleanVoices) for (const n of voice) n.velocity = 0;
+    if (silentNotes.length) {
+      const spans = quantizeTickNotes(silentNotes.map(groupNote), cellTicks, quantizeDivision, undefined, undefined, gridOffset);
+      const drumKindOf = n => (getDrumGroup(n.p).key === "metal" ? "cymbal" : "drum");
+      const list = silentNotes.map((n, i) => ({
+        midi: fold(n.p), startGrid: spans[i].start - startShift, endGrid: spans[i].end - startShift, durGrid: spans[i].end - spans[i].start,
+        velocity: 0, silentKey: n.silentKey, drumKind: n.ch === 9 ? drumKindOf(n) : ""
+      }));
+      placeSilentNotes(cleanVoices, list, (n, i) => (scoreLayout ? i % 6 < scoreLayout[Math.floor(i / 6)] : i < channelCount) && String(slotChannels[i]?.drum || "") === n.drumKind);
+      cleanVoices.forEach((voice, i) => voice.forEach(n => {
+        if (n.silentKey == null) return;
+        silentPlacement.set(n.silentKey, i);
+        // 북 · 심벌 채널의 음높이는 하나로 정해져 있다.
+        if (n.drumKind) n.midi = voice.find(other => !other.drumKind)?.midi ?? n.midi;
+      }));
+    }
     const finalEndGrid = Math.max(0, ...cleanVoices.flatMap(v => v.map(n => n.endGrid)));
     // 악보마다(scoreSize 채널 묶음) 첫 채널에 템포와 끝 길이를 넣는다. 확장이 아니면 0번 채널만.
     const parts = cleanVoices.map((v, i) => voiceToMml64(v, i % scoreSize === 0 ? tempoGridEvents : [], i % scoreSize === 0 ? finalEndGrid : 0, tempoGridEvents));
@@ -2703,7 +2873,7 @@
     return {
       mml, parts, partCount: parts.length, scoreLayout, warnings: warnings.concat(result.warnings || []), notices: result.notices || [],
       leadBeats: sourceLeadBeatsOf(midi),
-      quantizeDivision, analysisWindow, preserved: result.preserved, slurStats, effects,
+      quantizeDivision, analysisWindow, preserved: result.preserved, slurStats, effects, silentPlacement,
       instIds: voiceInstIds, // MML 채널 순서대로 모비바드 악기 id (재생용)
       channels: result.channels.map(c => ({ mml: c.mml, player: c.player, main: c.main, role: c.role, roleKey: c.roleKey, inst: c.inst, noteCount: c.notes.length, shift: c.shift })),
     };

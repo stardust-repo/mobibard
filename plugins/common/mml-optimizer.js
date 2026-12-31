@@ -92,6 +92,56 @@
     return { mml, parts: outputParts, before, after, saved: before - after, tempoMap };
   }
 
+  // V0(소리 없는) 음 지우기: 최종 복사 · 내보내기에서만 쓴다. 편집 중에는 볼륨을 올리면 소리가 날 수 있으므로 지우지 않는다.
+  // 음 자리를 같은 길이의 쉼표로 바꾸고, V0 음뒤에 남은 끝 쉼표는 없앤다. V0 음이 없는 채널은 원본 그대로 둔다.
+  // (슬러로 이어진 음은 읽을 때 이미 첫 음의 볼륨을 받으므로, 마비노기 규칙에서는 V0에 이어진 음도 함께 지워진다.)
+  function silentEventsToRests(events) {
+    let removed = 0;
+    let previousSilent = false;
+    let out = events.map(ev => {
+      if (ev.type !== "note") { previousSilent = false; return ev; }
+      if (clamp(ev.volume, 0, 15) <= 0) {
+        removed++;
+        previousSilent = true;
+        const rest = { ...ev, type: "rest", silentRest: true };
+        delete rest.midi; delete rest.volume; delete rest.slurFromPrev;
+        return rest;
+      }
+      const next = previousSilent && ev.slurFromPrev ? { ...ev, slurFromPrev: false } : ev;
+      previousSilent = false;
+      return next;
+    });
+    if (removed) {
+      let end = out.length;
+      while (end > 0 && out[end - 1].type === "rest") end--;
+      if (out.slice(end).some(ev => ev.silentRest)) out = out.slice(0, end);
+    }
+    return { events: out, removed };
+  }
+
+  function removeSilentNotesMml(text, options = {}) {
+    const source = String(text || "");
+    const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || Math.max(6, splitMmlPartsStrict(source).length)));
+    const sourceParts = splitMmlPartsStrict(source).slice(0, partCount);
+    while (sourceParts.length < partCount) sourceParts.push("");
+    if (!/v\s*0*0(?!\d)/i.test(source)) return { mml: source, parts: sourceParts, removed: 0 };
+    const parsedParts = sourceParts.map((part, index) => parsePart(part, index, { mergeRests: false }));
+    const tempoMap = normalizeTempoEvents(parsedParts.flatMap(p => p.tempos));
+    const hasAnyContent = parsedParts.some(p => p.events.length || p.tempos.length || String(p.raw || "").trim());
+    const cleaned = parsedParts.map(p => silentEventsToRests(p.events));
+    const removed = cleaned.reduce((sum, item) => sum + item.removed, 0);
+    if (!removed) return { mml: source, parts: sourceParts, removed: 0 };
+    const tempoOutsideFirst = parsedParts.some((p, index) => index > 0 && p.tempos.length);
+    const outputParts = sourceParts.slice();
+    for (let i = 0; i < partCount; i++) {
+      if (!cleaned[i].removed && !(tempoOutsideFirst && (isScoreHead(i) || parsedParts[i].tempos.length))) continue;
+      let events = mergeAdjacentRests(cleaned[i].events);
+      if (isScoreHead(i)) events = injectTempoEvents(events, tempoMap);
+      outputParts[i] = renderPart(events, { isMelody: isScoreHead(i), startTempo: tempoMap[0]?.bpm || DEFAULT_TEMPO, tempoMap, forceHeader: isScoreHead(i) && hasAnyContent, partIndex: i });
+    }
+    return { mml: composeMml(outputParts, { preserveEmpty: true, partCount }), parts: outputParts, removed };
+  }
+
   // 슬러 규칙 적용(마비노기 규칙일 때만): 붙여넣은 원본에 &가 있어도, 슬러 창(SLUR_WINDOW_RULE)이나 MABI_MAX_SUSTAIN(3초 · 50%)
   // 때문에 실제로는 이어지지 않는 음이 있는 채널만 다시 써서 그 자리를 새로 울리는 음으로 바꾼다. 해당 없는 채널은 원본 그대로 둔다.
   // 템포가 첫 채널이 아닌 곳에 있으면 템포를 잃지 않도록 모든 채널을 함께 다시 쓴다.
@@ -776,6 +826,7 @@
   function adjustVolumesMml(text, options = {}) {
     const partCount = Math.max(1, Math.min(MAX_PART_COUNT, options.partCount || 6));
     const preserveZeroMinOne = Boolean(options.preserveZeroMinOne);
+    const raiseZeroMinOne = Boolean(options.raiseZeroMinOne);   // V0 음도 올리면 소리가 난다. 소리 나던 음은 V1 아래로 내리지 않는다.
     const partDeltas = Array.isArray(options.partDeltas)
       ? Array.from({ length: partCount }, (_, index) => {
           const value = Number(options.partDeltas[index] ?? 0);
@@ -814,6 +865,8 @@
         let afterVolume = clamp(unclamped, 0, 15);
         if (preserveZeroMinOne) {
           afterVolume = beforeVolume === 0 ? 0 : Math.max(1, afterVolume);
+        } else if (raiseZeroMinOne && beforeVolume > 0) {
+          afterVolume = Math.max(1, afterVolume);
         }
         touchedNotes++;
         if (afterVolume !== beforeVolume) changedNotes++;
@@ -1810,11 +1863,19 @@
     const maxCommonSilenceUnits = Math.max(0, Math.round(Number(options.maxCommonSilenceBeats ?? options.minCommonSilenceBeats ?? 2) * durationUnits(4, 0)));
     const maxPages = Math.max(1, Math.min(200, Math.round(Number(options.maxPages || 120))));
 
-    const sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
+    let sourceParts = splitMmlPartsStrict(text).slice(0, partCount);
     while (sourceParts.length < partCount) sourceParts.push("");
 
-    const sourceLengths = sourceParts.map(part => String(part || "").length);
     const parsedParts = sourceParts.map((part, index) => parsePart(part, index, { mergeRests: false }));
+    // dropSilent: 나눠 복사하는 결과에서 V0 음을 지운다(나누는 자리 표시는 V0이 있는 원문의 위치를 그대로 가리킨다).
+    if (options.dropSilent) {
+      const cleaned = removeSilentNotesMml(text, { partCount });
+      if (cleaned.removed) {
+        sourceParts = cleaned.parts.slice();
+        for (const part of parsedParts) part.events = silentEventsToRests(part.events).events;
+      }
+    }
+    const sourceLengths = sourceParts.map(part => String(part || "").length);
     const tempoMap = normalizeTempoEvents(parsedParts.flatMap(p => p.tempos));
     const splitTempoSecondIndex = buildTempoSecondIndex(tempoMap);
     const totalUnits = Math.max(
@@ -3550,5 +3611,5 @@
     return Array.from(parts || []).reduce((sum, part) => sum + String(part || "").trim().length, 0);
   }
 
-  window.MabiOptimizer = Object.freeze({ version: "5.1.1", optimizeMml, applySlurRulesMml, generateDynamicsMml, simplifyTemposMml, countShortRestsMml, trimShortRestsMml, addLeadingSilenceMml, adjustVolumesMml, setVolumesMml, simplifyVolumesMml, applyFadeMml, transposeOctavesMml, mapPitchesMml, applyTechniquesMml, splitMmlPages, getMmlTimeline, trimTimeRangeMml });
+  window.MabiOptimizer = Object.freeze({ version: "5.1.1", optimizeMml, removeSilentNotesMml, applySlurRulesMml, generateDynamicsMml, simplifyTemposMml, countShortRestsMml, trimShortRestsMml, addLeadingSilenceMml, adjustVolumesMml, setVolumesMml, simplifyVolumesMml, applyFadeMml, transposeOctavesMml, mapPitchesMml, applyTechniquesMml, splitMmlPages, getMmlTimeline, trimTimeRangeMml });
 })();

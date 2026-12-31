@@ -2478,7 +2478,7 @@
   function renderAutoPartRangeStats(channels, startBeat, endBeat, tempos, cache) {
     const key = `${Number(startBeat).toFixed(9)}:${Number(endBeat).toFixed(9)}`;
     if (cache?.has(key)) return cache.get(key);
-    const rawMml = channelsToMmlRange(channels, startBeat, endBeat, tempos, { includeTempo: true, optimized: false });
+    const rawMml = channelsToMmlRange(channels, startBeat, endBeat, tempos, { includeTempo: true, optimized: false, dropSilent: true });
     const parts = splitMmlPartsForExport(normalizeMmlTextCase(String(rawMml || "").trim()));
     const order = parts.map((part, index) => ({ index, part, raw: part.length }))
       .filter((entry) => entry.raw > 0)
@@ -13903,7 +13903,7 @@
     state.channelMmlEdit.partDirtyIndexes = new Set();
     const ranges = getChannelMmlPartRanges();
     ranges.forEach((range, index) => {
-      let rendered = channelsToMmlRange(channels, range.startBeat, range.endBeat, tempos, { includeTempo, optimized });
+      let rendered = channelsToMmlRange(channels, range.startBeat, range.endBeat, tempos, { includeTempo, optimized, dropSilent: false });
       if (!rendered && includeTempo) {
         rendered = `MML@T${getTempoAtBeatFromCollection(range.startBeat, tempos)};`;
         if (optimized) rendered = optimizeEditorExportMml(rendered);
@@ -17620,17 +17620,21 @@
       const fullDurGrid = Math.max(minGrid, Math.round((Number(item.durationBeat) || CONFIG.minimumNoteBeat) / GRID_BEAT));
       // MABI_MAX_SUSTAIN: 3초를 넘는 음은 3초까지만 자리를 차지한다(뒤로는 다른 음이 들어올 수 있다).
       const durGrid = Math.max(minGrid, Math.min(fullDurGrid, Math.floor(capMabiSustainBeat(Number(item.startBeat) || 0, fullDurGrid * GRID_BEAT) / GRID_BEAT + 1e-6)));
-      const velocity = Math.max(1, Math.min(127, Math.round(Number(item.velocity) || 100)));
+      // V0 노트는 소리가 없어 배치 판단에 넣지 않고 빈자리에만 놓는다(없애지 않는다).
+      const silent = getNoteVolume(item) <= 0;
+      const velocity = silent ? 0 : Math.max(1, Math.min(127, Math.round(Number(item.velocity) || 100)));
       const midi = clamp(Math.round(Number(item.pitch) || 60), 0, 127);
       const choiceId = `allow:${(item.allowed || []).join(",")}`;
       // 공용 코드처럼 같은 음높이·같은 구간의 완전 중복 노트는 하나만 남깁니다.
-      const dedupeKey = `${choiceId}|${midi}|${startGrid}|${startGrid + durGrid}`;
+      const dedupeKey = `${choiceId}|${midi}|${startGrid}|${startGrid + durGrid}|${silent ? "s" : ""}`;
       const current = best.get(dedupeKey);
       if (current && current.velocity >= velocity) continue;
       const id = current ? current.id : nextId++;
       const gridNote = {
         id, midi, startGrid, endGrid: startGrid + durGrid, durGrid,
         velocity, midiVelocity: velocity,
+        ...(silent ? { silent: true } : {}),
+        ...(fullDurGrid > durGrid ? { fullEndGrid: startGrid + fullDurGrid } : {}),
         instrumentGroupId: choiceId, instrumentChoiceId: choiceId,
         isBeat: Boolean(item.isBeat), isPercussion: Boolean(item.isBeat),
         sourceChannel: Number.isFinite(item.sourceChannel) ? item.sourceChannel : 0,
@@ -25732,6 +25736,9 @@
     for (const note of pool || []) {
       if (String(note.sourceChannelId) !== targetId || selected.has(note._mergeCandidateKey)) continue;
       const startKey = Number(note.startBeat || 0).toFixed(9);
+      // V0 노트가 다른 채널에서 온 소리 나는 노트의 중간을 자르지 않게 한다.
+      if (getNoteVolume(note) <= 0 && selectedExternal.some((other) => getNoteVolume(other) > 0
+        && other.startBeat < note.startBeat && other.startBeat + other.durationBeat > note.startBeat + 1e-7)) continue;
       if (!selectedExternalStartKeys.has(startKey)) selected.add(note._mergeCandidateKey);
     }
     return selected;
@@ -25865,6 +25872,7 @@
         startBeat: note.startBeat,
         durationBeat: note.durationBeat,
         velocity: note.velocity,
+        volume: note.volume,
         sourceChannel: arrangerChannelBySource.get(src).channel,
         program: arrangerChannelBySource.get(src).program,
         allowed: sourceSet.has(src) ? allTargetIndexes : [targets.indexOf(src)],
@@ -26714,7 +26722,9 @@
   }
 
   function chooseChannelMergeNoteCandidate(group, role, previousPitch = null) {
-    const notes = [...(group || [])];
+    // 소리가 없는 V0 노트는 후보에서 뺀다(모두 V0일 때만 고른다).
+    const audible = (group || []).filter((note) => getNoteVolume(note) > 0);
+    const notes = audible.length ? audible : [...(group || [])];
     if (!notes.length) return null;
     const strength = (note) => getNotePlaybackVelocity(note);
     if (role === "high") {
@@ -30406,6 +30416,7 @@
   }
 
   function getMmlChannelCharacterCount(channel, { includeTempo = false, tempos = getSortedTempos(), exportEndBeat = null } = {}) {
+    [channel] = withoutSilentChannelNotes([channel]);
     if (!channel?.notes?.length) return 0;
     const normalized = channel.notes.map((note) => ({
       ...note,
@@ -30489,7 +30500,17 @@
     })));
   }
 
-  function channelsToMmlRange(channels, startBeat, endBeat, tempos = getSortedTempos(), { includeTempo = true, optimized = true } = {}) {
+  // 최종 내보내기에서는 소리가 없는 V0 노트를 뺀다(편집 · 저장에는 그대로 남는다). 마비노기 규칙에서 V0에 슬러로 이어진 노트도 소리가 없다.
+  function withoutSilentChannelNotes(channels) {
+    return (channels || []).map((channel) => {
+      if (!channel?.notes?.some((note) => getNoteVolume(note) <= 0)) return channel;
+      const headOf = buildSlurVolumeMap(channel)?.headOf;
+      return { ...channel, notes: channel.notes.filter((note) => getNoteVolume(headOf?.get(note) || note) > 0) };
+    });
+  }
+
+  function channelsToMmlRange(channels, startBeat, endBeat, tempos = getSortedTempos(), { includeTempo = true, optimized = true, dropSilent = optimized } = {}) {
+    if (dropSilent) channels = withoutSilentChannelNotes(channels);
     const start = Math.max(0, Number(startBeat) || 0);
     const end = Math.max(start + CONFIG.minimumNoteBeat, Number(endBeat) || start + CONFIG.minimumNoteBeat);
     const fullVoices = [];
@@ -30885,7 +30906,8 @@
     return output.join("");
   }
 
-  function channelsToMml(channels, { tempos = getSortedTempos(), originBeat = 0, includeTempo = true, optimized = true } = {}) {
+  function channelsToMml(channels, { tempos = getSortedTempos(), originBeat = 0, includeTempo = true, optimized = true, dropSilent = optimized } = {}) {
+    if (dropSilent) channels = withoutSilentChannelNotes(channels);
     const selectedChannels = (channels || []).filter((channel) => channel?.notes?.length);
     if (!selectedChannels.length) return "";
     const firstBeat = Math.max(0, Number(originBeat) || 0);
@@ -30944,7 +30966,7 @@
     // 마비꼬 트랙은 파트가 3개(멜로디/화음1/화음2)뿐이라, 그룹과 트랙을 1:1로 두지 않고
     // 같은 그룹(같은 악기)의 채널 보이스를 모아 3개를 넘을 때마다 트랙을 하나씩 더 만든다(모듈이 3개 단위로 분할).
     const buckets = new Map();
-    (channels || []).filter((channel) => channel?.notes?.length).forEach((channel) => {
+    withoutSilentChannelNotes(channels).filter((channel) => channel?.notes?.length).forEach((channel) => {
       const normalized = channel.notes.map((note) => ({
         ...note,
         startBeat: Math.max(0, snapBeatToUnit(note.startBeat, CONFIG.gridBeat)),

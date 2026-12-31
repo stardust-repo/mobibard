@@ -374,6 +374,22 @@
       const x = X(start);
       const nw = Math.max(2, n.durationSec * pps - (n.durationSec * pps > 4 ? 1 : 0));
       const y = Y(n.midi) + noteOffset;
+      if (n.silent) {
+        // V0(소리 없는) 음: 채널 색 점선 테두리 + 아주 옅은 채움
+        const hover = hoverNote === n;
+        roundRect(ctx, x, y, nw, noteH, Math.min(3, noteH / 2, nw / 2));
+        ctx.fillStyle = ctx.strokeStyle = col.parts[n.part] || col.parts[0];
+        ctx.globalAlpha = n.muted ? 0.05 : 0.14;
+        ctx.fill();
+        ctx.globalAlpha = hover ? 1 : (n.muted ? 0.25 : 0.75);
+        if (hover) ctx.strokeStyle = col.accent;
+        ctx.lineWidth = hover ? 2 : 1;
+        ctx.setLineDash(hover ? [] : [3, 2]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        hits.push({ x, y, w: nw, h: noteH, note: n });
+        continue;
+      }
       const active = start <= current + 0.01 && end > current;
       ctx.globalAlpha = n.muted ? 0.22 : (active ? 1 : 0.86);
       ctx.fillStyle = col.parts[n.part] || col.parts[0];
@@ -529,7 +545,7 @@
         oc.fillStyle = col.muted;
         for (const n of ghosts) oc.fillRect(n.start / duration * w, 3 + (hi - n.midi) * step + (step - lineH) / 2, Math.max(1, n.durationSec / duration * w), lineH);
         for (const n of notes) {
-          oc.globalAlpha = n.muted ? 0.2 : 0.85;
+          oc.globalAlpha = n.silent ? 0.25 : (n.muted ? 0.2 : 0.85);
           oc.fillStyle = col.parts[n.part] || col.parts[0];
           const x = n.start / duration * w;
           const nw = Math.max(1, n.durationSec / duration * w);

@@ -255,6 +255,9 @@
           meta.instrumentName = decodeMetaText(data);
         } else if (type === 0x01 || type === 0x02 || type === 0x05 || type === 0x06 || type === 0x07) {
           document.textEvents.push({ ...base, type, text: decodeMetaText(data) });
+        } else if (type === 0x7f && data.length === 7 && data[0] === 0x7d && data[1] === 0x6d && data[2] === 0x62 && data[3] === 0x56 && data[4] === 0x30) {
+          // 모비바드가 MML의 V0 음에 붙인 표시(music-format-core.js buildMidi): 뒤따르는 note-on이 소리 없는 음이다.
+          document.channelEvents.push({ ...base, port: midiPort, channel: data[5] & 0x0f, kind: "silentMark", midi: data[6] & 0x7f });
         }
         if (type === 0x2f) break;
         continue;
@@ -315,6 +318,7 @@
     const channelStates = new Map();
     const open = new Map();
     const notes = [];
+    const silentMarks = new Set();
 
     const stateFor = (port, channel) => {
       const safePort = clampInt(port, 0, 127, 0);
@@ -380,11 +384,17 @@
 
       const midi = clampInt(event.midi, 0, 127, 0);
       const key = `${port}:${channel}:${midi}`;
+      if (event.kind === "silentMark") {
+        silentMarks.add(key);
+        continue;
+      }
       if (event.kind === "noteOn") {
+        const silent = silentMarks.delete(key);
         if (!open.has(key)) open.set(key, []);
         open.get(key).push({
           tick: event.tick,
           velocity: clampInt(event.velocity, 1, 127, 1),
+          silent,
           volume: state.volume,
           expression: state.expression,
           legato: Boolean(state.legato),
@@ -422,6 +432,7 @@
         channelVolume: started.volume,
         expression: started.expression,
         ...(started.legato ? { legato: true } : {}),
+        ...(started.silent ? { silent: true } : {}),
         ...(started.reverb > 0 ? { reverb: started.reverb } : {}),
         ...(started.chorus > 0 ? { chorus: started.chorus } : {}),
         pan: started.pan,
@@ -461,6 +472,7 @@
             channelVolume: item.volume ?? 127,
             expression: item.expression ?? 127,
             pan: item.pan ?? 64,
+            ...(item.silent ? { silent: true } : {}),
             ...(item.reverb > 0 ? { reverb: item.reverb } : {}),
             ...(item.chorus > 0 ? { chorus: item.chorus } : {}),
             releaseVelocity: 0,

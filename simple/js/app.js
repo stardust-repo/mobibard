@@ -662,6 +662,11 @@
     }).mml;
   }
 
+  // 최종 복사용: 붙여넣은 MML의 V0(소리 없는) 음을 쉼표로 바꾼다.
+  function withoutSilentNotes(mml) {
+    try { return window.MabiOptimizer?.removeSilentNotesMml?.(mml, { partCount: currentPartCount }).mml ?? mml; } catch (_) { return mml; }
+  }
+
   function splitForCopy(mml) {
     if (!window.MabiOptimizer?.splitMmlPages) {
       return [{ index: 1, mml, parts: splitMmlPartsFallback(mml) }];
@@ -669,6 +674,7 @@
     const split = window.MabiOptimizer.splitMmlPages(mml, {
       partCount: currentPartCount,
       maxChars: MAX_SPLIT_CHARS,
+      dropSilent: true,   // 최종 복사에는 소리가 없는 V0 음을 넣지 않는다
       // Player와 동일한 의미: 마지막 허용 위치에서 뒤로 탐색하되
       // 앞에서부터 50% 지점까지만 탐색한다.
       searchEndPercent: 50
@@ -777,7 +783,7 @@
     els.fullScoreTitle.textContent = t("fullScore");
     els.copyAllButton.textContent = t("copy");
     els.copyAllButton.classList.remove("copied");
-    const fullParts = splitMmlPartsFallback(currentMml);
+    const fullParts = splitMmlPartsFallback(withoutSilentNotes(currentMml));
     while (fullParts.length < currentPartCount) fullParts.push("");
     els.fullScoreDetail.textContent = formatPartDetail(fullParts);
     els.resultsSummary.textContent = showSplitResults ? t("pages", [pages.length]) : "";
@@ -1489,7 +1495,7 @@
   els.playbackSlider.addEventListener("change", finishSeek);
   els.playbackSlider.addEventListener("pointerup", () => setTimeout(finishSeek, 0));
 
-  els.copyAllButton.addEventListener("click", () => void copyText(currentMml, els.copyAllButton, "copy"));
+  els.copyAllButton.addEventListener("click", () => void copyText(withoutSilentNotes(currentMml), els.copyAllButton, "copy"));
   els.settingsButton.addEventListener("click", toggleSettingsMenu);
   els.languageSelect.addEventListener("change", () => void applyLanguage(els.languageSelect.value, true, "user"));
   els.themeButton.addEventListener("click", toggleTheme);
