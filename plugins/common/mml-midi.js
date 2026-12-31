@@ -4,7 +4,7 @@
   // MML -> standard MIDI file, shared by Simple and Player ("MIDI 저장").
   // Uses the shared MML parser (MabiMml) for notes/tempos and the shared MIDI writer
   // (MabiMusicFormats.buildMidi) for the file, so playback timing and the saved MIDI match.
-  const VERSION = "1.0.0";
+  const VERSION = "1.0.1";
   const PPQ = 480;
   // The bundled MobiBard SoundFont is not GM-numbered (preset 0~14). Same table as the Editor's
   // MIDI export so a MobiBard instrument becomes the closest GM program in other apps.
@@ -19,10 +19,11 @@
     return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
   };
 
-  // MML volume V0~V15 -> MIDI velocity 1~127.
+  // MML volume V1~V15 -> MIDI velocity 1~127, kept inside the band that midi-to-mml.js reads back as the same V
+  // (V2~V15 = 9 velocities each from 2). V0 notes are silent and never written: MIDI has no silent note-on.
   function velocityFromMmlVolume(volume) {
     const v = clampInt(volume, 0, 15, 8);
-    return clampInt((v * 127) / 15, 1, 127, 100);
+    return clampInt(Math.min(Math.round((v * 127) / 15), 9 * v - 8), 1, 127, 100);
   }
 
   function resolveProgram(instrument, embeddedDefault) {
@@ -59,7 +60,7 @@
     let noteCount = 0;
     const tracks = (parsed.parts || []).map((part, index) => {
       const { bank, program, isDrums = false, fixedPitch = null } = resolveProgram(instruments[index], Boolean(options.embeddedDefault));
-      const notes = (part.notes || []).map((note) => ({
+      const notes = (part.notes || []).filter((note) => !(Number(note.volume) <= 0)).map((note) => ({
         startTick: Math.max(0, Math.round((Number(note.beat) || 0) * PPQ)),
         durationTick: Math.max(1, Math.round((Number(note.duration) || 0) * PPQ)),
         pitch: fixedPitch == null ? clampInt(note.midi, 0, 127, 60) : fixedPitch,

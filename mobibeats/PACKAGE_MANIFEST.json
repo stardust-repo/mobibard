@@ -4,7 +4,7 @@
   "version": "6.4.0",
   "type": "repository-integrated-static-webpage",
   "deployment_root": "repository-root",
-  "updated_utc": "2026-12-28T12:27:33Z",
+  "updated_utc": "2026-12-31T07:04:22Z",
   "entry": "index.html",
   "files": [
     {
@@ -19,8 +19,8 @@
     },
     {
       "path": "index.html",
-      "size": 29249,
-      "sha256": "334201e18edb2c20db091992c986ad12e8b17e0ed83af88c5fc0380e83f96162"
+      "size": 29248,
+      "sha256": "bf4dfaf0bbfb213f4173e3d162564b54ff10b7086bd81592eca728e13eb68c35"
     },
     {
       "path": "js/game.js",
@@ -81,8 +81,8 @@
     },
     {
       "path": "../plugins/common/midi-to-mml.js",
-      "size": 148476,
-      "sha256": "ce068ea5cc3ed32ad46a027d30e739fd6deaa79397b578c313240b98b41d0b80"
+      "size": 149014,
+      "sha256": "e1725b4c0ac13bc127346e24be28caf5650770344c28a57bfa8adbe596617dcd"
     },
     {
       "path": "../plugins/common/mml-arranger.js",

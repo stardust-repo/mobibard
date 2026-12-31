@@ -2163,7 +2163,12 @@
     const roleDirection = role === "auto" && cfg?.autoTarget
       ? autoTargetDirectionScore(note, cfg)
       : melodicRoleDirectionScore(note, role, options.pitchSpread);
-    const startupRoleFit = startupRoleSeedScore(note, role, referenceNote, options.startupRoleContext);
+    // 도입부 가산점(아직 비어 있는 채널 우대): 분류기가 역할(autoTarget)을 정해 준 자동 채널은 역할 점수가 같을 때만 쓴다.
+    // 역할보다 먼저 비교하면 첫 음이 역할과 상관없이 비어 있는 채널로 떨어진다.
+    const startupSeed = startupRoleSeedScore(note, role, referenceNote, options.startupRoleContext);
+    const seedAfterRole = role === "auto" && Boolean(cfg?.autoTarget);
+    const startupRoleFit = seedAfterRole ? 0 : startupSeed;
+    const startupTieBreak = seedAfterRole ? startupSeed : 0;
     const relaxRolePriority = shouldRelaxRolePriority(note, role, referenceNote, pitchDistance, options.nearestPitchDistance, options.pitchSpread);
     // 고음/저음 역할은 자동보다 기본 우선권을 가진다.
     // 단, 역할 방향과 반대로 1옥타브를 초과해 튀고 더 가까운 후보가 있으면 우선권을 내려준다.
@@ -2177,6 +2182,7 @@
         startupRoleFit,
         roleTier,
         effectiveRoleDirection,
+        startupTieBreak,
         proximity,
         mergePlayed,
         note.velocity || 0,
@@ -2189,6 +2195,7 @@
       startupRoleFit,
       roleTier,
       effectiveRoleDirection,
+      startupTieBreak,
       mergePlayed,
       proximity,
       note.velocity || 0,
@@ -2198,6 +2205,7 @@
       startupRoleFit,
       roleTier,
       effectiveRoleDirection,
+      startupTieBreak,
       proximity,
       note.velocity || 0,
       durGrid,
